@@ -13,13 +13,13 @@ clause 0.3. Regenerate with `python eng/generate-pdf20-inventory.py`.
 > settled by the test suite, not by this page.
 
 > **Most PDF/A-2 clause citations were not derived from the text.** ISO 19005-2 is not among the
-> specifications held locally. 50 of the 101 rule classes in `VellumPdf.Conformance` cite
+> specifications held locally. 51 of the 102 rule classes in `VellumPdf.Conformance` cite
 > it, and most were written against veraPDF's bundled profiles, which encode the standard as
 > test cases rather than reproducing its text. Two were later re-derived from the clause text
 > (`FontEmbeddingRule` and `ActionRule`, #418), and `A2aContentItemTaggingRule` has no veraPDF
 > counterpart. CI fails the build when an oracle fixture makes
 > this library and veraPDF disagree, for PDF/A-2 and PDF/UA-1 alike. Of those
-> 50, 48 carry a dated `ISO 19005-2:2011` citation; the other two are PDF/UA-1
+> 51, 49 carry a dated `ISO 19005-2:2011` citation; the other two are PDF/UA-1
 > rules mentioning a PDF/A clause in prose. An audit on 2026-11-21 read clause 6 and Annexes A and
 > B on a licensed online copy and compared 48 rule classes with it. By primary verdict, 13
 > match the clause, 26 are narrower, 3 are broader and 6 cite the wrong clause (#418).

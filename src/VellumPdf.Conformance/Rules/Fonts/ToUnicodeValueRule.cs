@@ -33,9 +33,9 @@ internal sealed class ToUnicodeValueRule : IConformanceRule
             if (font.Map is null || reported.Contains(font.Font))
                 return;
 
-            foreach (var code in font.Codes(bytes))
+            foreach (var (code, length) in font.Codes(bytes))
             {
-                if (font.Map.ForbiddenValue(code) is not { } value)
+                if (font.Map.ForbiddenValue(ToUnicodeMap.Key(length, code)) is not { } value)
                     continue;
 
                 reported.Add(font.Font);

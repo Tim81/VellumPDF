@@ -38,7 +38,10 @@ internal sealed class ShownFontText
     /// <summary><c>/Encoding</c> where it is a name, else <see langword="null"/>.</summary>
     public string? EncodingName { get; }
 
-    /// <summary>The <c>/ToUnicode</c> CMap, or <see langword="null"/> where there is no stream.</summary>
+    /// <summary>
+    /// The <c>/ToUnicode</c> CMap, or <see langword="null"/> where there is no stream. A stream that
+    /// does not decode gives <see cref="ToUnicodeMap.Unread"/>.
+    /// </summary>
     public ToUnicodeMap? Map { get; }
 
     public bool IsComposite => Subtype == "Type0";
@@ -54,15 +57,16 @@ internal sealed class ShownFontText
 
     /// <summary>
     /// The character codes of <paramref name="bytes"/>: one byte each for a simple font, two for
-    /// Identity-H and Identity-V, and as the codespace ranges say for an embedded CMap. Empty for
-    /// another predefined CMap, whose codespace ranges are not held.
+    /// Identity-H and Identity-V, and as the codespace ranges say for an embedded CMap. Each comes
+    /// with its length in bytes. Empty for another predefined CMap, whose codespace ranges are not
+    /// held, and for an embedded CMap that is based on another.
     /// </summary>
-    public IEnumerable<long> Codes(byte[] bytes)
+    public IEnumerable<(long Code, int Length)> Codes(byte[] bytes)
     {
         if (_encoding is not null)
         {
-            foreach (var code in _encoding.DecodeCodes(bytes))
-                yield return (uint)code;
+            foreach (var (code, length) in _encoding.DecodeWithLengths(bytes))
+                yield return ((uint)code, length);
             yield break;
         }
 
@@ -70,7 +74,7 @@ internal sealed class ShownFontText
             yield break;
 
         for (var i = 0; i + _fixedLength <= bytes.Length; i += _fixedLength)
-            yield return _fixedLength == 1 ? bytes[i] : (bytes[i] << 8) | bytes[i + 1];
+            yield return (_fixedLength == 1 ? bytes[i] : (bytes[i] << 8) | bytes[i + 1], _fixedLength);
     }
 
     /// <summary>
@@ -125,9 +129,8 @@ internal sealed class ShownFontText
         {
             fixedLength = encodingName is "Identity-H" or "Identity-V" ? 2 : 0;
             if (encodingName is null
-                && context.ResolveStream(font.Get(PdfName.Encoding)) is { } cmapStream
-                && context.DecodeStream(cmapStream) is { } cmap
-                && EmbeddedCMapParser.Parse(cmap) is { } parsed
+                && ContentStreamUsage.OrNull(() => context.EncodingCMapOf(font.Get(PdfName.Encoding)))
+                    is { BasedOnAnother: false } parsed
                 && parsed.CodespaceCount <= MaxCodespaces)
                 encoding = parsed;
         }
@@ -136,10 +139,7 @@ internal sealed class ShownFontText
             return null;
         }
 
-        var map = context.ResolveStream(font.Get(_toUnicode)) is { } stream
-            && context.DecodeStream(stream) is { } bytes
-            ? ToUnicodeMap.Parse(bytes)
-            : null;
+        var map = context.ToUnicodeOf(font.Get(_toUnicode)) is { } read ? read.Map ?? ToUnicodeMap.Unread : null;
 
         return new ShownFontText(font, subtype, encodingName, map, encoding, fixedLength);
     }

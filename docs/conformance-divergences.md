@@ -21,13 +21,14 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other seven are not gated. D4's correction moves toward the
+per-rule comparison in #419. The other eight are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds. D13
 is a finding veraPDF gives and this library does not. D14 is one that veraPDF's profile is expected to
-give and this library does not; that is not measured yet.
+give and this library does not; that is not measured yet. D15 is a finding veraPDF gives and this
+library does not.
 
 ---
 
@@ -283,17 +284,18 @@ rests on the held copy of ISO 14289-1.
 
 ## D15 — Symbol without a ToUnicode CMap
 
-- Rule: `ToUnicodeRule`
-- Clause: ISO 19005-2 6.2.11.7.2
+- Rules: `ToUnicodeRule`, `UaToUnicodeCharMappingRule`
+- Clauses: ISO 19005-2 6.2.11.7.2, ISO 14289-1 7.21.7
 - Status: not gated
 
 6.2.11.7.2 asks for no `ToUnicode` CMap where the glyph names of a Type 1 font are those of the Adobe
-Glyph List or of the Symbol font. veraPDF 1.30.4 reports 6.2.11.7.2-1 for Symbol with no `ToUnicode`,
-as measured on this library's Standard 14 fixture. This library reports nothing: it does not read the
-built-in encoding of a Type 1 font that has no `/Encoding`. The file fails 6.2.11.4.1 in both tools,
-since Symbol is not embedded.
+Glyph List or of the Symbol font, and ISO 14289-1, 7.21.7 excepts the same names. veraPDF 1.30.4
+reports 6.2.11.7.2-1 for Symbol with no `ToUnicode`, as measured on this library's Standard 14
+fixture, and `conformance-v2.4.md` records the same for 7.21.7-1. This library reports nothing under
+either rule: neither reads the built-in encoding of a Type 1 font that has no `/Encoding`. That
+fixture fails 6.2.11.4.1 in both tools, since its Symbol is not embedded.
 
-Checkable: the veraPDF side, yes. ISO 19005-2 is not held, so the clause side is a reading.
+Checkable: the veraPDF side, yes. ISO 19005-2 is not held, so the PDF/A clause side is a reading.
 
 ---
 

@@ -209,7 +209,17 @@ public sealed class AppearanceFontDictionaryTests
     public void AFieldThisLibraryWritesGetsNoFindingForItsFontDictionaries(
         string field, KernelConformance claim, PdfConformance validated)
     {
-        var found = Found(Saved(field, claim), validated);
+        IEnumerable<PreflightAssertion> found = Found(Saved(field, claim), validated);
+
+        // With no claim a button mark is drawn in ZapfDingbats with no /ToUnicode, which levels U and A
+        // report (ISO 19005-2, 6.2.11.7.2).
+        if (claim == KernelConformance.None && field is "check box on" or "check box off" or "radio group"
+            && validated is PdfConformance.PdfA2U or PdfConformance.PdfA2A)
+        {
+            const string NoValue = "ISO19005-2:6.2.11.7.2-tounicode";
+            Assert.Contains(found, a => a.RuleId == NoValue);
+            found = found.Where(a => a.RuleId != NoValue);
+        }
 
         // The embedding findings for these fonts name the appearance too, and are not asked about here.
         Assert.DoesNotContain(found, a => a.Message.Contains(InAppearance, StringComparison.Ordinal)

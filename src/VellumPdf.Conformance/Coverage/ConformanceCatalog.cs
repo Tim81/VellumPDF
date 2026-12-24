@@ -241,10 +241,19 @@ public static class ConformanceCatalog
             "true, pass here and fail veraPDF (#418).",
         ["6.2.11.7.2-1"] =
             "A code is judged where page content or a normal annotation appearance shows it. A code with " +
-            "no entry passes in a Type 1 font without /Encoding (ZapfDingbats excepted), in a string of " +
-            "a predefined CMap other than Identity, and in a font whose /ToUnicode CMap is not read in " +
-            "full. Text inside a form XObject is not read, and veraPDF fails an Identity-H font with no " +
-            "/ToUnicode shown there (#418).",
+            "no entry passes in a Type 1 font without /Encoding (ZapfDingbats excepted), in a TrueType " +
+            "font without descriptor flags, where it has no glyph name or names .notdef, and in a font " +
+            "whose /ToUnicode CMap is not read in full or is based on another. Where the font has a " +
+            "/ToUnicode CMap, it passes too in a string of a predefined CMap other than Identity, and of " +
+            "an embedded CMap that is based on another, declares no codespace range or declares more " +
+            "than 256. Text inside a form XObject, a Type 3 procedure or a rollover or down appearance " +
+            "is not read (#450), and veraPDF fails an Identity-H font with no /ToUnicode shown in a form " +
+            "XObject (#418).",
+        ["6.2.11.7.2-2"] =
+            "The values of the codes that page content or a normal annotation appearance shows are " +
+            "judged, not every value in the CMap. The codes of a predefined CMap other than Identity, " +
+            "and text in form XObjects, Type 3 procedures and rollover and down appearances, are not " +
+            "read (#450).",
         ["6.2.11.8-1"] =
             "A .notdef glyph shown inside a form XObject passes here and fails veraPDF. A /Differences " +
             "entry that maps a shown code to .notdef in a simple font passes here (#418).",

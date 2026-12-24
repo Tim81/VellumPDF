@@ -9,17 +9,25 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <summary>
 /// The codes a <c>/ToUnicode</c> CMap maps (ISO 32000-1, 9.10.3): its <c>bfchar</c> and
 /// <c>bfrange</c> entries. A range is kept as a range, and where entries overlap the later one holds.
+/// A code is told by its length in bytes and its value (<see cref="Key"/>).
 /// </summary>
 internal sealed class ToUnicodeMap
 {
     // Not overlapping, in the order of their first codes.
     private readonly List<(long Low, long High, Entry Entry)> _segments;
 
-    private ToUnicodeMap(List<(long, long, Entry)> segments, bool readInFull)
+    private ToUnicodeMap(List<(long, long, Entry)> segments, bool readInFull, bool basedOnAnother)
     {
         _segments = segments;
-        ReadInFull = readInFull;
+        ReadInFull = readInFull && !basedOnAnother;
+        BasedOnAnother = basedOnAnother;
     }
+
+    /// <summary>The map of a stream that does not decode: no entries, and not read in full.</summary>
+    public static ToUnicodeMap Unread { get; } = new([], readInFull: false, basedOnAnother: false);
+
+    /// <summary>The key of the code of <paramref name="length"/> bytes with this value.</summary>
+    public static long Key(int length, long code) => ((long)length << 32) | (uint)code;
 
     /// <summary>
     /// False where the CMap holds something that was not read, so that a code without an entry here
@@ -27,16 +35,41 @@ internal sealed class ToUnicodeMap
     /// </summary>
     public bool ReadInFull { get; }
 
-    /// <summary>Whether <paramref name="code"/> has an entry.</summary>
-    public bool Maps(long code) => Find(code) is not null;
+    /// <summary>
+    /// Whether the CMap is based on another one, by <c>/UseCMap</c> or <c>usecmap</c>, so that a code
+    /// without an entry here may be mapped there (ISO 32000-1, 9.10.3).
+    /// </summary>
+    public bool BasedOnAnother { get; }
 
     /// <summary>
-    /// The first UTF-16 code unit of the value of <paramref name="code"/> that no ToUnicode value may
-    /// hold (<see cref="ToUnicodeValues.IsForbidden"/>), or <see langword="null"/>.
+    /// Whether the code of <paramref name="key"/> has an entry. An entry that writes the same value
+    /// with another number of bytes counts.
     /// </summary>
-    public int? ForbiddenValue(long code)
+    public bool Maps(long key)
     {
-        if (Find(code) is not { } entry)
+        if (Find(key) is not null)
+            return true;
+        for (var length = 1; length <= 4; length++)
+        {
+            if (Find(Key(length, key)) is not null)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The first UTF-16 code unit of the value of the code of <paramref name="key"/> that no ToUnicode
+    /// value may hold (<see cref="ToUnicodeValues.IsForbidden"/>), or <see langword="null"/>. A range
+    /// that counts out of the low surrogates gives no value.
+    /// </summary>
+    public int? ForbiddenValue(long key)
+    {
+        if (Find(key) is not { } entry)
+            return null;
+        var offset = key - entry.Low;
+        if (offset > 0 && entry.Units.Length > 1 && char.IsHighSurrogate(entry.Units[^2])
+            && entry.Units[^1] + offset is not (>= 0xDC00 and <= 0xDFFF))
             return null;
         if (entry.Forbidden is { } fixedUnit)
             return fixedUnit;
@@ -44,107 +77,101 @@ internal sealed class ToUnicodeMap
             return null;
 
         // In a range, the last unit counts up from the first code.
-        var last = entry.Units[^1] + (code - entry.Low);
+        var last = entry.Units[^1] + offset;
         return last <= int.MaxValue && ToUnicodeValues.IsForbidden((int)last) ? (int)last : null;
     }
 
     /// <summary>
-    /// Reads <paramref name="bytes"/>. Where <paramref name="sourceDigits"/> is given, only entries
-    /// whose source codes are written with that many hex digits are kept.
+    /// Reads <paramref name="bytes"/>. <paramref name="hasUseCMap"/> says that the stream dictionary
+    /// has <c>/UseCMap</c>. A token that is no PostScript the reader knows is skipped, and the map is
+    /// then not read in full.
     /// </summary>
-    public static ToUnicodeMap Parse(byte[] bytes, int? sourceDigits = null)
+    public static ToUnicodeMap Parse(byte[] bytes, bool hasUseCMap = false)
     {
         var entries = new List<Entry>();
         var readInFull = true;
-        try
+        var basedOnAnother = hasUseCMap;
+        var tokens = new Tokens(bytes);
+        while (tokens.Next() is { Kind: not TokenKind.EndOfInput } token)
         {
-            var lexer = new PdfLexer(bytes);
-            while (true)
-            {
-                var token = lexer.NextToken();
-                if (token.Kind == TokenKind.EndOfInput)
-                    break;
-                if (token.Kind != TokenKind.Keyword)
-                    continue;
+            if (token.Kind != TokenKind.Keyword)
+                continue;
 
-                if (Is(token, "beginbfchar"u8))
-                    readInFull &= ReadChars(lexer, entries, sourceDigits);
-                else if (Is(token, "beginbfrange"u8))
-                    readInFull &= ReadRanges(lexer, entries, sourceDigits);
-                else if (Is(token, "usecmap"u8))
-                    readInFull = false;
-            }
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            readInFull = false; // what was read before the fault still counts
+            if (Is(token, "beginbfchar"u8))
+                readInFull &= ReadChars(tokens, entries);
+            else if (Is(token, "beginbfrange"u8))
+                readInFull &= ReadRanges(tokens, entries);
+            else if (Is(token, "usecmap"u8))
+                basedOnAnother = true;
         }
 
-        return new ToUnicodeMap(Flatten(entries), readInFull);
+        return new ToUnicodeMap(Flatten(entries), readInFull && !tokens.Skipped, basedOnAnother);
     }
 
     private static bool Is(Token token, ReadOnlySpan<byte> keyword) => token.Raw.Span.SequenceEqual(keyword);
 
-    private static bool ReadChars(PdfLexer lexer, List<Entry> entries, int? sourceDigits)
+    private static bool ReadChars(Tokens tokens, List<Entry> entries)
     {
         while (true)
         {
-            var source = lexer.NextToken();
+            var source = tokens.Next();
             if (source.Kind == TokenKind.Keyword)
                 return Is(source, "endbfchar"u8);
-            if (source.Kind != TokenKind.HexString || !TryReadCode(source, out var code, out var digits))
+            if (source.Kind != TokenKind.HexString || !TryReadCode(source, out var code, out var length))
                 return false;
 
-            var destination = lexer.NextToken();
+            var destination = tokens.Next();
             if (destination.Kind is not (TokenKind.HexString or TokenKind.Name))
                 return false;
-            if (sourceDigits is null || digits == sourceDigits)
-                entries.Add(new Entry(code, code, Units(destination)));
+            var key = Key(length, code);
+            entries.Add(new Entry(key, key, Units(destination)));
         }
     }
 
-    private static bool ReadRanges(PdfLexer lexer, List<Entry> entries, int? sourceDigits)
+    private static bool ReadRanges(Tokens tokens, List<Entry> entries)
     {
         while (true)
         {
-            var first = lexer.NextToken();
+            var first = tokens.Next();
             if (first.Kind == TokenKind.Keyword)
                 return Is(first, "endbfrange"u8);
-            if (first.Kind != TokenKind.HexString || !TryReadCode(first, out var low, out var lowDigits))
+            if (first.Kind != TokenKind.HexString || !TryReadCode(first, out var low, out var length))
                 return false;
-            var second = lexer.NextToken();
-            if (second.Kind != TokenKind.HexString || !TryReadCode(second, out var high, out var highDigits))
+            var second = tokens.Next();
+            if (second.Kind != TokenKind.HexString || !TryReadCode(second, out var high, out _))
                 return false;
 
-            var kept = sourceDigits is null || (lowDigits == sourceDigits && highDigits == sourceDigits);
-            var destination = lexer.NextToken();
+            // Both ends take the length of the first.
+            var (from, to) = (Key(length, low), Key(length, high));
+            var destination = tokens.Next();
             if (destination.Kind == TokenKind.HexString)
             {
-                if (kept && low <= high)
-                    entries.Add(new Entry(low, high, Units(destination)));
+                if (from <= to)
+                    entries.Add(new Entry(from, to, Units(destination)));
                 continue;
             }
 
             if (destination.Kind != TokenKind.ArrayBegin)
                 return false;
-            for (var code = low; ; code++)
+            for (var code = from; ; code++)
             {
-                var item = lexer.NextToken();
+                var item = tokens.Next();
                 if (item.Kind == TokenKind.ArrayEnd)
                     break;
                 if (item.Kind is not (TokenKind.HexString or TokenKind.Name))
                     return false;
-                if (kept && code <= high)
+                if (code <= to)
                     entries.Add(new Entry(code, code, Units(item)));
             }
         }
     }
 
     // A source code of one to four bytes.
-    private static bool TryReadCode(Token token, out long code, out int digits)
+    private static bool TryReadCode(Token token, out long code, out int length)
     {
         code = 0;
-        digits = 0;
+        length = 0;
+        var digits = 0;
         foreach (var b in token.Raw.Span)
         {
             var value = HexValue(b);
@@ -155,6 +182,7 @@ internal sealed class ToUnicodeMap
             code = (code << 4) | (uint)value;
         }
 
+        length = digits / 2;
         return digits >= 2 && digits % 2 == 0;
     }
 
@@ -237,6 +265,37 @@ internal sealed class ToUnicodeMap
         }
 
         return null;
+    }
+
+    // The tokens of a CMap. Where the lexer throws, reading goes on one byte further.
+    private sealed class Tokens(byte[] bytes)
+    {
+        private PdfLexer _lexer = new(bytes, contentStreamMode: true);
+        private int _start; // where the data of the lexer begins
+        private long _passed;
+
+        public bool Skipped { get; private set; }
+
+        public Token Next()
+        {
+            while (true)
+            {
+                _lexer.SkipWhitespaceAndComments();
+                var at = _start + _lexer.Position;
+                try
+                {
+                    return _lexer.NextToken();
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    Skipped = true;
+                    _passed += _start + _lexer.Position - at;
+
+                    _start = _passed > 4L * bytes.Length ? bytes.Length : at + 1;
+                    _lexer = new PdfLexer(bytes.AsMemory(_start), contentStreamMode: true);
+                }
+            }
+        }
     }
 
     private sealed class Entry(long low, long high, char[] units)

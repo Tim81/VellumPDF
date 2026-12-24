@@ -22,11 +22,12 @@ internal static class EmbeddedCMapParser
     /// Parses <paramref name="bytes"/> as a PostScript CMap program and returns a
     /// <see cref="ParsedCMap"/>, or <see langword="null"/> if the bytes are malformed.
     /// </summary>
-    public static ParsedCMap? Parse(byte[] bytes)
+    public static ParsedCMap? Parse(byte[] bytes, bool hasUseCMap = false)
     {
         var cidRanges = new List<CidRange>();
         var cidChars = new List<CidChar>();
         var codespaces = new List<Codespace>();
+        var usesAnother = false;
 
         try
         {
@@ -49,6 +50,8 @@ internal static class EmbeddedCMapParser
                     ParseCidRanges(lexer, cidRanges);
                 else if (kw == "begincidchar")
                     ParseCidChars(lexer, cidChars);
+                else if (kw == "usecmap")
+                    usesAnother = true;
             }
         }
         catch
@@ -56,7 +59,7 @@ internal static class EmbeddedCMapParser
             return null;
         }
 
-        return new ParsedCMap(cidRanges, cidChars, codespaces);
+        return new ParsedCMap(cidRanges, cidChars, codespaces) { BasedOnAnother = usesAnother || hasUseCMap };
     }
 
     private static void ParseCodespaces(PdfLexer lexer, List<Codespace> codespaces)
@@ -78,7 +81,7 @@ internal static class EmbeddedCMapParser
                 return;
             var hi = HexStringToBytes(t2.Raw.Span);
 
-            if (lo.Length > 0 && lo.Length == hi.Length)
+            if (lo.Length is > 0 and <= 4 && lo.Length == hi.Length)
                 codespaces.Add(new Codespace(lo, hi));
         }
     }
@@ -198,29 +201,32 @@ internal sealed class ParsedCMap(
     private readonly IReadOnlyList<CidChar> _chars = chars;
     private readonly IReadOnlyList<Codespace> _codespaces = codespaces;
 
+    /// <summary>Whether the CMap is based on another one, by <c>/UseCMap</c> or <c>usecmap</c>.</summary>
+    public bool BasedOnAnother { get; init; }
+
     /// <summary>How many codespace ranges the CMap declares.</summary>
     public int CodespaceCount => _codespaces.Count;
 
     /// <summary>
     /// Splits a CMap-encoded byte string into character-code integer values using the declared
-    /// codespace ranges (ISO 32000-1 §9.7.6.2). An unmatched lead byte is skipped by the
-    /// shortest codespace length without yielding a code — invalid bytes never fabricate codes.
+    /// codespace ranges (ISO 32000-1 §9.7.6.2). A code that matches no range yields nothing, and
+    /// as many bytes are passed over as 9.7.6.3 says: those of the range with the longest partial
+    /// match, the shortest of them where several match as far.
     /// When no codespace is declared nothing is yielded (a malformed CMap is always safe).
     /// </summary>
-    public IEnumerable<int> DecodeCodes(byte[] bytes)
+    public IEnumerable<int> DecodeCodes(byte[] bytes) => DecodeWithLengths(bytes).Select(c => c.Code);
+
+    /// <summary>As <see cref="DecodeCodes"/>, with the length in bytes of each code.</summary>
+    public IEnumerable<(int Code, int Length)> DecodeWithLengths(byte[] bytes)
     {
         if (_codespaces.Count == 0)
             yield break;
-
-        var minLen = int.MaxValue;
-        foreach (var cs in _codespaces)
-            if (cs.Length < minLen)
-                minLen = cs.Length;
 
         var i = 0;
         while (i < bytes.Length)
         {
             var matched = false;
+            var (partial, skip) = (-1, 0);
             foreach (var cs in _codespaces)
             {
                 if (i + cs.Length <= bytes.Length && cs.Matches(bytes, i))
@@ -228,15 +234,19 @@ internal sealed class ParsedCMap(
                     var code = 0;
                     for (var k = 0; k < cs.Length; k++)
                         code = (code << 8) | bytes[i + k];
-                    yield return code;
+                    yield return (code, cs.Length);
                     i += cs.Length;
                     matched = true;
                     break;
                 }
+
+                var prefix = cs.MatchingPrefix(bytes, i);
+                if (prefix > partial || (prefix == partial && cs.Length < skip))
+                    (partial, skip) = (prefix, cs.Length);
             }
 
             if (!matched)
-                i += minLen;
+                i += skip;
         }
     }
 
@@ -278,6 +288,15 @@ internal sealed class Codespace(byte[] lo, byte[] hi)
     private readonly byte[] _hi = hi;
 
     public int Length => _lo.Length;
+
+    // How many of the leading bytes at off lie in the range.
+    public int MatchingPrefix(byte[] bytes, int off)
+    {
+        var k = 0;
+        while (k < _lo.Length && off + k < bytes.Length && bytes[off + k] >= _lo[k] && bytes[off + k] <= _hi[k])
+            k++;
+        return k;
+    }
 
     public bool Matches(byte[] bytes, int off)
     {

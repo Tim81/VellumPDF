@@ -210,18 +210,12 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
 
         // Parse the /ToUnicode CMap if present (only the set of mapped codes is needed here).
         ToUnicodeMap? mapped = null;
-        if (context.ResolveStream(font.Get(_toUnicode)) is { } toUnicodeStream)
+        if (context.ToUnicodeOf(font.Get(_toUnicode)) is { } read)
         {
             // A map that does not decode may hold any code, so the font is not judged.
-            try
-            {
-                if (context.DecodeStream(toUnicodeStream) is { } toUnicodeBytes)
-                    mapped = ToUnicodeMap.Parse(toUnicodeBytes);
-            }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                return (null, ExceptionDispatchInfo.Capture(e));
-            }
+            if (read.Damaged is not null)
+                return (null, read.Damaged);
+            mapped = read.Map;
         }
 
         return (new SimpleFontModel(glyphNames, mapped), null);
@@ -236,7 +230,7 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
         // True when a Unicode value is available for the code by ToUnicode or by AGL glyph-name resolution.
         public bool HasUnicode(int code)
         {
-            if (_toUnicodeMap is not null && _toUnicodeMap.Maps(code))
+            if (_toUnicodeMap is not null && _toUnicodeMap.Maps(ToUnicodeMap.Key(1, code)))
                 return true;
 
             var glyphName = code >= 0 && code < _glyphNames.Length ? _glyphNames[code] : null;
@@ -248,8 +242,12 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
         // True only when we have a confident glyph name for the code that is NOT AGL-resolvable — the
         // only situation in which "no Unicode value" can be positively concluded. When the code has no
         // glyph name (null slot) or maps to .notdef we cannot conclude a violation (FP-safe skip).
+        // A map based on another may hold the code there.
         public bool CanConcludeMissing(int code)
         {
+            if (_toUnicodeMap is { BasedOnAnother: true })
+                return false;
+
             var glyphName = code >= 0 && code < _glyphNames.Length ? _glyphNames[code] : null;
             return glyphName is not null && glyphName != ".notdef";
         }

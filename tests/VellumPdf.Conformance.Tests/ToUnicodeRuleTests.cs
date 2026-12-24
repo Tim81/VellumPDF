@@ -135,6 +135,7 @@ public sealed class ToUnicodeRuleTests
     [InlineData("/Adobe-Identity-UCS usecmap 1 beginbfchar <41> <0041> endbfchar")]
     [InlineData("1 beginbfchar <41> 65 endbfchar")]
     [InlineData("1 beginbfchar <41> <0041>")]
+    [InlineData(") 1 beginbfchar <41> <0041> endbfchar")]
     public void AMapThatIsNotReadInFullSaysSo(string cmap)
         => Assert.False(ToUnicodeMap.Parse(Encoding.ASCII.GetBytes(cmap)).ReadInFull);
 
@@ -181,8 +182,122 @@ public sealed class ToUnicodeRuleTests
     [InlineData("<0001> <0003> [<0041> <FEFF> <0043>]", 0x0002, 0xFEFF)]
     [InlineData("<0001> <0003> [<0041> <FEFF> <0043>]", 0x0003, null)]
     public void TheValueOfACodeInARangeIsReadForThatCode(string range, int code, int? value)
-        => Assert.Equal(
-            value, ToUnicodeMap.Parse(Encoding.ASCII.GetBytes($"beginbfrange {range} endbfrange")).ForbiddenValue(code));
+        => Assert.Equal(value, Value($"beginbfrange {range} endbfrange", code));
+
+    // Of two entries for one code the later one holds.
+    [Theory]
+    [InlineData("beginbfrange <0001> <0003> <0041> endbfrange beginbfchar <0002> <0000> endbfchar", 0x0000)]
+    [InlineData("beginbfchar <0002> <0000> endbfchar beginbfrange <0001> <0003> <0041> endbfrange", null)]
+    [InlineData("beginbfrange <0001> <0003> <0000> endbfrange beginbfchar <0001> <0041> endbfchar", null)]
+    [InlineData("beginbfchar <0002> <0041> <0002> <FEFF> endbfchar", 0xFEFF)]
+    public void TheLaterEntryOfACodeHolds(string cmap, int? value)
+        => Assert.Equal(value, Value(cmap, 0x0002));
+
+    [Fact]
+    public void ACodeIsToldByItsLengthAndItsValue()
+    {
+        var map = ToUnicodeMap.Parse("beginbfchar <0041> <0041> <41> <0000> endbfchar"u8.ToArray());
+
+        Assert.Null(map.ForbiddenValue(ToUnicodeMap.Key(2, 0x41)));
+        Assert.Equal(0, map.ForbiddenValue(ToUnicodeMap.Key(1, 0x41)));
+    }
+
+    // 0xDC00 and 0x22FF give 0xFEFF, which is past the low surrogates.
+    [Fact]
+    public void ARangeThatCountsOutOfTheLowSurrogatesGivesNoValue()
+        => Assert.Null(Value("beginbfrange <0000> <FFFF> <D800DC00> endbfrange", 0x22FF));
+
+    // 0x81 0x20 matches the two-byte range in its first byte, so both bytes are passed over.
+    [Fact]
+    public void AnInvalidCodeIsPassedOverByTheLengthOfTheBestPartialMatch()
+    {
+        var cmap = EmbeddedCMapParser.Parse(
+            "2 begincodespacerange <00> <80> <8140> <9FFC> endcodespacerange"u8.ToArray());
+
+        Assert.Equal([0x41], cmap!.DecodeCodes([0x81, 0x20, 0x41]));
+    }
+
+    // A code that the CMap has no entry for may be in the CMap it is based on.
+    [Theory]
+    [InlineData("", "", 1)]
+    [InlineData("/UseCMap /Adobe-Identity-UCS", "", 0)]
+    [InlineData("", "/Adobe-Identity-UCS usecmap ", 0)]
+    public void AMapBasedOnAnotherMayHoldAnyCode(string dictionary, string operators, int findings)
+    {
+        var file = new HandFile();
+        var map = file.AddStream(
+            dictionary, Encoding.ASCII.GetBytes(operators + "1 beginbfchar <42> <0042> endbfchar"));
+        var type3 = SimpleFontWithMap(file, "Type3", map);
+        var type1 = SimpleFontWithMap(file, "Type1", map);
+        file.PageShowingWith(
+            $"<< /Font << /F {type3} 0 R /G {type1} 0 R >> >>", "BT /F 12 Tf (A) Tj /G 12 Tf (A) Tj ET");
+
+        foreach (var level in new[] { PdfConformance.PdfA2U, PdfConformance.PdfA2A })
+            Assert.Equal(findings * 2, Of(file, level).Count);
+        Assert.Equal(
+            findings,
+            Found.Found(file.ToBytes(), PdfConformance.PdfUA1).Count(a => a.RuleId == "ISO14289-1:7.21.7-1"));
+    }
+
+    [Theory]
+    [InlineData("/x { pop } def 1 beginbfchar <41> <0041> endbfchar")]
+    [InlineData(") 1 beginbfchar <41> <0041> endbfchar")]
+    [InlineData("> } 1 beginbfchar <41> <0041> endbfchar")]
+    public void AMappedCodeIsFoundAfterATokenTheReaderSkips(string cmap)
+    {
+        var file = new HandFile();
+        var font = SimpleFontWithMap(file, "Type1", ToUnicode(file, cmap));
+        file.PageShowingWith($"<< /Font << /F {font} 0 R >> >>", "BT /F 12 Tf (A) Tj ET");
+
+        Assert.Empty(Of(file, PdfConformance.PdfA2U));
+        Assert.DoesNotContain(
+            Found.Found(file.ToBytes(), PdfConformance.PdfUA1), a => a.RuleId == "ISO14289-1:7.21.7-1");
+    }
+
+    [Fact]
+    public void AForbiddenValueAfterAStrayParenthesisIsReportedUnderPdfUa()
+    {
+        var file = new HandFile();
+        var font = Mapped(file, ") beginbfchar <0001> <FEFF> endbfchar");
+        file.PageShowingWith($"<< /Font << /F {font} 0 R >> >>", "BT /F 12 Tf <0001> Tj ET");
+
+        Assert.Single(
+            Found.Found(file.ToBytes(), PdfConformance.PdfUA1), a => a.RuleId == "ISO14289-1:7.21.7-2");
+    }
+
+    [Theory]
+    [InlineData("/Filter /FlateDecode")]
+    [InlineData("/Filter /DCTDecode")]
+    public void AMapThatDoesNotDecodeGivesNoFinding(string filter)
+    {
+        var file = new HandFile();
+        var map = file.AddStream(filter, [0xFF, 0x00, 0x13, 0x37]);
+        var font = SimpleFontWithMap(file, "Type3", map);
+        file.PageShowingWith($"<< /Font << /F {font} 0 R >> >>", "BT /F 12 Tf (A) Tj ET");
+
+        Assert.DoesNotContain(
+            Found.Found(file.ToBytes(), PdfConformance.PdfA2U), a => a.RuleId == Rule || a.RuleId == ValueRule);
+    }
+
+    // The codes of an embedded CMap that is based on another are not split.
+    [Theory]
+    [InlineData("", "", 1)]
+    [InlineData("/UseCMap /Identity-H", "", 0)]
+    [InlineData("", "/Identity-H usecmap ", 0)]
+    public void AnEncodingCMapBasedOnAnotherIsNotSplit(string dictionary, string operators, int findings)
+    {
+        var file = new HandFile();
+        var encoding = file.AddStream(
+            dictionary,
+            Encoding.ASCII.GetBytes(operators + "1 begincodespacerange <0000> <FFFF> endcodespacerange"));
+        var cidFont = file.Add("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X >>");
+        var font = file.Add(
+            $"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding {encoding} 0 R "
+            + $"/DescendantFonts [{cidFont} 0 R] /ToUnicode {ToUnicode(file, "beginbfchar <0003> <0003> endbfchar")} 0 R >>");
+        file.PageShowingWith($"<< /Font << /F {font} 0 R >> >>", "BT /F 12 Tf <00010002> Tj ET");
+
+        Assert.Equal(findings, Of(file, PdfConformance.PdfA2U).Count);
+    }
 
     // A simple font that the clause asks no CMap of still has its values judged.
     [Fact]
@@ -199,6 +314,21 @@ public sealed class ToUnicodeRuleTests
             + "ISO 19005-2:2011, 6.2.11.7.2 requires every value to be above zero and neither U+FEFF nor "
             + "U+FFFE. Change the value in the /ToUnicode CMap.",
             Assert.Single(Found.Found(file.ToBytes(), PdfConformance.PdfA2U), a => a.RuleId == ValueRule).Message);
+    }
+
+    private static int? Value(string cmap, int code)
+        => ToUnicodeMap.Parse(Encoding.ASCII.GetBytes(cmap)).ForbiddenValue(ToUnicodeMap.Key(2, code));
+
+    // A simple font whose code 65 has the glyph name /g1.
+    private static int SimpleFontWithMap(HandFile file, string subtype, int map)
+    {
+        var type3 = subtype == "Type3"
+            ? " /FontBBox [0 0 1 1] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << >> /FirstChar 65 "
+                + "/LastChar 65 /Widths [1000]"
+            : "";
+        return file.Add(
+            $"<< /Type /Font /Subtype /{subtype} /BaseFont /X{type3} /Encoding << /Differences [65 /g1] >> "
+            + $"/ToUnicode {map} 0 R >>");
     }
 
     private static int Mapped(HandFile file, string cmap)

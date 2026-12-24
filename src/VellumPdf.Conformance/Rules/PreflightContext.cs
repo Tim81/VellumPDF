@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Globalization;
+using System.Runtime.ExceptionServices;
+using VellumPdf.Conformance.Rules.Fonts;
 using VellumPdf.Core;
 using VellumPdf.Reader;
 
@@ -495,6 +497,72 @@ internal sealed class PreflightContext
     public T? Guarded<T>(Func<T?> read)
         => _appearancePage is null ? read() : ContentStreamUsage.OrNull(read);
 
+    private static readonly PdfName _useCMap = new("UseCMap");
+
+    private readonly Dictionary<(int, int), ToUnicodeStream> _toUnicodeMaps = [];
+    private readonly Dictionary<(int, int), (ParsedCMap? CMap, ExceptionDispatchInfo? Damaged)> _encodingCMaps = [];
+
+    /// <summary>
+    /// The <c>/ToUnicode</c> CMap that <paramref name="value"/> refers to, read once for each stream,
+    /// or <see langword="null"/> where it refers to none.
+    /// </summary>
+    public ToUnicodeStream? ToUnicodeOf(PdfObject? value)
+    {
+        if (value is not PdfIndirectReference reference || ResolveStream(reference) is not { } stream)
+            return null;
+
+        var key = (reference.ObjectNumber, reference.Generation);
+        if (_toUnicodeMaps.TryGetValue(key, out var read))
+            return read;
+
+        try
+        {
+            read = new ToUnicodeStream(
+                DecodeStream(stream) is { } bytes
+                    ? ToUnicodeMap.Parse(bytes, stream.Dictionary.Get(_useCMap) is not null)
+                    : null,
+                null);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            read = new ToUnicodeStream(null, ExceptionDispatchInfo.Capture(e));
+        }
+
+        _toUnicodeMaps.Add(key, read);
+        return read;
+    }
+
+    /// <summary>
+    /// The embedded CMap that <paramref name="value"/> refers to, read once for each stream, or
+    /// <see langword="null"/> where there is none that can be read. A stream that does not decode
+    /// throws.
+    /// </summary>
+    public ParsedCMap? EncodingCMapOf(PdfObject? value)
+    {
+        if (value is not PdfIndirectReference reference || ResolveStream(reference) is not { } stream)
+            return null;
+
+        var key = (reference.ObjectNumber, reference.Generation);
+        if (!_encodingCMaps.TryGetValue(key, out var read))
+        {
+            try
+            {
+                read = (DecodeStream(stream) is { } bytes
+                    ? EmbeddedCMapParser.Parse(bytes, stream.Dictionary.Get(_useCMap) is not null)
+                    : null, null);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                read = (null, ExceptionDispatchInfo.Capture(e));
+            }
+
+            _encodingCMaps.Add(key, read);
+        }
+
+        read.Damaged?.Throw();
+        return read.CMap;
+    }
+
     /// <summary>
     /// What <paramref name="read"/> returns for the font that <paramref name="entry"/> names, read once
     /// for each font dictionary and kept in <paramref name="cache"/>. A damaged object is treated as
@@ -799,3 +867,9 @@ internal sealed class PreflightContext
         _assertions.Add(new PreflightAssertion(ruleId, clause, severity, message, objectRef));
     }
 }
+
+/// <summary>
+/// A <c>/ToUnicode</c> stream as read: its map, or none where it does not decode, with what decoding
+/// threw.
+/// </summary>
+internal sealed record ToUnicodeStream(ToUnicodeMap? Map, ExceptionDispatchInfo? Damaged);

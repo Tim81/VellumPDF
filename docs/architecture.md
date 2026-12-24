@@ -55,7 +55,7 @@ one person, and the free set is redistributable but kept out anyway; both are ex
 repository via `.git/info/exclude`. See `CLAUDE.md` for how to query them and for the ledger of
 what is held, what is missing and what each missing document unblocks.
 
-The archival standards are the gap. ISO 19005-2 is not held, and 50 of the 101 rule classes in
+The archival standards are the gap. ISO 19005-2 is not held, and 51 of the 102 rule classes in
 `VellumPdf.Conformance` cite it. Most of those rules were written against veraPDF's bundled
 profiles, which encode the standard as test cases rather than reproducing its text, so their
 clause numbers have no locally checkable source. Two were later re-derived from the clause text

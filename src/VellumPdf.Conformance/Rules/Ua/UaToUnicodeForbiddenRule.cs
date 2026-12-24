@@ -29,8 +29,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// exemption in the veraPDF predicate). Page content and normal annotation appearances are read.
 /// </para>
 /// <para>
-/// A CMap that is not read in full is judged for the entries that were read. The CMap is read as
-/// for ISO 19005-2, 6.2.11.7.2 (<see cref="ToUnicodeMap"/>), from the source codes of two bytes.
+/// A CMap that is not read in full is judged for the entries that were read. The CMap is read by
+/// <see cref="ToUnicodeMap"/>, and the entries of two bytes are the ones looked at.
 /// </para>
 /// <para>
 /// Cross-validated against veraPDF 1.30.2:
@@ -114,7 +114,7 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
                 for (var i = 0; i + 1 < bytes.Length; i += 2)
                 {
                     var code = (bytes[i] << 8) | bytes[i + 1];
-                    if (map.ForbiddenValue(code) is not { } uv)
+                    if (map.ForbiddenValue(ToUnicodeMap.Key(2, code)) is not { } uv)
                         continue; // not mapped, or an allowed value
                     context.Report(
                         RuleId,
@@ -136,10 +136,10 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
     {
         if (!IsInScopeFont(context, fontRef, out var type0Font) || type0Font is null)
             return null;
-        if (context.ResolveStream(type0Font.Get(_toUnicode)) is not { } stream
-            || context.DecodeStream(stream) is not { } bytes)
+        if (context.ToUnicodeOf(type0Font.Get(_toUnicode)) is not { } read)
             return null;
-        return ToUnicodeMap.Parse(bytes, sourceDigits: 4);
+        read.Damaged?.Throw();
+        return read.Map;
     }
 
     // Returns true when fontRef resolves to an in-scope Type0 font (Identity-H/V + CIDFontType2 +

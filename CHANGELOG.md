@@ -1394,12 +1394,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   List with no entry for a shown code, and a Type 0 font with another CMap and no `/ToUnicode`, as
   ISO 19005-2, 6.2.11.7.2 asks. The fonts that clause excepts are not asked. A file that passed
   before can now fail. The PDF/UA-1 check of 7.21.7-1 reads `/ToUnicode` with the same parser, so a
-  code mapped after a comment in the CMap now counts as mapped.
+  code mapped after a comment in the CMap now counts as mapped, and neither check reports a missing
+  code where the CMap is based on another (`/UseCMap` or `usecmap`). Both entries here judge the
+  codes that page content and normal annotation appearances show. Form XObjects, Type 3 procedures,
+  rollover and down appearances and predefined CMaps other than Identity are not read.
 
 - **ToUnicode values are checked under PDF/A-2u and 2a (#969).** A shown code whose `/ToUnicode`
   value holds U+0000, U+FEFF or U+FFFE is now reported (ISO 19005-2, 6.2.11.7.2), as PDF/UA-1
-  already did for Identity fonts. A file that passed before can now fail. The PDF/UA-1 check reads
-  the CMap with the same parser, so it also sees a value in a destination of more than two units.
+  already did for Identity TrueType-based fonts. A file that passed before can now fail; one that
+  2.3.4 saved under 2u or 2a with U+FEFF in embedded text can get this finding. The PDF/UA-1 check
+  reads the CMap with the same parser, so it also sees a value in a destination of more than two
+  units or after a comment. Of two entries for one code, the later one holds.
 
 - **The glyph and CMap checks read annotation appearances (#952).** A .notdef reference, a glyph
   the program lacks, a width that differs, a CID above 65535, a CMap whose `WMode` differs or whose

@@ -101,9 +101,9 @@ internal sealed class ToUnicodeRule : IConformanceRule
         if (font.Map is { ReadInFull: false })
             return null;
 
-        foreach (var code in font.Codes(bytes))
+        foreach (var (code, length) in font.Codes(bytes))
         {
-            if (font.Map?.Maps(code) == true || need(code) is not { } reason)
+            if (font.Map?.Maps(ToUnicodeMap.Key(length, code)) == true || need(code) is not { } reason)
                 continue;
 
             return $"{font.Which} shows code {font.Code(code)}, which no /ToUnicode entry maps{reason}. "
