@@ -90,6 +90,7 @@ public sealed class LayoutDiagnostic
         LayoutDiagnosticCode.KeepTogetherRelaxed => LayoutDiagnosticSeverity.Warning,
         LayoutDiagnosticCode.MinLinesRelaxed => LayoutDiagnosticSeverity.Warning,
         LayoutDiagnosticCode.ToUnicodeValueSubstituted => LayoutDiagnosticSeverity.Warning,
+        LayoutDiagnosticCode.FigureWithPlaceholderAltText => LayoutDiagnosticSeverity.Warning,
         _ => LayoutDiagnosticSeverity.Error,
     };
 

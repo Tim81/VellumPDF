@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Canvas;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 
@@ -20,13 +21,21 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// <remarks>
     /// A null <paramref name="img"/> is refused here. A layout image cannot hold a
     /// null image, because <see cref="LayoutImage"/> refuses one when it is created.
+    /// <para><b>A decorative image with an alternative text, a caption or an anchor is refused
+    /// here</b>; see <see cref="LayoutImage.Decorative"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="img"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="img"/> sets <see cref="LayoutImage.Decorative"/> together with
+    /// <see cref="LayoutImage.AltText"/>, <see cref="LayoutImage.Caption"/> or
+    /// <see cref="LayoutImage.Anchor"/>.
+    /// </exception>
     public LayoutImageRenderer(LayoutImage img)
     {
         ArgumentNullException.ThrowIfNull(img);
+        img.RefuseDecorativeConflict(nameof(img));
         _img = img;
     }
 
@@ -278,7 +287,9 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// <remarks>See <see cref="IRenderer.Draw"/>. In a tagged document the Figure's
     /// <see cref="PdfStructElem.BoundingBox"/> is the rectangle the image is drawn in, without its
     /// margins and caption. It is not set while a transform from <c>PdfCanvas.Concat</c> applies to
-    /// the canvas.</remarks>
+    /// the canvas. With <see cref="LayoutImage.Decorative"/> the image is drawn in an artifact and no
+    /// element is written; a Figure with no alternative text of its own is reported, as
+    /// <see cref="LayoutImage.AltText"/> says.</remarks>
     /// <inheritdoc cref="IRenderer.Draw" path="/exception"/>
     public void Draw(DrawContext ctx)
     {
@@ -320,9 +331,14 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         if (_w <= _occupied.Width)
             left = Math.Clamp(left, boxX, boxX + (_occupied.Width - _w));
 
-        // Tagged PDF: Figure struct elem with an /Alt entry for accessibility.
+        // Tagged PDF: Figure struct elem with an /Alt entry for accessibility. A decorative image is a
+        // layout artifact instead, with its box, and nothing in the structure tree (#583).
         int mcid = -1;
-        if (ctx.Tagged)
+        var artifact = ctx.Tagged && _img.Decorative;
+        if (artifact)
+            ctx.Canvas.BeginArtifactMarkedContent(
+                PdfArtifactType.Layout, bbox: ctx.ElementBox(left, y, left + _w, y + _h));
+        else if (ctx.Tagged)
             mcid = ctx.Canvas.BeginMarkedContent("Figure");
 
         ctx.Canvas
@@ -331,9 +347,16 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             .DoXObject(resName)
             .RestoreState();
 
-        if (ctx.Tagged && mcid >= 0)
+        if (artifact)
+        {
+            // No caption to draw: the constructor refuses one on a decorative image.
+            ctx.Canvas.EndMarkedContent();
+        }
+        else if (ctx.Tagged && mcid >= 0)
         {
             ctx.Canvas.EndMarkedContent();
+            if (string.IsNullOrWhiteSpace(_img.AltText))
+                FigureTextDiagnostics.ReportImage(ctx.Diagnostics, _img);
             var elem = new PdfStructElem("Figure")
             {
                 Mcid = mcid,

@@ -309,7 +309,9 @@ public sealed class AnchoredBlock
     /// </exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="image"/> sets <see cref="LayoutImage.BreakBefore"/> or
-    /// <see cref="LayoutImage.KeepWithNext"/>; the message names the property.
+    /// <see cref="LayoutImage.KeepWithNext"/>; the message names the property. Also when it sets
+    /// <see cref="LayoutImage.Decorative"/> together with <see cref="LayoutImage.AltText"/>,
+    /// <see cref="LayoutImage.Caption"/> or <see cref="LayoutImage.Anchor"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this call, for the block, in the cases the class remarks
@@ -327,6 +329,7 @@ public sealed class AnchoredBlock
                 $"An image inside an anchored block cannot set {property}. The block is outside " +
                 "the flow, so a page break or a keep request has no place in it.",
                 nameof(image));
+        image.RefuseDecorativeConflict(nameof(image));
         _content.Add(image);
         return this;
     }

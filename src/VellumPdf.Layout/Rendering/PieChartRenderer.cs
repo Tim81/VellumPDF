@@ -281,10 +281,15 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
             if (mcid >= 0)
             {
                 var half = BoxHalfSide(radius, total, drawable);
+                var alt = _chart.AltText ?? BuildAltText(total);
+                // The composed text names the slices; with no label it is the two words alone, which say
+                // nothing about this chart (#583).
+                if (_chart.AltText is null ? alt == UnlabelledAltText : string.IsNullOrWhiteSpace(alt))
+                    FigureTextDiagnostics.ReportPieChart(ctx.Diagnostics, _chart);
                 ctx.RegisterStructElem(new PdfStructElem("Figure")
                 {
                     Mcid = mcid,
-                    AltText = _chart.AltText ?? BuildAltText(total),
+                    AltText = alt,
                     BoundingBox = ctx.ElementBox(cx - half, cy - half, cx + half, cy + half),
                 });
             }
@@ -319,6 +324,8 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
         return reach;
     }
 
+    private const string UnlabelledAltText = "Pie chart";
+
     /// <summary>
     /// Composes alternate text from the slice labels and their share of the total.
     /// Falls back to "Pie chart" when no slice carries a label.
@@ -335,6 +342,6 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
             parts.Add($"{slice.Label} {percent}%");
         }
 
-        return parts.Count == 0 ? "Pie chart" : "Pie chart: " + string.Join(", ", parts);
+        return parts.Count == 0 ? UnlabelledAltText : "Pie chart: " + string.Join(", ", parts);
     }
 }

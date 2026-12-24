@@ -259,7 +259,10 @@ internal static class RangeBandCorpus
         if (doc is not null)
         {
             sb.Append(" | ");
-            foreach (var d in doc.Diagnostics)
+            // The #583 items report what these documents already wrote, so they are left out and the
+            // pin keeps proving that the bytes and every earlier report are unchanged.
+            foreach (var d in doc.Diagnostics.Where(d => d.Code is not (
+                LayoutDiagnosticCode.FigureWithoutAltText or LayoutDiagnosticCode.FigureWithPlaceholderAltText)))
                 sb.Append(d.Code).Append('/').Append(d.ElementKind).Append('/').Append(d.ElementIndex).Append('/').Append(d.PageNumber)
                     .Append('/').Append(d.Count).Append('/').Append(d.Message).Append(';');
             sb.Append(" | ");

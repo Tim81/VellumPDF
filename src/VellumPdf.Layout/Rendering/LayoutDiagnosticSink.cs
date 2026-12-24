@@ -259,6 +259,10 @@ internal sealed class LayoutDiagnosticSink
         return ordinal;
     }
 
+    /// <summary>A number for each image or chart that is reported, so that two in one element keep their own
+    /// item. It shares the table's numbering; only equality is read.</summary>
+    internal int FigureOrdinal(object figure) => TableOrdinal(figure);
+
     private int FontOrdinal(string? resource)
     {
         _fontOrdinals ??= new(StringComparer.Ordinal);
@@ -317,6 +321,8 @@ internal sealed class LayoutDiagnosticSink
             (LayoutDiagnosticCode.FontEmbeddingRestricted, _) => "ISO 19005-2:2011, 6.2.11.4.1",
             (LayoutDiagnosticCode.PrivateUseWithoutActualText, PdfConformance.PdfA2a) =>
                 "ISO 19005-2:2011, 6.2.11.7.3",
+            (LayoutDiagnosticCode.FigureWithoutAltText, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.3",
+            (LayoutDiagnosticCode.FigureWithPlaceholderAltText, PdfConformance.PdfA2a) => "ISO 19005-2:2011, 6.7.5",
             _ => null,
         };
 

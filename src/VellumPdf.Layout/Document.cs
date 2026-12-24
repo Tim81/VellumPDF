@@ -135,6 +135,10 @@ public sealed class Document : IDisposable
     /// selects a Standard 14 font under a conformance claim),
     /// <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> (a JP2 image whose colour
     /// specifications, colour method, colour-channel count or colour-channel bit depths PDF/A-2 does not allow),
+    /// <see cref="LayoutDiagnosticCode.FigureWithoutAltText"/> (a Figure with no alternative text of
+    /// its own under PDF/UA-1),
+    /// <see cref="LayoutDiagnosticCode.FigureWithPlaceholderAltText"/> (the same Figure in another
+    /// tagged document; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (a link in the style of a table cell or a
     /// running band that a PDF/UA-1 claim left unwritten),
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> (a first heading below H1,
@@ -1341,10 +1345,16 @@ public sealed class Document : IDisposable
 
     /// <summary>Adds an image to the document content. Returns this document for chaining.</summary>
     /// <remarks>
-    /// A null image is refused here.
+    /// A null image is refused here, and so is a decorative image with an alternative text, a caption
+    /// or an anchor; see <see cref="LayoutImage.Decorative"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="image"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from this call when <paramref name="image"/> sets <see cref="LayoutImage.Decorative"/>
+    /// together with <see cref="LayoutImage.AltText"/>, <see cref="LayoutImage.Caption"/> or
+    /// <see cref="LayoutImage.Anchor"/>. <c>ParamName</c> is <c>img</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this

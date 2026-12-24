@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Decorative images: `LayoutImage.Decorative` (#583).** In a tagged document a decorative image is
+  written as a layout artifact with its bounding box, and gets no `Figure` (ISO 14289-1, 7.3; ISO
+  32000-1, 14.8.2.2). Together with `AltText`, `Caption` or `Anchor` it is refused when the image is
+  added. It does not count for the missing-language report.
+
+- **A figure without alternative text is reported: `FigureWithoutAltText` (502) and
+  `FigureWithPlaceholderAltText` (503, #583).** This covers a tagged image whose `AltText` is null,
+  empty or white space, and a pie chart with no slice label and no `AltText`, or with an empty one.
+  The file is written as before, so an image keeps the word `Figure` as its `/Alt`. Under PDF/UA-1
+  such a file does not comply with ISO 14289-1, 7.3 and the report is an Error: **with
+  `StrictDiagnostics` on, a PDF/UA-1 save that succeeded before now throws.** Under other claims, and
+  under none, the report is a warning.
+
 - **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
   character from a font's private use area, can name the text a reader extracts or speaks instead.
   The page draws `Text` as before; the run is written inside a `Span` marked-content sequence with
