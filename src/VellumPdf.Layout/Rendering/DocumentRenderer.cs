@@ -517,6 +517,7 @@ public sealed partial class DocumentRenderer
         _continuationVerdicts = null;
         _measureSink = null;
         _drawSink = null;
+        _sink.CurrentRangeBand = null;
         _guard = null;
         _navigation = new NavigationPlan();
         _labels = new PageLabelMap();

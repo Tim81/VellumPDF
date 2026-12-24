@@ -335,15 +335,18 @@ public sealed class Paragraph
     /// written in the order of their names, so the order the elements were added in does not
     /// change a key, and content inserted before an anchored element moves its value and not its
     /// key.</para>
-    /// <para>A custom <see cref="IRenderer"/> reports no anchors of its own. What it draws itself,
-    /// or by calling a built-in renderer's <c>Layout</c> and <c>Draw</c>, gets no destination.
-    /// When its result hands a built-in renderer back, as <see cref="LayoutResult.SplitRenderer"/>
-    /// or <see cref="LayoutResult.OverflowRenderer"/>, the document places that renderer, and in a
-    /// document that holds an anchor of its own, the element anchor of that renderer is written,
-    /// also for an element the document does not hold. <b>Do not</b> rely on that destination; a
-    /// later release may stop writing it. A <see cref="Rendering.ParagraphRenderer"/> built to
-    /// continue a paragraph from a later line reports none, and is refused as an anchor on content
-    /// never drawn.</para>
+    /// <para><b>Do not set <c>Anchor</c> on an element whose renderer a renderer of yours hands
+    /// back</b> as <see cref="LayoutResult.SplitRenderer"/> or
+    /// <see cref="LayoutResult.OverflowRenderer"/>. To name that place, add an element with the
+    /// anchor to the document in front of your renderer.</para>
+    /// <para>A custom <see cref="IRenderer"/> reports no anchors of its own: what it draws itself,
+    /// or by calling a built-in renderer's <c>Layout</c> and <c>Draw</c>, gets no destination. A
+    /// renderer it hands back is placed by the document, so its element anchor can be written, also
+    /// for an element the document does not hold, when the document writes destinations of its own,
+    /// named or generated. Where two placements hold one name, the first wins. A later release may
+    /// stop writing such an anchor. A <see cref="Rendering.ParagraphRenderer"/> built to continue a
+    /// paragraph from a later line reports none, and is refused as an anchor on content never
+    /// drawn.</para>
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this

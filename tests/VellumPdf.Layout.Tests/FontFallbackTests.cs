@@ -429,6 +429,7 @@ public sealed class FontFallbackTests
     [InlineData(true, false, "The header of the range Document.PageLabel starts holds U+26B9 ")]
     [InlineData(false, false, "The footer of the range Document.PageLabel starts holds U+26B9 ")]
     [InlineData(true, true, "The header of the range PageBreak 1 starts holds U+26B9 ")]
+    [InlineData(false, true, "The footer of the range PageBreak 1 starts holds U+26B9 ")]
     public void ARangeBandWithAnUncoveredCharacter_IsRefusedNamingTheRange(bool header, bool zoned, string start)
     {
         var f = Setup(PdfConformance.PdfA2u);
@@ -452,6 +453,52 @@ public sealed class FontFallbackTests
 
         var e = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
         Assert.StartsWith(start, e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AfterARangesBand_TextOnTheNextPageIsNotNamedAfterTheRange()
+    {
+        var f = Setup(PdfConformance.PdfA2u);
+        var style = Chain(f.Sans, f.Dejavu);
+        f.Doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand("ab", style) };
+        f.Doc.Add(new Paragraph("body", style));
+        f.Doc.Add(new PageBreak());
+        f.Doc.Add(new Forwarding(new Paragraph("a\u26B9", style)));
+
+        var e = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
+        Assert.StartsWith("Custom ", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDocumentsFooterBesideARangesHeader_IsNamedAsTheDocumentsBand()
+    {
+        var f = Setup(PdfConformance.PdfA2u);
+        var style = Chain(f.Sans, f.Dejavu);
+        f.Doc.SetFooter("a\u26B9", style);
+        f.Doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand("ab", style) };
+        f.Doc.Add(new Paragraph("body", style));
+
+        var e = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
+        Assert.StartsWith("Footer band holds U+26B9 ", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARendererRunAgainAfterARefusalInARangesBand_NamesItsOwnPlace()
+    {
+        using var pdf = new PdfDocument { Conformance = PdfConformance.PdfA2u };
+        var style = Chain(pdf.UseTrueTypeFont(Bytes("LiberationSans-Regular.ttf")), pdf.UseTrueTypeFont(DejaVuBytes));
+        var renderer = new DocumentRenderer(pdf)
+        {
+            DocumentPageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand("a\u26B9", style) },
+        };
+        renderer.Add(new ParagraphRenderer(new Paragraph("body", style)));
+        var first = Assert.Throws<InvalidOperationException>(() => renderer.Render(new MemoryStream()));
+        Assert.StartsWith("The header of the range ", first.Message, StringComparison.Ordinal);
+
+        // Drawn before any band of the second run.
+        renderer.Add(new Forwarding(new Paragraph("a\u26B9", style)));
+        var second = Assert.Throws<InvalidOperationException>(() => renderer.Render(new MemoryStream()));
+        Assert.StartsWith("Custom ", second.Message, StringComparison.Ordinal);
     }
 
     [Fact]

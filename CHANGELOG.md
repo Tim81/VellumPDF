@@ -1216,10 +1216,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **A table cell's line break can move a long paragraph past the continuation limit (#679, #613).**
-  A `\n` in a cell now ends a line, so what follows the table starts lower. A paragraph after such a
-  table that is close enough to the limit of 50,000 page continuations for the added lines to cross
-  it is refused, where 2.3.3 saved it. Split that paragraph into two to save the document.
+- **A line break in a table cell can make a later element pass the continuation limit (#679, #613).**
+  A cell now ends a line at a line break and reads a tab as a space, so what follows the table can
+  start lower than in 2.3.3. A single paragraph, heading, list or table after it that by itself fills
+  about 50,000 pages, the most one element may take, can then need more than that and is refused:
+  `Save` throws `InvalidOperationException`, and that `Document` cannot be saved again. 2.3.3 saved
+  it. Build the document again with that element split into two.
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as
@@ -1458,8 +1460,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **A refusal raised while a page-label range's header or footer is drawn names that range (#613).**
-  It said "Header band" or "Footer band", also in a document with no band of its own.
+- **A refusal for a character that no font of a fallback chain covers, raised while a page-label
+  range's header or footer is drawn, names that range (#613).** It said "Header band" or "Footer
+  band", also in a document with no band of its own. A band that two ranges hold is named after the
+  first.
 
 - **A little-endian 16-bit TIFF with Predictor 2 decodes to its sample values (#613, item 14).**
   The running sum was taken with the two bytes of each sample in the wrong order, so a carry from
@@ -1467,13 +1471,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   without an error. Only these files can get other image bytes; `MM` files, 8-bit images and images
   without the predictor keep theirs.
 
-- **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
+- **A long text is no longer refused at the continuation limit for where its words split (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
   that you add to the document is now placed with words split as 2.3.3 split them. Any other
   element keeps this version's split: the second layout is made only for a text of more than 50,000
   lines that is refused with the first.
-  - Saved again: what 2.3.3 saved and this version refused at the limit.
+  - Saved again: what 2.3.3 saved and this version refused at the limit because of how the long
+    text itself splits. A text that starts lower behind a table is not covered; see Changed.
   - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
   - Still refused: a text that neither split fits, and a long paragraph or list that a renderer of
     yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`
