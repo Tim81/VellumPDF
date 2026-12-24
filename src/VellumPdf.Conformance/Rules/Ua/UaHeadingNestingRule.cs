@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using VellumPdf.Conformance.Rules.Structure;
 
 namespace VellumPdf.Conformance.Rules.Ua;
@@ -62,16 +63,25 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// held when it was written. The 2026-11-21 audit against the clause text (#428) found it
 /// unsure and narrower. 7.4.2 scopes the requirement to documents that are not strongly
 /// structured, and ISO 32000-1 14.8.4.3.5 gives no decidable test, yet the rule applies it to
-/// every document; an interpretation of the clause would settle that. It also stops at H6, so
-/// the H7 and higher that 7.4.3 subjects to the same usage requirements go unchecked.</para>
+/// every document; an interpretation of the clause would settle that.</para>
+/// <para>An element typed H7 or higher is read at that level, as 7.4.3 subjects it to the same
+/// usage requirements, whatever the role map sends it to.</para>
 /// </remarks>
 internal sealed class UaHeadingNestingRule : IConformanceRule
 {
     public string RuleId => "ISO14289-1:7.4.2-1";
     public string Clause => "ISO 14289-1:2014, 7.4.2";
 
-    // Maps heading standard type → integer level (H1=1 … H6=6).
-    private static int? HnLevel(string? standardType) => standardType switch
+    // The level of a heading element: its own type where that is H7 or higher (7.4.3), which the
+    // role map sends to a standard type, and otherwise the standard type it resolves to.
+    private static long? HnLevel(StructureTreeNode node) =>
+        node.RawType is ['H', >= '1' and <= '9', ..] raw
+        && long.TryParse(raw.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var own)
+        && own > 6
+            ? own
+            : StandardLevel(node.StandardType);
+
+    private static long? StandardLevel(string? standardType) => standardType switch
     {
         "H1" => 1,
         "H2" => 2,
@@ -90,11 +100,11 @@ internal sealed class UaHeadingNestingRule : IConformanceRule
 
         // Walk heading elements in document order (AllNodes is depth-first pre-order).
         // previousLevel starts at 0: the first heading must be H1 (level 1 = 0+1).
-        var previousLevel = 0;
+        long previousLevel = 0;
 
         foreach (var node in tree.AllNodes)
         {
-            var level = HnLevel(node.StandardType);
+            var level = HnLevel(node);
             if (level is null)
                 continue; // not an Hn heading — skip
 

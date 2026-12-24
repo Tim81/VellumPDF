@@ -48,7 +48,7 @@ internal sealed class NavigationPlan
     // document numbers nothing. The lines of a table of contents are built before this walk, so
     // they do not read these: GeneratedContents counts the same headings again for them.
     private HeadingNumbering? _numbering;
-    private int _previousTag = -1;
+    private long _previousTag = -1;
     // The heading and caption references of the walk, whose labels are known once every number is.
     private List<(TextRun Run, ElementSite Site, FallbackTextRule Rule, int Index, bool Chain)>? _fixedRefs;
 
@@ -419,7 +419,7 @@ internal sealed class NavigationPlan
 
         // ISO 14289-1, 7.4.2 reads the heading tags of every heading, numbered or not: H1 is the
         // first, and a descent does not skip a level. The tag is the one HeadingRenderer chooses.
-        var tag = heading.Level is >= 0 and <= 4 ? heading.Level : 5;
+        var tag = HeadingRenderer.TagIndex(heading.Level);
         if (_underUa)
         {
             if (_previousTag < 0 ? tag != 0 : tag > _previousTag + 1)
@@ -443,7 +443,7 @@ internal sealed class NavigationPlan
         if (heading.Level is < 0 or > 5)
             throw new InvalidOperationException(
                 $"The heading {where} is numbered, but a level below 0 or above 5 has no heading tag a number " +
-                "of that depth could match, because the structure types stop at H6. Nothing has been laid out, so " +
+                "of that depth could match, because heading numbering stops at the sixth level. Nothing has been laid out, so " +
                 "the document can be saved once the level is between 0 and 5 or Numbered is false.");
 
         var style = CheckNumberStyle(

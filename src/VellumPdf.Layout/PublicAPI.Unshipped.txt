@@ -185,6 +185,7 @@ VellumPdf.Layout.Core.TextStyle.LinkAnchor.init -> void
 static VellumPdf.Layout.Elements.TextRun.PageReference(string! anchor, VellumPdf.Layout.Core.TextStyle! style) -> VellumPdf.Layout.Elements.TextRun!
 VellumPdf.Layout.LayoutDiagnosticCode.LinkNotWritten = 701 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa = 702 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.NegativeHeadingLevel = 703 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentTitle = 603 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage = 604 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag = 605 -> VellumPdf.Layout.LayoutDiagnosticCode

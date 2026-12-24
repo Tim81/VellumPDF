@@ -91,40 +91,39 @@ public sealed class Heading
 
     /// <summary>Outline nesting level: 0 = top-level, 1 = sub-heading, etc.</summary>
     /// <remarks>
-    /// Zero-based: level 0 is tagged <c>H1</c>, level 4 is <c>H5</c>, and every level at or
-    /// above 5 is tagged <c>H6</c>. That ceiling is this library's, not the format's: ISO 32000-2
-    /// Table 366 defines <c>Hn</c> for any unsigned integer from 1 upward. Its NOTE 2 says
-    /// <c>H7</c> can be used for a seventh-level heading. That note is informative, not a
-    /// requirement.
+    /// Zero-based: level 0 is tagged <c>H1</c>, level 4 is <c>H5</c>, and so on: level 6 is
+    /// <c>H7</c>. ISO 32000-1 ends at <c>H6</c>, so a tagged document that holds a deeper heading
+    /// maps that type to <c>H6</c> in the structure tree's role map (ISO 14289-1, 7.1 and 7.4.3).
+    /// A reader that applies the role map shows such a heading as <c>H6</c>.
     /// <para><b>Attention</b>: a negative level is <b>not</b> refused by a document without
-    /// <see cref="Document.HeadingNumbering"/>, and it does not clamp the way you would expect. The
-    /// mapping's catch-all sends it to <c>H6</c>, the deepest tag, where you almost certainly meant
-    /// the shallowest. A later major version will reject it.</para>
+    /// <see cref="Document.HeadingNumbering"/>, and it does not clamp the way you would expect. It
+    /// is tagged <c>H6</c>, where you almost certainly meant the shallowest. Under PDF/A-2a and
+    /// PDF/UA-1 it is reported as <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>.
+    /// <b>Do not pass</b> one; a later major version rejects it.</para>
     /// <para><b>With <see cref="Document.HeadingNumbering"/> set, a numbered heading at a level
     /// below 0 or above 5 is refused</b> by the save, before any layout, with
     /// <see cref="InvalidOperationException"/> naming the heading; under
     /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> a level that skips is refused for
     /// every heading. <b>A heading with <see cref="Numbered"/> false is not refused for its
     /// level</b>: the refusal exists because no number can be composed for such a level, and that
-    /// heading gets none. It is tagged as without numbering, <c>H6</c> for a level below 0 or above
-    /// 4, and under PDF/UA-1 the level check still reads it.</para>
+    /// heading gets none. It is tagged as without numbering,
+    /// and under PDF/UA-1 the level check still reads it.</para>
     /// <para><b>Under PDF/UA-1 the save reports a level that breaks ISO 14289-1, 7.4.2.</b> A
     /// heading that is the first one in the document and whose tag is not <c>H1</c>, or whose tag is
     /// more than one level below the tag of the heading added before it (levels 0, 2 give
-    /// <c>H1</c>, <c>H3</c>), is listed in <see cref="Document.Diagnostics"/> as
+    /// <c>H1</c>, <c>H3</c>; levels 5, 7 give <c>H6</c>, <c>H8</c>), is listed in <see cref="Document.Diagnostics"/> as
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, and
     /// <see cref="Document.StrictDiagnostics"/> refuses the save. The heading is written as given,
     /// with the tag its level maps to. Only a heading added with <see cref="Document.Add(Heading)"/>
-    /// is read, in the order added. PDF/A-2a and an unclaimed document report nothing. <b>Do not
-    /// pass</b> such a level under PDF/UA-1; a later major version refuses it.</para>
+    /// is read, in the order added. PDF/A-2a and an unclaimed document report no skipped level. <b>Do
+    /// not pass</b> such a level under PDF/UA-1; a later major version refuses it.</para>
     /// <para>The raw value also reaches the outline builder, which hangs this heading's bookmark
     /// under the most recent earlier heading whose level is exactly one less, and puts it at the
     /// top level when there is none. A level 0 heading is always at the top level, also after a
     /// level -1 heading; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
     /// expresses depth only where the heading above it is one shallower: after a level 0 heading,
-    /// levels 5 and 500 both land at the top level, beside it rather than under it. Every level
-    /// from 5 upward is the same <c>H6</c> tag as well, so assistive technology cannot tell them
-    /// apart either. Do not use a large level to express depth.</para>
+    /// levels 5 and 500 both land at the top level, beside it rather than under it. Do not use a
+    /// large level to express depth.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

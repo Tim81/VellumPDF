@@ -38,7 +38,8 @@ public sealed partial class DocumentRenderer
         return reported;
     }
 
-    // ISO 14289-1:2014, 7.4.2, for a document that is not strongly structured: H1 is the first
+    // A level below 0 has no heading tag, so it is reported under PDF/A-2a and PDF/UA-1, the claims
+    // that write tags. The rest is ISO 14289-1:2014, 7.4.2, for PDF/UA-1 alone, for a document that is not strongly structured: H1 is the first
     // heading, and a descent never skips a level. The only heading writer is HeadingRenderer, which
     // Document.Add(Heading) creates at the top level, so the headings are the HeadingRenderer
     // entries of the renderer list, in the order they are drawn. A list item, a table cell, a band,
@@ -48,17 +49,32 @@ public sealed partial class DocumentRenderer
     // with numbering has none to report.
     private bool ReportHeadingLevels()
     {
-        if (_pdf.Conformance != PdfConformance.PdfUA1) return false;
+        var ua = _pdf.Conformance == PdfConformance.PdfUA1;
+        if (!ua && _pdf.Conformance != PdfConformance.PdfA2a) return false;
 
         var reported = false;
-        var previous = -1;
+        long previous = -1;
         for (var i = 0; i < _renderers.Count; i++)
         {
             if (_renderers[i] is not HeadingRenderer { Element: var heading }) continue;
 
             var tag = HeadingRenderer.TagIndex(heading.Level);
             var first = previous < 0;
-            if (first ? tag != 0 : tag > previous + 1)
+            if (heading.Level < 0)
+            {
+                _sink.CurrentKind = LayoutElementKind.Heading;
+                _sink.CurrentIndex = i;
+                _sink.Report(
+                    LayoutDiagnosticCode.NegativeHeadingLevel,
+                    i,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The heading \"{Cut(heading.Text, QuotedHeadingLimit)}\" (level {heading.Level}) is tagged H6, ") +
+                    "because there is no heading tag for a level below 0. Give it a level of 0 or more.");
+                reported = true;
+            }
+
+            if (ua && (first ? tag != 0 : tag > previous + 1))
             {
                 _sink.CurrentKind = LayoutElementKind.Heading;
                 _sink.CurrentIndex = i;

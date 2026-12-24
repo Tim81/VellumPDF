@@ -93,21 +93,20 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     bool IKeepSource.KeepTogether => _heading.KeepTogether;
 
     /// <summary>
-    /// The zero-based number of the Hn tag a heading level is written as: 0 to 4 for H1 to H5, and 5,
-    /// which is H6, for every other level, negative ones included.
+    /// The zero-based number of the Hn tag a heading level is written as: the level itself, and 5,
+    /// which is H6, for a negative one. A <see cref="long"/>, so that the H number of the largest
+    /// level can be composed.
     /// </summary>
-    internal static int TagIndex(int level) => level is >= 0 and <= 4 ? level : 5;
+    internal static long TagIndex(int level) => level < 0 ? 5 : level;
 
     /// <summary>Maps a heading level (0-based) to a PDF structure type.</summary>
-    private static string HeadingStructType(int level) => level switch
-    {
-        0 => "H1",
-        1 => "H2",
-        2 => "H3",
-        3 => "H4",
-        4 => "H5",
-        _ => "H6",
-    };
+    private static string HeadingStructType(int level) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"H{TagIndex(level) + 1}");
+
+    // ISO 14289-1, 7.1: a non-standard type is mapped to the nearest standard one. H7 and up are not
+    // types of ISO 32000-1, and H6 is its last heading type (#514). Null for every other type.
+    internal static string? RoleOf(string structType) =>
+        structType is ['H', _, ..] and not ("H1" or "H2" or "H3" or "H4" or "H5" or "H6") ? "H6" : null;
 
     // Private constructor used by the split path (inner already has StructType set). The split piece
     // draws the bookmark, so it carries the box it was placed in; without it the entry would target
