@@ -193,7 +193,7 @@ public sealed partial class DocumentRenderer
         TableRenderer t => TableHoldsUndeclaredText(t.Element) ? "the text" : null,
         NoteBlockRenderer n => n.Element.Paragraphs.Any(p => HasText(p.Text, p.Runs) && !Declares(p.Language)) ? "the text" : null,
         AnchoredBlockRenderer a => AnchoredBlockHoldsUndeclaredText(a.Element) ? "the text" : null,
-        PreformattedRenderer pre => Has(pre.Element.Text) ? "the text" : null,
+        PreformattedRenderer pre => Has(pre.Element.Text) && !Declares(pre.Element.Language) ? "the text" : null,
         // The Figure's alternate text is written whether or not AltText is set ("Figure" when not).
         LayoutImageRenderer => "the alternate text",
         PieChartRenderer => "the alternate text",

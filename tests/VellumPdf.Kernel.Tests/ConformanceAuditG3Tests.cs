@@ -488,7 +488,7 @@ public sealed partial class ConformanceAuditG3Tests
 
         // 14.9.2.3: Lang on a structure element applies to its content and descendants. For a cell it is
         // on the TH or TD and the P below inherits it; the Div of a note block, the list and a
-        // Preformatted block (which has no Language member) carry none.
+        // Preformatted block with no Language set carry none.
         Assert.Equal("it", LangOf(byText["h"].Parent!));
         Assert.Equal("pt-BR", LangOf(byText["c"].Parent!));
         Assert.Equal("", LangOf(Assert.Single(structure.OfType("Div"))));
@@ -532,11 +532,19 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
     }
 
-    [Fact(Skip = "Gap #759: Preformatted has no Language member, so its text cannot be declared " +
-        "to be in another language than the document's (ISO 14289-1 7.2, ISO 19005-2 6.7.4).")]
-    public void Iso14289_1_7_2_APreformattedBlockCanDeclareItsLanguage()
+    [Theory]
+    [MemberData(nameof(TaggedClaimData))]
+    public void Iso14289_1_7_2_APreformattedBlockCanDeclareItsLanguage(PdfConformance claim)
     {
-        // The member does not exist yet, so this reads it through reflection and the file compiles today.
-        Assert.NotNull(typeof(Preformatted).GetProperty("Language"));
+        var doc = G3Fixtures.Probe(claim, (d, font) =>
+            d.Add(new Preformatted("code", new TextStyle { FontRef = font, FontSize = 11 }) { Language = "de" }));
+
+        using var pdf = new Pdf(Save(doc));
+        var (_, structure) = Read(pdf);
+
+        // ISO 32000-1 14.9.2.3: Lang on the structure element applies to its content.
+        var block = Assert.Single(structure.OfType("P"));
+        Assert.Equal("de", LangOf(block));
+        Assert.Single(structure.All, e => e.Dict.Get(N("Lang")) is not null);
     }
 }

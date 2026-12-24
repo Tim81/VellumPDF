@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A language for a code block: `Preformatted.Language` (#759).** In a tagged document the value
+  is written as `/Lang` on the block's `P`, once also when the block is on several pages
+  (ISO 32000-1, 14.9.2.3). A PDF/UA-1 document with no `Document.Language` no longer reports such a
+  block as `MissingDocumentLanguage`. The `init` accessor refuses a value that is not a well-formed
+  language tag (RFC 5646), such as `en_US` or `en-1`; the older `Language` members accept it and
+  report `LanguageNotATag`. Null, an empty string and white space write nothing, and a file that
+  does not set the property keeps its bytes.
+
 - **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
   character from a font's private use area, can name the text a reader extracts or speaks instead.
   The page draws `Text` as before; the run is written inside a `Span` marked-content sequence with
