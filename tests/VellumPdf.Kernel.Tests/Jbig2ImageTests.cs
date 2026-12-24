@@ -2173,15 +2173,33 @@ public sealed class Jbig2ImageTests
     }
 
     /// <summary>
-    /// A page with default pixel 1 and a region with pixels 2 to 4 black, combined with XOR (2) or AND (1). The
-    /// passthrough render is poppler's own reading of T.88 8.2.
+    /// A page with default pixel 1 and a region with pixels 2 to 4 black, combined with XOR (2) or AND (1). The page
+    /// flags 0x44 set the default pixel (7.4.8.5, bit 2) and let a region use its own operator (bit 6), and the page is
+    /// filled with the default pixel before the region is combined with it by the region's operator (8.2, steps 3 and
+    /// 5a). So XOR leaves pixels 0, 1 and 5 to 7 black, and AND leaves pixels 2 to 4 black.
     /// </summary>
+    /// <remarks>
+    /// For XOR the passthrough render is compared too: it is pdftoppm's own reading of the JBIG2 data. For AND it is
+    /// not. poppler 24.02 draws pixel 0 black there, where 1 AND 0 is 0, so that row compares the decoded raster with
+    /// the byte worked out by hand (0 is black in the stored image).
+    /// </remarks>
     [Theory]
-    [InlineData(2, "##...###")]
-    [InlineData(1, "..###...")]
-    public void Pdftoppm_ComposesABlackPageAsDecodeToRasterDoes(int combination, string pixels)
-        => AssertBothModesDraw(
-            EightPixels(0x44, (byte)combination, (0b001, 3), (0b0111, 4), (0b10, 2), (0b1, 1)), pixels);
+    [InlineData(2, "##...###", null)]
+    [InlineData(1, "..###...", 0xC7)]
+    public void Pdftoppm_ComposesABlackPageAsDecodeToRasterDoes(int combination, string pixels, int? storedByHand)
+    {
+        var jbig2 = EightPixels(0x44, (byte)combination, (0b001, 3), (0b0111, 4), (0b10, 2), (0b1, 1));
+        if (storedByHand is not { } stored)
+        {
+            AssertBothModesDraw(jbig2, pixels);
+            return;
+        }
+
+        var image = Jbig2ImageLoader.Load(
+            jbig2, new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        Assert.Equal([(byte)stored], CcittImageTests.DecompressFlateStream(image.BuildStream()));
+    }
 
     // ── Files with the Annex D header (#570) ──
     //
