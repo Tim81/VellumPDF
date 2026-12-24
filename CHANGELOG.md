@@ -1660,6 +1660,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   values (ISO 32000-2, 12.7.5.2.3). If
   the selected value has left the list by the save, such a group is written with no button on.
 
+- **A PDF/A-2 save keeps every string within 32,767 bytes and refuses more than 8,388,607 indirect
+  objects (#666).** ISO 19005-2, 6.1.13 sets both limits, and until now a claimed file could break
+  them. Under `PdfA2b`, `PdfA2u` and `PdfA2a`:
+  - A string that a `PdfCanvas` or Layout shows over the limit is written as several `Tj` operators,
+    which draw the same. Content bytes set directly on a page are not read or divided.
+  - A document information entry, outline title or `AltText` of Latin text that is over the limit
+    only as UTF-16 is written one byte a character.
+  - The save throws `InvalidOperationException` before it writes anything for any other document
+    information entry, language, output intent string, outline title, link URI (as
+    percent-encoded), form field name, value, choice, caption or export value, structure element
+    `AltText` or `Language`, or signature name, reason, location or contact over the limit.
+  - More than 8,388,607 indirect objects are refused too, by the save and `PrepareForSigning`;
+    objects that the signing package adds afterwards are not counted. The document cannot be saved
+    again after this refusal.
+
+  Layout finds a string over the limit after it has laid out the pages, so that `Document` cannot be
+  saved again. Files without a claim, PDF/UA-1 files and claimed files within the limits keep their
+  bytes. **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.** A save that
+  fails while it builds the objects, with or without a claim, now leaves the stream empty, where it
+  held the file header.
+
 - **A PDF/A-2 save refuses a real, a page size, a `q` nesting depth or a resource name over a limit
   (#666).** ISO 19005-2, 6.1.13 limits them, and a file over a limit does not comply with its claim.
   Under `PdfA2b`, `PdfA2u` and `PdfA2a` the save now throws `InvalidOperationException`, before it
@@ -1674,7 +1695,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Numbers are judged as written. The message names the input, the value, the limit, the claim and
   what to do. Layout checks `PageSize` before it lays out, so that `Document` can be corrected and
   saved. With no claim and under PDF/UA-1 nothing changes. Content bytes set directly on a page are
-  not read. String lengths and the number of objects are the rest of #666. The save's earlier refusals
+  not read. The save's earlier refusals
   of a long name, a long property-list string and an artifact's `BBox` now name the claim and what to
   do, and the page where the value is on one. Their exception types and `ParamName` are unchanged.
   **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.**

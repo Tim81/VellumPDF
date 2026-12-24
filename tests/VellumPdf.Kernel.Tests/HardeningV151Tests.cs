@@ -153,7 +153,7 @@ public sealed class HardeningV151Tests
 
         Assert.Equal(2, raster.Length);
 
-        // Row 0: pixels 0-2 black → MSBs set; pixels 3-7 white → lower bits clear.
+        // Row 0: pixels 0-2 black → MSBs clear; pixels 3-7 white → lower bits set.
         // BlackIs1=false: black→bit=0, white→bit=1.
         // bits 4 to 0 set = 0b00011111 = 0x1F.
         Assert.Equal(0x1F, raster[0]);
