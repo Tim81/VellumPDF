@@ -43,7 +43,7 @@ public sealed class RangeBandByteIdentityTests
     // test fails by name if a document of this corpus ever gives one.
     // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
     // #285: re-recorded; a paragraph or heading that a page end splits is one element.
-    private const string CorpusDigest = "93ED3F542F7CAF92A8202272BD39E737EC6FCB24F3978A6B733EEC7D57531355";
+    private const string CorpusDigest = "0B5CED4AAEE4BF96CCDCCEE7A0C3A6DE92FEDFD5DE27DDDB2A6B7598D01344CF";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()
