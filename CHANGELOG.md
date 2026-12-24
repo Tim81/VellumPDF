@@ -1235,8 +1235,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
   links are unchanged. Files under no claim and under PDF/A keep their bytes.
 - **CI retries the veraPDF image pull.** The `build` job pulls the same `verapdf/cli` tag up to
-  seven times, with pauses that add up to 9 minutes 45 seconds, and logs one short line for each
-  failed try. A single refusal from Docker Hub ended a job before any test ran.
+  seven times, stops a try after 40 seconds, pauses 9 minutes 45 seconds in all, and logs one short
+  line for each failed try. A single refusal from Docker Hub ended a job before any test ran.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
   runner, builds the whole solution, tests its own framework and applies the oracle invocation
   floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and

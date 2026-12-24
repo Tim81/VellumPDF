@@ -156,10 +156,12 @@ jobs:
           echo "QPDF_HOME=/opt/qpdf-${QPDF_VERSION}" >> "$GITHUB_ENV"
 
       - name: Pull veraPDF Docker image
-        # Docker Hub has refused this pull for a time and then served it again, which ended the job
-        # before any test ran. Seven tries, with pauses that add up to 9 min 45 s. One line per
-        # failed try: a refusal can carry a whole HTML page. The step limit covers a pull that
-        # hangs instead of failing.
+        # Docker Hub has refused this pull on one runner while another got the image, and the job
+        # ended before any test ran. Whether a later try on the same runner succeeds has not been
+        # seen yet. Seven tries, each stopped after 40 s, with pauses that add up to 9 min 45 s:
+        # 865 s at most, inside the step limit of 900 s. One line per failed try: docker's standard
+        # output is dropped, a refusal can carry a whole HTML page, and every byte outside the `tr`
+        # set becomes a space, so no control character or runner command is logged.
         timeout-minutes: 15
         run: |
           set -euo pipefail
@@ -168,16 +170,22 @@ jobs:
           tries=0
           for pause in 15 30 60 120 180 180 0; do
             tries=$((tries + 1))
-            if docker pull "$image" 2>"$log"; then
+            if timeout 40 docker pull "$image" >/dev/null 2>"$log"; then
               exit 0
+            else
+              status=$?
             fi
-            reason=$(head -c 200 "$log" | tr '\r\n' '  ')
+            if [ "$status" -eq 124 ]; then
+              reason="no answer in 40 seconds"
+            else
+              reason=$(head -c 200 "$log" | LC_ALL=C tr -c '[:alnum:] .,:;/<>"=_()-' ' ')
+            fi
             echo "docker pull ${image}: try ${tries} of 7 failed: ${reason}"
             if [ "$pause" -gt 0 ]; then
               sleep "$pause"
             fi
           done
-          echo "::error::docker pull ${image} failed ${tries} times. The start of each refusal is in the lines above."
+          echo "::error::docker pull ${image} failed ${tries} times. The reason for each try is in the lines above."
           exit 1
 
       - name: Install veraPDF shim
