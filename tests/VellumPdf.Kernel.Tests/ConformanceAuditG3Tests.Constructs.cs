@@ -509,32 +509,17 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_5_ATableOnOnePageCarriesNoBBox(PdfConformance claim)
+    public void Iso32000_1_14_8_5_4_3_ATableThatFitsOnOnePageCarriesItsBBox(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(claim, links: false));
-        var (_, structure) = Read(pdf);
+        var (scan, structure) = Read(pdf);
 
         // The construct: two tables, each wholly on the first page (a table that appears in its entirety on a
         // single page is what Table 344 of ISO 32000-1 requires a BBox for).
         var tables = structure.OfType("Table").ToList();
         Assert.Equal(2, tables.Count);
         Assert.All(tables, t => Assert.All(t.Children.SelectMany(r => r.Children), c => Assert.Equal(0, c.Page)));
-
-        // The pin behind #587: no element holds a Layout attribute object, and the only attribute object in
-        // the tree is the Table-owned Scope of a TH. veraPDF has no rule for it (its BBox rule is for page
-        // boundaries).
-        Assert.All(structure.All.Where(e => e.Dict.Get(N("A")) is not null), e =>
-            Assert.Equal("Table", Assert.IsType<PdfName>(pdf.Dict(e.Dict.Get(N("A"))).Get(N("O"))).Value));
-        Assert.All(tables, t => Assert.Null(t.Dict.Get(N("A"))));
-    }
-
-    [Fact(Skip = "Gap #587: a table that appears in its entirety on one page has no BBox; ISO 32000-1 Table 344 " +
-        "requires it (ISO 32000-2 makes it optional, with a should for content that does not reflow).")]
-    public void Iso32000_1_14_8_5_4_3_ATableThatFitsOnOnePageCarriesItsBBox()
-    {
-        using var pdf = new Pdf(G3Fixtures.MainFile(PdfConformance.PdfUA1, links: false));
-        var (scan, structure) = Read(pdf);
-        Assert.All(structure.OfType("Table"), t =>
+        Assert.All(tables, t =>
         {
             var attrs = pdf.Dict(t.Dict.Get(N("A")));
             Assert.Equal("Layout", Assert.IsType<PdfName>(attrs.Get(N("O"))).Value);

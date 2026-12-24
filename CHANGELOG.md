@@ -1556,13 +1556,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The painted page is the same: the cell keeps its height, and a reader of the structure is told it
   covers fewer rows.
 
-- **A figure in a tagged file carries its bounding box (#587).** ISO 32000-1, Table 344, requires
-  `BBox` for a figure that appears in its entirety on one page, and Layout wrote none.
+- **A figure and a table in a tagged file carry their bounding box (#587).** ISO 32000-1, Table 344,
+  requires `BBox` for a figure or table that appears in its entirety on one page, and Layout wrote none.
   **Deliberate output change:** in a tagged file, with or without a claim, the `Figure` element of a
   `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A barcode's box
   takes in its printed text, down to the foot of the font's bounding box. A stroked pie's box takes
   in the stroke and the miter tips of its narrow wedges. A figure drawn
-  under a transform from your own `PdfCanvas.Concat` call gets none. Tables get none yet. The new
+  under a transform from your own `PdfCanvas.Concat` call gets none, and so does a table. Each page's
+  `Table` element takes the box of the cells that page draws and of its caption, without borders and
+  backgrounds. The box grows where a cell line's advance width, or the height of the font bounding
+  box of a cell or caption line, reaches past them, fallback fonts included. Ink leaning past an
+  advance width, the width of Symbol or ZapfDingbats text (measured as 0, #470) and the width of a
+  caption line are not counted. The new
   `PdfStructElem.BoundingBox` sets the box on an element of your own; its setter refuses a number that
   is not finite and a box with its edges the wrong way round with `ArgumentException`.
 
@@ -3176,17 +3181,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   space stands in the word's own string when the font of the word's last character has a space
   glyph. Otherwise it is a string of the first font of the style that has one, and where none has
   one it is not written. Under PDF/A-2a, a word whose space would start the next string has it in
-  its own string too: in a table cell built from runs, inside a line after a word in a fallback
-  font, and in a `Preformatted` line that the wrap, or the split into strings of 4,096 Unicode
-  scalars, cuts just before the space. The text after it is placed where it was (ISO 19005-2,
-  6.7.3.2). Other files keep that space where it was. A run of a cell that was one moved space is no
-  longer drawn: its `Tf` and colour go with it, the font resource of a page where no other text uses
-  that font, and any `UnembeddedFont` report that only its `Tf` made. Three limits remain under
-  PDF/A-2a. A word whose last character's font has no space glyph has its space in a string of
-  another font, or none. A no-break space joins two words, so we do not read it as the end of a
-  word. In a table cell a run with `ActualText` that starts with the space keeps it, because its
-  value stands for it. Another wide space, such as U+2003, that starts the next string stays there,
-  for example in a table cell (#938).
+  its own string too: in a table cell built from runs (other than before a run with `ActualText`),
+  inside a line after a word in a fallback font, and in a `Preformatted` line that the wrap, or the
+  split into strings of 4,096 Unicode scalars, cuts just before the space. The text after it is
+  placed where it was (ISO 19005-2, 6.7.3.2). Other files keep that space where it was. A run of a
+  cell that was one moved space is no longer drawn: its `Tf` and colour go with it, the font
+  resource of a page where no other text uses that font, and any `UnembeddedFont` report that only
+  its `Tf` made. Three limits remain under PDF/A-2a. A word whose last character's font has no space
+  glyph has its space in a string of another font, or none. A no-break space joins two words, so we
+  do not read it as the end of a word. In a table cell, a run with `ActualText` that starts with the
+  space keeps it in its own sequence (#938). Another wide space, such as U+2003, that starts the
+  next string stays there, for example in a table cell (#938).
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it

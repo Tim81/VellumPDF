@@ -51,8 +51,8 @@ internal sealed class CellRunLines : List<string>
                 for (var f = 0; f < fragments.Length; f++)
                 {
                     if (fragments[f].Style.Replacement is not { } by) continue;
-                    var first = _replacements.TryGetValue(by, out var seen) ? seen.First : line;
-                    _replacements[by] = new(first, line);
+                    if (!_replacements.TryGetValue(by, out var seen)) seen = new(line, line);
+                    _replacements[by] = fragments[f].Text.Length > 0 ? new(seen.First, line) : seen;
                 }
             }
         }

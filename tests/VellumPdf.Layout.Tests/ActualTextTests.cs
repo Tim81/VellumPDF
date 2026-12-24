@@ -144,6 +144,21 @@ public sealed partial class WordSpaceTests
         Assert.Equal([Span(value)], Replacements(bytes));
     }
 
+    // The value of a run at the end of a cell line needs no glyph for its space, as in a
+    // paragraph; the shown string gets none.
+    [Theory]
+    [InlineData(PdfConformance.None)]
+    [InlineData(PdfConformance.PdfA2a)]
+    public void AReplacedRunOfACell_inAFontWithoutASpaceGlyph_endsItsValueInASpace(PdfConformance claim)
+    {
+        var nospace = WithoutSpace(DejaVuBytes);
+        var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 200,
+            new Cell([Replaced(Symbol, new TextStyle { FontRef = d.UseTrueTypeFont(nospace), FontSize = 10 }, "Lilith")]))));
+
+        Assert.Equal([Span("Lilith ")], Replacements(bytes));
+        Assert.Equal([Symbol], Strings(bytes));
+    }
+
     // Seven "a" fill a line, so 21 of them end at a cut and "b" opens the next one: the value
     // gets no space.
     [Theory]

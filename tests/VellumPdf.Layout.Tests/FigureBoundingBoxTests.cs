@@ -9,7 +9,6 @@ using VellumPdf.Document;
 using VellumPdf.Images;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
-using VellumPdf.Layout.Elements.Table;
 using VellumPdf.Layout.Rendering;
 
 namespace VellumPdf.Layout.Tests;
@@ -343,20 +342,6 @@ public sealed class FigureBoundingBoxTests
         doc.Add(Image());
         doc.Add(Pie(ColorRgb.Black));
         Assert.Equal("5121BD59C74ED9473EA6A173D1CBEB1F97AB2D33FD432D18B69B587F3CB98BF1", Sha(Save(doc)));
-    }
-
-    // #588: recorded again; the paragraph in this tagged file now ends its last word with a space.
-    [Fact]
-    public void ATaggedDocumentWithNoFigureKeepsItsBytes()
-    {
-        using var doc = Doc();
-        var style = new TextStyle { Font = Fonts.Standard14.Helvetica, FontSize = 10 };
-        doc.Add(new Paragraph("Text", style));
-        var table = new TableElement { DefaultCellStyle = style };
-        table.SetColumnWidths(100);
-        table.AddRow().AddCell("Cell");
-        doc.Add(table);
-        Assert.Equal("971B47E2EEC6C0B2E0657283E29288682D676580CD86A71C2DD98E658253DA30", Sha(Save(doc)));
     }
 
     private sealed class OwnFigure : IRenderer

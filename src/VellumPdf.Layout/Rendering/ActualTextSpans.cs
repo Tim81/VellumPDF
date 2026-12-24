@@ -15,7 +15,11 @@ internal sealed class ActualTextSpans
     private RunReplacement? _open;
     private HashSet<RunReplacement>? _written;
 
-    /// <summary>The replacement text, with the space that the run's last string ends in.</summary>
+    /// <summary>
+    /// The replacement text, with a space at its end when <paramref name="space"/> is set: the run's
+    /// last string ends in one, or a tagged line ends there that no word was cut at. The second case
+    /// holds also where no font can show the space, since the value needs no glyph.
+    /// </summary>
     internal static string Text(string actualText, bool space) =>
         space && !actualText.EndsWith(' ') ? actualText + " " : actualText;
 
