@@ -329,11 +329,11 @@ public sealed class PdfStructElem
     /// structure tree reaches such an element, before anything is written, and the document is unchanged. This call accepts it,
     /// because the cycle is harmless to a save that never walks it: a document that is not tagged, or that was tagged after the
     /// element was registered.
-    /// <para><b>An element has one parent.</b> A child added under two parents, or twice under one, is accepted here, and
+    /// <para><b>An element has one parent.</b> A child added under two parents of the tree, or twice under one, is accepted here, and
     /// <c>Save</c> of a tagged document throws <see cref="InvalidOperationException"/> before anything is written
     /// (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323, <c>/P</c>). A tree that also holds a null child or a
-    /// cycle, with no such kid below the shared element, gets that refusal instead. Do not add one element twice: make a new
-    /// element for each place.</para>
+    /// cycle, with no marked content, link reference or form field reference on or below the shared element, gets that
+    /// refusal instead. Do not add one element twice: make a new element for each place.</para>
     /// <para>A <c>Form</c> element that holds a form field reference takes no other kid under a PDF/A or PDF/UA claim; adding a child
     /// to it is refused by <c>Save</c>, not here (see <see cref="AddFormFieldReference(string)"/>).</para>
     /// <para><b>The depth of the tree is not limited by <c>Save</c>.</b> The walks that number and
@@ -1330,7 +1330,7 @@ internal sealed class PdfStructureTree
     }
 
     // Refuses a cycle that runs through an element with content kids, before anything is written, and returns whether the walk
-    // met any cycle. A cycle with no content kid on it or below it is left to Build, which refuses it once the document is spent.
+    // met any cycle. A cycle with no content kid on it or below it is refused by the caller.
     private bool RefuseCycleThroughContentKids()
     {
         var hasCycle = false;

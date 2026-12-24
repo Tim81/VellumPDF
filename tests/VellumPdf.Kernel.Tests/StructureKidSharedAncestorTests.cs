@@ -263,7 +263,7 @@ public sealed class StructureKidSharedAncestorTests
             "The Sect structure element" + Why);
 
     // A chain where each element is the child of the one above it twice, with a null child or a cycle at the bottom. The
-    // check raises it, each element entered once, and the document is not spent.
+    // check raises it: nothing is written, Build does not run, and a second Save raises the same.
     [Theory]
     [InlineData(10, false)]
     [InlineData(14, false)]
@@ -288,6 +288,31 @@ public sealed class StructureKidSharedAncestorTests
             Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
             Assert.Equal(0, d.LastStructureBuildSteps);
         }
+    }
+
+    // The same chain, with the null child or cycle in an element of its own that is registered after it.
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(14, false)]
+    [InlineData(18, false)]
+    [InlineData(10, true)]
+    [InlineData(14, true)]
+    [InlineData(18, true)]
+    public void AFaultAfterTheSharedElementsIsRefusedByTheCheck(int depth, bool cycle)
+    {
+        var d = DoublyLinkedChain(depth);
+        var faulty = new PdfStructElem("Sect");
+        faulty.AddChild(cycle ? faulty : null!);
+        d.RegisterStructElem(faulty);
+
+        var ex = Assert.ThrowsAny<Exception>(() => d.Save(new MemoryStream()));
+
+        if (cycle)
+            Assert.Equal(CycleMessage, Assert.IsType<InvalidOperationException>(ex).Message);
+        else
+            Assert.Equal("child", Assert.IsType<ArgumentNullException>(ex).ParamName);
+        Assert.InRange(d.LastStructureWalkSteps, depth, (9L * depth) + 16);
+        Assert.Equal(0, d.LastStructureBuildSteps);
     }
 
     [Fact]
@@ -326,7 +351,7 @@ public sealed class StructureKidSharedAncestorTests
         Assert.NotEqual(0, destination.Length);
     }
 
-    // Each element of the chain is the child of the one above it twice, so there are 2^n paths to the bottom.
+    // A chain of depth + 1 elements in which each is added twice to the one above it.
     private static PdfDocument DoublyLinkedChain(int depth, Action<PdfStructElem>? atBottom = null)
     {
         var d = NewDoc();
@@ -358,7 +383,7 @@ public sealed class StructureKidSharedAncestorTests
         var d = DoublyLinkedChain(depth);
         Assert.Throws<InvalidOperationException>(d.RefuseUnresolvableStructure);
 
-        // The chain has depth + 1 elements and 2 * depth links; the two walks follow each link once each.
+        // The step count of the check stays within a fixed multiple of the depth.
         Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
     }
 

@@ -1397,7 +1397,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <remarks>
     /// <b>An element has one parent.</b> For a tagged document <c>Save</c>, <c>SaveAsync</c> and
     /// <c>PrepareForSigning</c> throw <see cref="InvalidOperationException"/> before anything is written for an element that
-    /// this method put in the tree twice, or that it put there and that was also added to another element. Do not register
+    /// this method put in the tree twice, or that it put there and that was also added to another element of the tree. Do not register
     /// one element twice.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -2304,8 +2304,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>A structure element under two parents, or twice under one, is refused the same way,</b> with or without
     /// such a kid: an element has one parent (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323, <c>/P</c>).
     /// The message names the element's type, and its <see cref="PdfStructElem.AltText"/> where set. A tree that also holds a
-    /// null child or a cycle, with no such kid below the shared element, gets that refusal instead, also before anything is
-    /// written.</para>
+    /// null child or a cycle, with no such kid on or below the shared element, gets that refusal instead, also before anything
+    /// is written.</para>
     /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
@@ -2853,7 +2853,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ObjectDisposedException">The document has been disposed.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="options"/> is <see langword="null"/>. A <see langword="null"/> dictionary value
-    /// or structure-element child is raised from the write as it is by
+    /// or structure-element child is raised by this call as it is by
     /// <see cref="Save(System.IO.Stream)"/>.
     /// </exception>
     /// <exception cref="NotSupportedException"><see cref="Encrypt"/> has been called; encryption and signing cannot be combined.</exception>

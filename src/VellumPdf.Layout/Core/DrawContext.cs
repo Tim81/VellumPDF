@@ -596,7 +596,7 @@ public sealed class DrawContext
     /// <remarks>
     /// When <see cref="Tagged"/> is false this returns without registering, so a null
     /// <paramref name="root"/> is accepted. When tagged, a null root is stored, and the save throws
-    /// while it builds the structure tree.
+    /// <see cref="ArgumentNullException"/>.
     /// <para>Do not pass null. A later major version will throw <see cref="ArgumentNullException"/>
     /// from this call.</para>
     /// <para><b>Do not</b> register one root twice: the save refuses it, as
@@ -604,10 +604,12 @@ public sealed class DrawContext
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when this context was constructed with a null document, because
-    /// <see cref="Tagged"/> reads it. Also raised from
-    /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other save overloads,
+    /// <see cref="Tagged"/> reads it.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// Raised from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other save overloads,
     /// not from this call, when the document is tagged and <paramref name="root"/> is
-    /// <see langword="null"/>.
+    /// <see langword="null"/> (<c>ParamName</c> <c>child</c>).
     /// </exception>
     public void RegisterStructElemTree(PdfStructElem root)
     {

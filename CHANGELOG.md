@@ -1459,9 +1459,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reserved but never assigned a value`, or with a message about a duplicate MCID. `Save`, `SaveAsync` and
   `PrepareForSigning` now throw `InvalidOperationException` before anything is written, naming the element's type
   and its `AltText` where set (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323, `/P`), and the
-  document is unchanged. A tree that also holds a null child or a cycle, with no marked content or reference below the
-  shared element, keeps the exception and message of that fault, now also raised before anything is written, so the
-  document stays usable. No document that saved before is refused, and no bytes change.
+  document is unchanged. A tree that also holds a null child or a cycle, with no marked content or reference on or below
+  the shared element, keeps the exception and message of that fault, now also raised before anything is written, so the
+  document stays usable. So does a tree with a cycle and no element under two parents. No document that saved before is refused, and no bytes change.
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
