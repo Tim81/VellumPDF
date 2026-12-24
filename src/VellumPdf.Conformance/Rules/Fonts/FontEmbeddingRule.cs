@@ -76,19 +76,19 @@ internal sealed class FontEmbeddingRule : IConformanceRule
             pageNumber++;
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
-                try
+                foreach (var name in ContentStreamUsage.ShownVisibly(usage, needsGlyph: true))
                 {
-                    foreach (var name in ContentStreamUsage.ShownVisibly(usage, needsGlyph: true))
+                    try
                     {
                         if (fonts.Get(new PdfName(name)) is { } entry
                             && context.Resolve(entry) is PdfDictionary font
                             && checkedFonts.Add(ContentStreamUsage.FontKey(entry, font)))
                             CheckFont(context, font, pageNumber);
                     }
-                }
-                catch (Exception e) when (e is not OutOfMemoryException)
-                {
-                    // A damaged font object: the appearance is skipped.
+                    catch (Exception e) when (e is not OutOfMemoryException)
+                    {
+                        // A damaged font object is skipped.
+                    }
                 }
             }
         }

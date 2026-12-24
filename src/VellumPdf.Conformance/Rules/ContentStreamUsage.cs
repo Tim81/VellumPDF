@@ -371,8 +371,8 @@ internal static class ContentStreamUsage
     private static List<PdfObject>? AppearanceStates(
         PreflightContext context, PdfObject entry, HashSet<object> seen)
     {
-        if (context.Resolve(entry) is not PdfDictionary annot
-            || !IsNew(seen, entry)
+        if (!IsNew(seen, entry)
+            || context.Resolve(entry) is not PdfDictionary annot
             || context.Resolve(annot.Get(_ap)) is not PdfDictionary ap
             || ap.Get(_n) is not { } normal)
             return null;
@@ -388,8 +388,8 @@ internal static class ContentStreamUsage
     private static (PdfDictionary Fonts, byte[] Bytes)? ReadAppearance(
         PreflightContext context, PdfObject state, HashSet<object> seen)
     {
-        if (context.ResolveStream(state) is not { } stream
-            || !IsNew(seen, state)
+        if (!IsNew(seen, state)
+            || context.ResolveStream(state) is not { } stream
             || context.Resolve(stream.Dictionary.Get(_resources)) is not PdfDictionary resources
             || context.Resolve(resources.Get(_font)) is not PdfDictionary fonts
             || context.DecodeStream(stream) is not { Length: > 0 } bytes)

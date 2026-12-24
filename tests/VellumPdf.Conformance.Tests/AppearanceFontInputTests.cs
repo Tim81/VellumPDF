@@ -106,6 +106,8 @@ public sealed class AppearanceFontInputTests
     [Theory]
     [InlineData("annotation first listed at a generation that does not exist", true)]
     [InlineData("one annotation listed by two pages", true)]
+    [InlineData("state first listed at a generation that does not exist", true)]
+    [InlineData("broken font shown before an unembedded one", true)]
     [InlineData("appearance with no Font resources", false)]
     [InlineData("font in the rollover and down appearances only", false)]
     public void PreflightReadsTheNormalAppearance(string input, bool reported)
@@ -210,6 +212,23 @@ public sealed class AppearanceFontInputTests
                 var listed = file.Stamp(file.Add(Helvetica), "A");
                 file.Page(annots: [listed]);
                 file.Page(annots: [listed]);
+                break;
+            case "state first listed at a generation that does not exist":
+                var form = file.Form($"<< /Font << /F {file.Add(Helvetica)} 0 R >> >>", "A", 0);
+                file.Page(annots:
+                [
+                    file.Add(
+                        "<< /Type /Annot /Subtype /Stamp /Rect [10 10 100 40] /F 4 "
+                        + $"/AP << /N << /Off {form} 1 R /On {form} 0 R >> >> >>"),
+                ]);
+                break;
+            case "broken font shown before an unembedded one":
+                var broken = file.Add("<< /Type /Font 5 /Subtype >>");
+                var both = file.AddStream(
+                    "/Type /XObject /Subtype /Form /BBox [0 0 90 30] "
+                    + $"/Resources << /Font << /F {broken} 0 R /G {file.Add(Helvetica)} 0 R >> >>",
+                    "BT /F 12 Tf 2 2 Td (A) Tj /G 12 Tf (A) Tj ET"u8.ToArray());
+                file.Page(annots: [file.Annotation(both)]);
                 break;
             case "appearance with no Font resources":
                 file.Page(annots: [file.StampWith(file.Add("<< >>"), "A")]);

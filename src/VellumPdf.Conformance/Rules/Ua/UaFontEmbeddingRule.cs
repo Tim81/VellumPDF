@@ -83,16 +83,7 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
             // An appearance stream has its own resources, not the page's. A widget with no value
             // shows an empty string there, which references no glyph.
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
-            {
-                try
-                {
-                    Check(context, fonts, usage, reportedFonts, pageNumber);
-                }
-                catch (Exception e) when (e is not OutOfMemoryException)
-                {
-                    // A damaged font object: the appearance is skipped.
-                }
-            }
+                Check(context, fonts, usage, reportedFonts, pageNumber);
         }
     }
 
@@ -103,39 +94,53 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
     {
         foreach (var name in ContentStreamUsage.ShownVisibly(usage, needsGlyph: appearancePage is not null))
         {
-            if (fontResources.Get(new PdfName(name)) is not { } entry)
-                continue;
-
-            if (context.Resolve(entry) is not PdfDictionary font)
-                continue;
-
-            var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
-
-            // Type3 glyphs are content streams — embedded by construction; skip.
-            // Type0 (composite) fonts are exempt from this rule (separate rule).
-            if (subtype is "Type3" or "Type0")
-                continue;
-
-            // Only simple fonts: Type1, TrueType, MMType1.
-            if (subtype is not ("Type1" or "TrueType" or "MMType1"))
-                continue;
-
-            var key = ContentStreamUsage.FontKey(entry, font);
-
-            // If this font object was already reported, skip — but only AFTER confirming a
-            // violation below, so that a font drawn invisibly in one stream and visibly in
-            // another is still caught where it is visible.
-            if (reportedFonts.Contains(key))
-                continue;
-
-            // Check whether this font has an embedded program.
-            if (HasEmbeddedProgram(context, font, subtype))
-                continue; // embedded — compliant by construction
-
-            // Confirmed violation: mark the font reported and emit once.
-            reportedFonts.Add(key);
-            Report(context, font, appearancePage);
+            try
+            {
+                CheckFont(context, fontResources, name, reportedFonts, appearancePage);
+            }
+            catch (Exception e) when (appearancePage is not null && e is not OutOfMemoryException)
+            {
+                // A damaged font object in an appearance is skipped.
+            }
         }
+    }
+
+    private void CheckFont(
+        PreflightContext context, PdfDictionary fontResources, string name,
+        HashSet<object> reportedFonts, int? appearancePage)
+    {
+        if (fontResources.Get(new PdfName(name)) is not { } entry)
+            return;
+
+        if (context.Resolve(entry) is not PdfDictionary font)
+            return;
+
+        var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
+
+        // Type3 glyphs are content streams — embedded by construction; skip.
+        // Type0 (composite) fonts are exempt from this rule (separate rule).
+        if (subtype is "Type3" or "Type0")
+            return;
+
+        // Only simple fonts: Type1, TrueType, MMType1.
+        if (subtype is not ("Type1" or "TrueType" or "MMType1"))
+            return;
+
+        var key = ContentStreamUsage.FontKey(entry, font);
+
+        // If this font object was already reported, skip — but only AFTER confirming a
+        // violation below, so that a font drawn invisibly in one stream and visibly in
+        // another is still caught where it is visible.
+        if (reportedFonts.Contains(key))
+            return;
+
+        // Check whether this font has an embedded program.
+        if (HasEmbeddedProgram(context, font, subtype))
+            return; // embedded — compliant by construction
+
+        // Confirmed violation: mark the font reported and emit once.
+        reportedFonts.Add(key);
+        Report(context, font, appearancePage);
     }
 
     // Mirrors FontEmbeddingRule.HasEmbeddedProgram: checks FontFile / FontFile2 / FontFile3 by subtype.

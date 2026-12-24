@@ -103,17 +103,13 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
             if (pagesDone)
                 break;
 
+            if (reported)
+                continue;
+
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
+                reported = Check(context, fonts, usage, models, pageNumber, report: true, ref damaged);
                 if (reported) break;
-                try
-                {
-                    reported = Check(context, fonts, usage, models, pageNumber, report: true, ref damaged);
-                }
-                catch (Exception e) when (e is not OutOfMemoryException)
-                {
-                    // A damaged font object: the appearance is skipped.
-                }
             }
         }
 
@@ -136,16 +132,24 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
         foreach (var entry in fontResources.Entries)
         {
             var name = entry.Key.Value;
-            if (!usage.UsedFonts.Contains(name)
-                || context.Resolve(entry.Value) is not PdfDictionary font)
+            if (!usage.UsedFonts.Contains(name))
                 continue;
-            var key = ContentStreamUsage.FontKey(entry.Value, font);
-            if (!models.TryGetValue(key, out var built))
-                models[key] = built = TryBuildModel(context, font);
-            if (appearancePage is null)
-                damaged ??= built.Damaged;
-            if (built.Model is not null)
-                byName[name] = built.Model;
+            try
+            {
+                if (context.Resolve(entry.Value) is not PdfDictionary font)
+                    continue;
+                var key = ContentStreamUsage.FontKey(entry.Value, font);
+                if (!models.TryGetValue(key, out var built))
+                    models[key] = built = TryBuildModel(context, font);
+                if (appearancePage is null)
+                    damaged ??= built.Damaged;
+                if (built.Model is not null)
+                    byName[name] = built.Model;
+            }
+            catch (Exception e) when (appearancePage is not null && e is not OutOfMemoryException)
+            {
+                // A damaged font object in an appearance is skipped.
+            }
         }
         if (byName.Count == 0)
             return false;
