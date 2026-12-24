@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Fonts;
 using VellumPdf.Reader;
 
 namespace VellumPdf.Conformance.Rules.Fonts;
@@ -28,6 +29,24 @@ internal sealed class ToUnicodeMap
 
     /// <summary>Whether <paramref name="code"/> has an entry.</summary>
     public bool Maps(long code) => Find(code) is not null;
+
+    /// <summary>
+    /// The first UTF-16 code unit of the value of <paramref name="code"/> that no ToUnicode value may
+    /// hold (<see cref="ToUnicodeValues.IsForbidden"/>), or <see langword="null"/>.
+    /// </summary>
+    public int? ForbiddenValue(long code)
+    {
+        if (Find(code) is not { } entry)
+            return null;
+        if (entry.Forbidden is { } fixedUnit)
+            return fixedUnit;
+        if (entry.Units.Length == 0)
+            return null;
+
+        // In a range, the last unit counts up from the first code.
+        var last = entry.Units[^1] + (code - entry.Low);
+        return last <= int.MaxValue && ToUnicodeValues.IsForbidden((int)last) ? (int)last : null;
+    }
 
     /// <summary>
     /// Reads <paramref name="bytes"/>. Where <paramref name="sourceDigits"/> is given, only entries
@@ -227,5 +246,19 @@ internal sealed class ToUnicodeMap
         public long High { get; } = high;
 
         public char[] Units { get; } = units;
+
+        // The first forbidden unit before the last one, looked for once.
+        public int? Forbidden { get; } = FirstForbidden(units);
+
+        private static int? FirstForbidden(char[] units)
+        {
+            for (var i = 0; i < units.Length - 1; i++)
+            {
+                if (ToUnicodeValues.IsForbidden(units[i]))
+                    return units[i];
+            }
+
+            return null;
+        }
     }
 }

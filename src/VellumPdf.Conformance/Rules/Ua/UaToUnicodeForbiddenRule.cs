@@ -1,7 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Text;
+using VellumPdf.Conformance.Rules.Fonts;
 using VellumPdf.Core;
 
 namespace VellumPdf.Conformance.Rules.Ua;
@@ -29,7 +29,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// exemption in the veraPDF predicate). Page content and normal annotation appearances are read.
 /// </para>
 /// <para>
-/// On any parse failure the rule silently skips (no finding) to stay FP-safe.
+/// A CMap that is not read in full is judged for the entries that were read. The CMap is read as
+/// for ISO 19005-2, 6.2.11.7.2 (<see cref="ToUnicodeMap"/>), from the source codes of two bytes.
 /// </para>
 /// <para>
 /// Cross-validated against veraPDF 1.30.2:
@@ -63,7 +64,7 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
     {
         var reported = false; // fire at most once per document
 
-        var cache = new Dictionary<object, Dictionary<int, int[]>?>(ReferenceEqualityComparer.Instance);
+        var cache = new Dictionary<object, ToUnicodeMap?>(ReferenceEqualityComparer.Instance);
 
         foreach (var page in context.EnumeratePages())
         {
@@ -89,7 +90,7 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
 
             // Build map: resource name → parsed ToUnicode lookup (only for in-scope fonts that have
             // a /ToUnicode stream; skip fonts without /ToUnicode — null mapping is compliant).
-            var codeToUnicode = new Dictionary<string, Dictionary<int, int[]>>(StringComparer.Ordinal);
+            var codeToUnicode = new Dictionary<string, ToUnicodeMap>(StringComparer.Ordinal);
             foreach (var name in usage.UsedFonts)
             {
                 if (name.Length == 0 || fontResources.Get(new PdfName(name)) is not { } value)
@@ -113,24 +114,17 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
                 for (var i = 0; i + 1 < bytes.Length; i += 2)
                 {
                     var code = (bytes[i] << 8) | bytes[i + 1];
-                    if (!map.TryGetValue(code, out var unicodeValues))
-                        continue; // not mapped — compliant (null is fine)
-                    foreach (var uv in unicodeValues)
-                    {
-                        if (uv == 0x0000 || uv == 0xFEFF || uv == 0xFFFE)
-                        {
-                            context.Report(
-                                RuleId,
-                                Clause,
-                                PreflightSeverity.Error,
-                                $"A shown glyph (code 0x{code:X4}) in a composite font maps to a forbidden "
-                                + $"Unicode value (U+{uv:X4}) in the /ToUnicode CMap. PDF/UA-1 §7.21.7 "
-                                + "prohibits U+0000, U+FEFF, and U+FFFE as ToUnicode values for shown glyphs.");
-                            reported = true;
-                            break;
-                        }
-                    }
-                    if (reported) break;
+                    if (map.ForbiddenValue(code) is not { } uv)
+                        continue; // not mapped, or an allowed value
+                    context.Report(
+                        RuleId,
+                        Clause,
+                        PreflightSeverity.Error,
+                        $"A shown glyph (code 0x{code:X4}) in a composite font maps to a forbidden "
+                        + $"Unicode value (U+{uv:X4}) in the /ToUnicode CMap. PDF/UA-1 §7.21.7 "
+                        + "prohibits U+0000, U+FEFF, and U+FFFE as ToUnicode values for shown glyphs.");
+                    reported = true;
+                    break;
                 }
             }
         }
@@ -138,14 +132,14 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
 
     // The ToUnicode map of an in-scope font, or null: a font out of scope, one without a ToUnicode
     // stream, or a stream that cannot be read.
-    private static Dictionary<int, int[]>? ReadToUnicode(PreflightContext context, PdfObject? fontRef)
+    private static ToUnicodeMap? ReadToUnicode(PreflightContext context, PdfObject? fontRef)
     {
         if (!IsInScopeFont(context, fontRef, out var type0Font) || type0Font is null)
             return null;
         if (context.ResolveStream(type0Font.Get(_toUnicode)) is not { } stream
             || context.DecodeStream(stream) is not { } bytes)
             return null;
-        return ParseToUnicodeCMap(bytes);
+        return ToUnicodeMap.Parse(bytes, sourceDigits: 4);
     }
 
     // Returns true when fontRef resolves to an in-scope Type0 font (Identity-H/V + CIDFontType2 +
@@ -176,181 +170,5 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
 
         type0Font = font;
         return true;
-    }
-
-    /// <summary>
-    /// Parses a ToUnicode CMap stream and returns a code → Unicode codepoint(s) lookup.
-    /// Handles <c>beginbfchar</c>/<c>endbfchar</c> single-entry pairs and
-    /// <c>beginbfrange</c>/<c>endbfrange</c> ranges with either a single UTF-16BE destination
-    /// or an array of per-code destination values. Source codes are 2-byte hex (e.g. &lt;0041&gt;).
-    /// Returns null on any parse failure (caller must not fire a finding when null).
-    /// </summary>
-    private static Dictionary<int, int[]>? ParseToUnicodeCMap(byte[] bytes)
-    {
-        try
-        {
-            var text = Encoding.Latin1.GetString(bytes);
-            var map = new Dictionary<int, int[]>();
-
-            // Parse beginbfchar / endbfchar sections.
-            var pos = 0;
-            while (pos < text.Length)
-            {
-                var bfcharIdx = text.IndexOf("beginbfchar", pos, StringComparison.Ordinal);
-                if (bfcharIdx < 0) break;
-                var endbfcharIdx = text.IndexOf("endbfchar", bfcharIdx, StringComparison.Ordinal);
-                if (endbfcharIdx < 0) break;
-                var section = text.AsSpan(bfcharIdx + "beginbfchar".Length, endbfcharIdx - bfcharIdx - "beginbfchar".Length);
-                ParseBfchar(section, map);
-                pos = endbfcharIdx + "endbfchar".Length;
-            }
-
-            // Parse beginbfrange / endbfrange sections.
-            pos = 0;
-            while (pos < text.Length)
-            {
-                var bfrangeIdx = text.IndexOf("beginbfrange", pos, StringComparison.Ordinal);
-                if (bfrangeIdx < 0) break;
-                var endbfrangeIdx = text.IndexOf("endbfrange", bfrangeIdx, StringComparison.Ordinal);
-                if (endbfrangeIdx < 0) break;
-                var section = text.AsSpan(bfrangeIdx + "beginbfrange".Length, endbfrangeIdx - bfrangeIdx - "beginbfrange".Length);
-                ParseBfrange(section, map);
-                pos = endbfrangeIdx + "endbfrange".Length;
-            }
-
-            return map;
-        }
-        catch
-        {
-            return null; // parse failure → no finding (FP-safe)
-        }
-    }
-
-    // Parses bfchar entries: <srcCode> <dstCode>
-    // srcCode and dstCode are 2-byte hex strings: <XXXX>
-    private static void ParseBfchar(ReadOnlySpan<char> section, Dictionary<int, int[]> map)
-    {
-        var text = section.ToString();
-        var pos = 0;
-        while (pos < text.Length)
-        {
-            if (!TryReadHexString(text, ref pos, out var src)) break;
-            if (!TryReadHexDestination(text, ref pos, out var dst)) break;
-            if (src >= 0 && dst is not null)
-                map[src] = dst;
-        }
-    }
-
-    // Parses bfrange entries: <srcLo> <srcHi> <dstStart>  OR  <srcLo> <srcHi> [<dst0> <dst1> ...]
-    private static void ParseBfrange(ReadOnlySpan<char> section, Dictionary<int, int[]> map)
-    {
-        var text = section.ToString();
-        var pos = 0;
-        while (pos < text.Length)
-        {
-            if (!TryReadHexString(text, ref pos, out var srcLo)) break;
-            if (!TryReadHexString(text, ref pos, out var srcHi)) break;
-            SkipWhitespace(text, ref pos);
-            if (pos >= text.Length) break;
-
-            if (text[pos] == '[')
-            {
-                // Array form: each code in [srcLo..srcHi] has its own destination.
-                pos++; // skip '['
-                for (var code = srcLo; code <= srcHi; code++)
-                {
-                    if (!TryReadHexDestination(text, ref pos, out var dst)) break;
-                    if (dst is not null)
-                        map[code] = dst;
-                }
-                SkipWhitespace(text, ref pos);
-                if (pos < text.Length && text[pos] == ']') pos++;
-            }
-            else
-            {
-                // Single destination: dst code for srcLo; subsequent codes increment the BMP codepoint.
-                if (!TryReadHexString(text, ref pos, out var dstBase)) break;
-                for (var code = srcLo; code <= srcHi; code++)
-                {
-                    var uv = dstBase + (code - srcLo);
-                    map[code] = [uv];
-                }
-            }
-        }
-    }
-
-    // Reads a <XXXX> or <XXXXXXXX> hex string from position pos, advancing pos past it.
-    // Returns the integer value, or -1 on failure. Only handles 2-byte (4 hex digit) or
-    // 4-byte (8 hex digit) forms for destination; source codes are always 2-byte.
-    private static bool TryReadHexString(string text, ref int pos, out int value)
-    {
-        value = -1;
-        SkipWhitespace(text, ref pos);
-        if (pos >= text.Length || text[pos] != '<') return false;
-        var start = pos + 1;
-        var end = text.IndexOf('>', start);
-        if (end < 0) return false;
-        var hex = text.AsSpan(start, end - start).ToString().Trim();
-        // For source codes we expect 4 hex digits (2 bytes); ignore others — return false.
-        if (hex.Length != 4) { pos = end + 1; value = -1; return false; }
-        if (!int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out value))
-        {
-            pos = end + 1;
-            return false;
-        }
-        pos = end + 1;
-        return true;
-    }
-
-    // Reads a destination hex string that may be 2-byte or 4-byte (UTF-16BE pair).
-    // Returns an array of Unicode codepoints. Returns null (and advances pos) on failure.
-    private static bool TryReadHexDestination(string text, ref int pos, out int[]? value)
-    {
-        value = null;
-        SkipWhitespace(text, ref pos);
-        if (pos >= text.Length || text[pos] != '<') return false;
-        var start = pos + 1;
-        var end = text.IndexOf('>', start);
-        if (end < 0) return false;
-        var hex = text.AsSpan(start, end - start).ToString().Trim();
-        pos = end + 1;
-
-        // 4 hex digits = 1 BMP codepoint (2 bytes)
-        if (hex.Length == 4)
-        {
-            if (!int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var uv))
-                return true; // parse failure → skip (null value returned)
-            value = [uv];
-            return true;
-        }
-        // 8 hex digits = UTF-16BE surrogate pair → one supplementary codepoint
-        if (hex.Length == 8)
-        {
-            if (!int.TryParse(hex[..4], System.Globalization.NumberStyles.HexNumber, null, out var hi))
-                return true;
-            if (!int.TryParse(hex[4..], System.Globalization.NumberStyles.HexNumber, null, out var lo))
-                return true;
-            // UTF-16BE decode: surrogates D800–DFFF
-            if (hi >= 0xD800 && hi <= 0xDBFF && lo >= 0xDC00 && lo <= 0xDFFF)
-            {
-                var cp = 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00);
-                value = [cp];
-            }
-            else
-            {
-                // Two separate BMP codepoints (unusual but valid in CMap)
-                value = [hi, lo];
-            }
-            return true;
-        }
-        // Other lengths: skip (not a standard size — return null, no finding)
-        return true;
-    }
-
-    private static void SkipWhitespace(string text, ref int pos)
-    {
-        while (pos < text.Length && (text[pos] == ' ' || text[pos] == '\t' || text[pos] == '\r'
-                || text[pos] == '\n' || text[pos] == '\f'))
-            pos++;
     }
 }

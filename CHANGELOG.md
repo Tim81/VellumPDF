@@ -1396,6 +1396,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   before can now fail. The PDF/UA-1 check of 7.21.7-1 reads `/ToUnicode` with the same parser, so a
   code mapped after a comment in the CMap now counts as mapped.
 
+- **ToUnicode values are checked under PDF/A-2u and 2a (#969).** A shown code whose `/ToUnicode`
+  value holds U+0000, U+FEFF or U+FFFE is now reported (ISO 19005-2, 6.2.11.7.2), as PDF/UA-1
+  already did for Identity fonts. A file that passed before can now fail. The PDF/UA-1 check reads
+  the CMap with the same parser, so it also sees a value in a destination of more than two units.
+
 - **The glyph and CMap checks read annotation appearances (#952).** A .notdef reference, a glyph
   the program lacks, a width that differs, a CID above 65535, a CMap whose `WMode` differs or whose
   `usecmap` names a CMap that is not predefined, and a forbidden ToUnicode value are now reported

@@ -123,6 +123,7 @@ internal static class RuleRegistry
     [
         .. PdfA2BRules,
         new ToUnicodeRule(),
+        new ToUnicodeValueRule(),
     ];
 
     // PDF/A-2a = PDF/A-2u plus tagged logical structure (ISO 19005-2 §6.7; the rule reports under

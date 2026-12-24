@@ -13,6 +13,8 @@ public sealed class ToUnicodeRuleTests
 {
     private const string Rule = "ISO19005-2:6.2.11.7.2-tounicode";
 
+    private const string ValueRule = "ISO19005-2:6.2.11.7.2-2";
+
     private const string Required =
         "ISO 19005-2:2011, 6.2.11.7.2 requires a Unicode value for every code used under levels U and A.";
 
@@ -135,6 +137,77 @@ public sealed class ToUnicodeRuleTests
     [InlineData("1 beginbfchar <41> <0041>")]
     public void AMapThatIsNotReadInFullSaysSo(string cmap)
         => Assert.False(ToUnicodeMap.Parse(Encoding.ASCII.GetBytes(cmap)).ReadInFull);
+
+    // Code 0x0001 is shown; the map also gives code 0x0005 a value.
+    [Theory]
+    [InlineData("<0001> <0000>", "U+0000")]
+    [InlineData("<0001> <FEFF>", "U+FEFF")]
+    [InlineData("<0001> <FFFE>", "U+FFFE")]
+    [InlineData("<0001> <00660000>", "U+0000")]
+    [InlineData("<0001> <FEFF00660066>", "U+FEFF")]
+    [InlineData("<0001> <0041> <0005> <0000>", null)]
+    [InlineData("<0001> <FFFD>", null)]
+    [InlineData("<0001> <D835DC00>", null)]
+    public void AValueOfAShownCodeIsAboveZeroAndNeitherFeffNorFffe(string entries, string? value)
+    {
+        var file = new HandFile();
+        var font = Mapped(file, $"beginbfchar {entries} endbfchar");
+        file.PageShowingWith($"<< /Font << /F {font} 0 R >> >>", "BT /F 12 Tf <0001> Tj ET");
+
+        foreach (var level in new[] { PdfConformance.PdfA2U, PdfConformance.PdfA2A })
+        {
+            var found = Found.Found(file.ToBytes(), level).Where(a => a.RuleId == ValueRule).Select(a => a.Message);
+
+            string[] wanted = value is null
+                ? []
+                :
+                [
+                    "The Type0 font /X has a /ToUnicode CMap that gives the shown code 0x0001 the value "
+                    + $"{value}. ISO 19005-2:2011, 6.2.11.7.2 requires every value to be above zero and neither "
+                    + "U+FEFF nor U+FFFE. Change the value in the /ToUnicode CMap.",
+                ];
+            Assert.Equal(wanted, found);
+        }
+
+        Assert.DoesNotContain(Found.Found(file.ToBytes(), PdfConformance.PdfA2B), a => a.RuleId == ValueRule);
+    }
+
+    // A range counts up from its first value; 0xFFFD and the two after it end in U+FFFE and U+FFFF.
+    [Theory]
+    [InlineData("<0001> <0003> <FFFD>", 0x0001, null)]
+    [InlineData("<0001> <0003> <FFFD>", 0x0002, 0xFFFE)]
+    [InlineData("<0001> <0003> <0000>", 0x0001, 0x0000)]
+    [InlineData("<0001> <0003> <0000>", 0x0002, null)]
+    [InlineData("<0001> <0003> [<0041> <FEFF> <0043>]", 0x0002, 0xFEFF)]
+    [InlineData("<0001> <0003> [<0041> <FEFF> <0043>]", 0x0003, null)]
+    public void TheValueOfACodeInARangeIsReadForThatCode(string range, int code, int? value)
+        => Assert.Equal(
+            value, ToUnicodeMap.Parse(Encoding.ASCII.GetBytes($"beginbfrange {range} endbfrange")).ForbiddenValue(code));
+
+    // A simple font that the clause asks no CMap of still has its values judged.
+    [Fact]
+    public void AValueIsJudgedInAFontThatNeedsNoToUnicode()
+    {
+        var file = new HandFile();
+        var font = file.Add(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding "
+            + $"/ToUnicode {ToUnicode(file, "1 beginbfchar <41> <0000> endbfchar")} 0 R >>");
+        file.PageShowingWith($"<< /Font << /F {font} 0 R >> >>", "BT /F 12 Tf (A) Tj ET");
+
+        Assert.Equal(
+            "The Type1 font /Helvetica has a /ToUnicode CMap that gives the shown code 0x41 the value U+0000. "
+            + "ISO 19005-2:2011, 6.2.11.7.2 requires every value to be above zero and neither U+FEFF nor "
+            + "U+FFFE. Change the value in the /ToUnicode CMap.",
+            Assert.Single(Found.Found(file.ToBytes(), PdfConformance.PdfA2U), a => a.RuleId == ValueRule).Message);
+    }
+
+    private static int Mapped(HandFile file, string cmap)
+    {
+        var cidFont = file.Add("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X >>");
+        return file.Add(
+            "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H "
+            + $"/DescendantFonts [{cidFont} 0 R] /ToUnicode {ToUnicode(file, cmap)} 0 R >>");
+    }
 
     private static List<PreflightAssertion> Of(HandFile file, PdfConformance level)
         => [.. Found.Found(file.ToBytes(), level).Where(a => a.RuleId == Rule)];
