@@ -32,10 +32,10 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </para>
 ///
 /// <para>
-/// Cross-validated against veraPDF 1.30.2:
-/// (a) a StructElem missing its /P fires clause 7.1, testNumber 12 (exit 1);
-/// (b) the normal UA-1 tagged baseline has /P on every StructElem — veraPDF does NOT fire
-///     7.1-12 (exit 0).
+/// Compared with veraPDF on a hand-built tagged file, with and without the /P of one element (#613):
+/// (a) without /P, 1.30.4, the version CI runs, fails clause 7.1, testNumbers 12 and 3; 1.30.2
+///     fails 7.1-3 and not 7.1-12;
+/// (b) with /P, neither version fails 7.1-12 or 7.1-3.
 /// </para>
 /// </remarks>
 internal sealed class UaStructElemParentRule : IConformanceRule

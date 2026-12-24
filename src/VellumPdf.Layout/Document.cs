@@ -1254,7 +1254,9 @@ public sealed class Document : IDisposable
     /// value say what it does.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="paragraph"/> is <see langword="null"/>.
+    /// <paramref name="paragraph"/> is <see langword="null"/>. It is also raised from
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this call, when a
+    /// run with text has a null style; see <see cref="TextRun"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
@@ -1265,7 +1267,9 @@ public sealed class Document : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// call, when a style the paragraph uses has a size or leading that is refused; see
-    /// <see cref="TextStyle.FontSize"/> and <see cref="TextStyle.Leading"/>.
+    /// <see cref="TextStyle.FontSize"/> and <see cref="TextStyle.Leading"/>. It is also raised from
+    /// the save when a style links to an anchor that no element or run holds; see
+    /// <see cref="TextStyle.LinkAnchor"/>.
     /// </exception>
     /// <exception cref="IndexOutOfRangeException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
@@ -1754,10 +1758,10 @@ public sealed class Document : IDisposable
     /// The walk that finds the references does not see inside a renderer of yours. Do not rely on
     /// whether the save refuses a reference in one, at which stage, or with which exception. A link
     /// it registers for a name no element or run holds, or under PDF/UA-1, can be refused after the
-    /// layout too, and in a document that holds a page reference a renderer that
+    /// layout too, and in a document that holds a page reference or an index a renderer that
     /// answers differently the later time makes the save throw naming a change of pagination. <b>Do
     /// not pass</b> a renderer that holds a page reference, or whose layout depends on how many
-    /// times it was called, to a document that holds one; 3.0 refuses the first when it is added
+    /// times it was called, to a document that holds a page reference or an index; 3.0 refuses the first when it is added
     /// and lays the passes out alike.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
