@@ -50,7 +50,7 @@ public sealed class StructureTreeAndWriterGapTests
 
     // ── Structure tree ───────────────────────────────────────────────────────
 
-    /// <summary>One element under two parents is a DAG, and AddChild allows it; saving it is not supported (the element is walked twice), but the failure is not reported as a cycle, since the walk guard forgets an element when it leaves it.</summary>
+    /// <summary>One element under two parents is a DAG, and AddChild allows it; Save refuses it, and not as a cycle.</summary>
     [Fact]
     public void Save_withOneElementUnderTwoParents_isNotReportedAsACycle()
     {
@@ -67,9 +67,8 @@ public sealed class StructureTreeAndWriterGapTests
         using var ms = new MemoryStream();
         var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
 
-        // The refusal 2.3.3 made for this document (measured on 2.3.3: the same type and message), and not a cycle:
-        // an element is forgotten when the walk leaves it.
-        Assert.Matches(@"^Object \d+ was reserved but never assigned a value\.$", ex.Message);
+        // The exception type 2.3.3 threw for this document, with a message that names the element.
+        Assert.StartsWith("The Div structure element is in the structure tree more than once", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("cycle", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
