@@ -604,12 +604,14 @@ public sealed class TextStyle
     /// <summary>
     /// Set on the style of a label that has words in a language of their own: a heading reference
     /// with the title has the heading's <c>Language</c>, empty when it has none, and a caption
-    /// reference that prints the counter's word has the empty string, for the document's. Null on
+    /// reference that prints the counter's word, and the number of a caption that has a language
+    /// of its own, have the empty string, for the document's. Null on
     /// every other style.
     /// </summary>
     internal string? LabelLanguage { get; private init; }
 
-    /// <summary>A copy of a reference's linked style with <see cref="LabelLanguage"/> set.</summary>
+    /// <summary>A copy of a reference's linked style, or of a caption number's style, which has
+    /// no link, with <see cref="LabelLanguage"/> set.</summary>
     internal TextStyle WithLabelLanguage(string language) => new()
     {
         FontRef = FontRef,

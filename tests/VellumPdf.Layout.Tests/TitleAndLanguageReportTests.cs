@@ -151,6 +151,28 @@ public sealed class TitleAndLanguageReportTests
                 t.AddRow().AddCell(new Cell("a") { Language = "en" });
                 d.Add(t);
             });
+        yield return NotReported("caption with its own language on a table with declared cells",
+            (d, s) =>
+            {
+                var t = new TableElement { DefaultCellStyle = s, Caption = new Caption("caption", s) { Language = "nl-NL" } }.SetColumnWidths(100);
+                t.AddRow().AddCell(new Cell("a") { Language = "en" });
+                d.Add(t);
+            });
+        yield return Reported("caption whose language is white space", LayoutElementKind.Table, 0,
+            (d, s) =>
+            {
+                var t = new TableElement { DefaultCellStyle = s, Caption = new Caption("caption", s) { Language = " " } }.SetColumnWidths(100);
+                t.AddRow().AddCell(new Cell("a") { Language = "en" });
+                d.Add(t);
+            });
+        yield return NotReported("list with a caption and items that declare theirs, with a path marker",
+            (d, s) => d.Add(new ListElement(ListStyle.UnorderedSquare, [new ListItem("i", Helvetica) { Language = "en" }])
+            {
+                DefaultStyle = Helvetica,
+                Caption = new Caption("caption", s) { Language = "nl-NL" },
+            }));
+        yield return Reported("image whose caption declares its language, whose alternate text cannot", LayoutElementKind.Image, 0,
+            (d, s) => d.Add(new LayoutImage(ImageFixtures.Png()) { Caption = new Caption("caption", s) { Language = "nl-NL" } }));
         yield return NotReported("note block of declared paragraphs",
             (d, s) => d.Add(new NoteBlock().Add(P("n", s, "en")).Add(P("m", s, "en"))));
         yield return Reported("note block with an undeclared paragraph", LayoutElementKind.NoteBlock, 0,

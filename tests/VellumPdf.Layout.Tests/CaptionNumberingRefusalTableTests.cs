@@ -814,7 +814,7 @@ public sealed class CaptionNumberingRefusalTableTests
         Assert.Contains("(Fig 2: second) Tj", text, StringComparison.Ordinal);
     }
 
-    // The label is drawn as written, whatever the document's language; a caption has none of its own.
+    // The label is drawn as the counter has it, whatever the document's language.
     [Fact]
     public void TheLabelIsDrawnAsWritten_whateverTheDocumentsLanguage()
     {

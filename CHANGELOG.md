@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A language for a caption: `Caption.Language` (#813).** In a tagged document the value is
+  written as `/Lang` on the `P` inside the `Caption` element (ISO 32000-1, 14.9.2.3). A counter's
+  word, such as "Table", stays in the document's language: where the two differ and the counter has
+  a `Label`, the number drawn before the caption's text is written in a `Span` that declares
+  `Document.Language`. A caption reference prints the word and number as before. A PDF/UA-1
+  document with no `Document.Language` no longer reports the text of such a caption as
+  `MissingDocumentLanguage`. The `init` accessor refuses a value that is not a well-formed language
+  tag (BCP 47: RFC 5646, section 2.1), such as `en_US` or `en-1`. The older `Language` members
+  accept every value. Under PDF/A-2a and PDF/UA-1 the save reports one that is not a tag by RFC
+  3066 as `LanguageNotATag`; `en-1` is a tag by that grammar and is not reported. Null, an empty
+  string and white space write nothing, and a file that does not set the property keeps its bytes.
+
 - **`Document.KeepSpacesInTheirRun` draws the space between two words in the run it is written in
   (#1039).** With `"help"` in one run and `" to"` in the next, the space otherwise takes the style
   of `"help"`. With the setting on it takes the second run's font, size, colour and link. Off by

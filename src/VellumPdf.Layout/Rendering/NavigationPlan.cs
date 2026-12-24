@@ -589,7 +589,8 @@ internal sealed class NavigationPlan
 
         if (!run.IncludesLabel || counter.Label.Length == 0) return number.Count;
 
-        // The counter's word is in the document's language: a caption has none of its own (#957).
+        // The counter's word is in the document's language, whatever the caption's Language is
+        // (#813; #957).
         language = "";
         return counter.Label + counter.LabelSeparator + number.Count;
     }
@@ -649,6 +650,10 @@ internal sealed class NavigationPlan
         var chapterLevel = numbers.CounterOf(placement.Kind)!.ChapterLevel;
         var count = numbers.Assign(placement.Kind, where, chapterLevel is { } level ? Numbers!.PrefixThrough(level) : null);
         var prefix = numbers.PrefixOf(placement.Kind, count);
+        // In a caption with a language of its own, the counter's word is still the document's
+        // (#813; #957). A number with no word has no language.
+        if (!string.IsNullOrWhiteSpace(caption.Language) && numbers.CounterOf(placement.Kind)!.Label.Length > 0)
+            style = style.WithLabelLanguage("");
         var body = caption.NumberedBody(new TextRun(prefix, style));
         NoteChain(style, prefix, FallbackTextRule.Paragraph,
             new FallbackSite(site, Label: $"{site}, the number drawn before its text"));

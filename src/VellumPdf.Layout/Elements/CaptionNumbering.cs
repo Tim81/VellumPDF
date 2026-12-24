@@ -83,7 +83,7 @@ namespace VellumPdf.Layout.Elements;
 /// the save does not see the wrapped element, and when its caption is counted elsewhere the
 /// wrapper draws that number too. Do not give one numbered <see cref="Caption"/> to two
 /// placements, and do not read <see cref="Caption.Text"/> for the number. The label takes the
-/// document's language; a caption has none, so do not rely on a label in another language.</para>
+/// document's language, also in a caption whose <see cref="Caption.Language"/> is another one.</para>
 /// </remarks>
 public sealed class CaptionNumbering
 {

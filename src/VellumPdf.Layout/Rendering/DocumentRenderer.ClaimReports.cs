@@ -227,7 +227,7 @@ public sealed partial class DocumentRenderer
     // path or not drawn, so what its children take from its style is the same on every visit.
     private bool ListWritesText(ListElement list)
     {
-        if (list.Caption is { } caption && HasText(caption.Text, caption.Runs)) return true;
+        if (list.Caption is { } caption && HasText(caption.Text, caption.Runs) && !Declares(caption.Language)) return true;
 
         var marker = list.FormatMarker(1);
         var defaultStyle = list.DefaultStyle ?? TextStyle.Default;
@@ -257,7 +257,7 @@ public sealed partial class DocumentRenderer
 
     private bool TableHoldsUndeclaredText(TableElement table)
     {
-        if (table.Caption is { } caption && HasText(caption.Text, caption.Runs)) return true;
+        if (table.Caption is { } caption && HasText(caption.Text, caption.Runs) && !Declares(caption.Language)) return true;
         foreach (var row in table.Rows)
         {
             foreach (var cell in row.Cells)
@@ -359,7 +359,8 @@ public sealed partial class DocumentRenderer
 
     // Every Language the save writes for the element and what it holds, in document order. A running
     // band has none, an artifact block writes no structure element, and a list level the layout does
-    // not draw writes nothing.
+    // not draw writes nothing. Caption.Language is written and not read here: its init accessor
+    // refuses every value that this check would report.
     private IEnumerable<string?> LanguagesOf(IRenderer renderer)
     {
         switch (renderer)

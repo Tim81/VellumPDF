@@ -281,7 +281,7 @@ public sealed class ReferencedTitleLanguageTests
         using var pdf = new Pdf(Build(claim, languages, place, shape));
         var read = ReadText(pdf);
 
-        // A caption has no language of its own.
+        // The captions of this grid set no Language.
         var holder = (place == "caption" ? null : languages.Round?.Trim()) ?? languages.Document;
         // A counter's word is in the document's language; a label of numbers alone has none.
         var title = shape switch
