@@ -93,11 +93,7 @@ public sealed partial class PdfDocument
     // there is one.
     private void RefuseLongStrings((PdfStructElem Element, string Name, long Bytes, string Form)? element)
     {
-        foreach (var (name, value) in new[]
-        {
-            ("Title", Info.Title), ("Author", Info.Author), ("Subject", Info.Subject),
-            ("Keywords", Info.Keywords), ("Creator", Info.Creator), ("Producer", Info.Producer),
-        })
+        foreach (var (name, value) in Info.WrittenTexts(Conformance))
         {
             if (value is not null && PdfLiteralString.BytesWithin(value) is var bytes && TooLong(bytes))
             {

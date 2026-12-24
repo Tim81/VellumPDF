@@ -170,6 +170,47 @@ public sealed class PdfAStringLimitTests
             RefusalOf(doc));
     }
 
+    // #747: under a claim the entry is written without what XML cannot carry, so the limit counts that text and the
+    // message names its form. A language escape stays, is three code units and takes the UTF-16BE form.
+    [Fact]
+    public void AnInfoTitleIsMeasuredAsTheTextThatIsWritten()
+    {
+        const string escape = "\u001B\u656E\u001B";
+        var han = new string('\u6F22', 16_382);
+        foreach (var (given, written, bytes) in new[]
+        {
+            (A(Max) + "\u0001", A(Max), Max),
+            (A(16_382) + "\u0001", A(16_382), 32_766),
+            (han + "\u0001", han, 32_766),
+            (escape + A(16_379) + "\u0001", escape + A(16_379), 32_766),
+        })
+        {
+            var doc = New(PdfConformance.PdfA2b);
+            doc.AddPage();
+            doc.Info.Title = given;
+
+            var title = Assert.IsType<Scan.PStr>(Scan.Parse(Save(doc)).Info!["Title"]).Bytes;
+            Assert.Equal(bytes, title.Length);
+            Assert.Equal(written, title[0] == 0xFE ? Encoding.BigEndianUnicode.GetString(title, 2, title.Length - 2) : Encoding.Latin1.GetString(title));
+        }
+
+        foreach (var (given, form) in new[]
+        {
+            (A(Max + 1) + "\u0001", ""),
+            (han + "\u6F22\u0001", ", in UTF-16"),
+            (escape + A(16_380) + "\u0001", ", in UTF-16"),
+        })
+        {
+            var doc = New(PdfConformance.PdfA2b);
+            doc.AddPage();
+            doc.Info.Title = given;
+
+            Assert.Equal(
+                Refused($"The document information Title is 32768 bytes as written{form}.", "Set a shorter Info.Title"),
+                RefusalOf(doc));
+        }
+    }
+
     // 5,462 characters, each %C3%A9 in the file.
     [Fact]
     public void AUriIsMeasuredAsPercentEncoded()

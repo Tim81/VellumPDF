@@ -152,24 +152,63 @@ internal static class XmpMetadataWriter
         return Encoding.UTF8.GetBytes(sb.ToString());
     }
 
-    private static string XmlEscape(string s)
+    /// <summary>
+    /// <paramref name="s"/> as XML 1.0 (fifth edition, 2.2, production Char) can carry it: without the
+    /// controls U+0000 to U+0008, U+000B, U+000C and U+000E to U+001F and without U+FFFE and U+FFFF,
+    /// and with U+FFFD for a lone surrogate. A language escape is one unit: left out whole, or, with
+    /// <paramref name="keepLanguageEscapes"/>, copied whole for a PDF text string.
+    /// </summary>
+    internal static string XmlText(string s, bool keepLanguageEscapes = false)
     {
-        // Strip what XML 1.0 (fifth edition, 2.2, production Char) excludes: the controls U+0000-0008,
-        // U+000B, U+000C and U+000E-001F, and U+FFFE and U+FFFF. Keep \t (U+0009), \n (U+000A) and
-        // \r (U+000D). A lone surrogate is excluded too, but the UTF-8 encoder at the end of the
-        // packet already writes U+FFFD for it, so it is left to that.
-        var sb = new System.Text.StringBuilder(s.Length);
-        foreach (var c in s)
+        var sb = new StringBuilder(s.Length);
+        for (var i = 0; i < s.Length; i++)
         {
-            if ((c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c is '\uFFFE' or '\uFFFF')
-                continue; // drop a character the XML 1.0 Char production excludes
-            sb.Append(c);
+            var c = s[i];
+            if (c == '\u001B' && LanguageEscapeLength(s, i) is var length and > 0)
+            {
+                if (keepLanguageEscapes)
+                    sb.Append(s, i, length);
+                i += length - 1;
+                continue;
+            }
+
+            // Surrogates are judged where they stand in the caller's string: dropping a control between
+            // two lone halves must not join them into a character the caller never wrote.
+            if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+                sb.Append(c).Append(s[++i]);
+            else if (char.IsSurrogate(c))
+                sb.Append('\uFFFD');
+            else if ((c >= 0x20 || c is '\t' or '\n' or '\r') && c is not ('\uFFFE' or '\uFFFF'))
+                sb.Append(c);
         }
-        // Standard XML entity escaping.
-        return sb.ToString()
+
+        return sb.ToString();
+    }
+
+    // The length in code units of the language escape that starts at i, or 0. ISO 32000-1, 7.9.2.2: "The
+    // escape sequence shall consist of the following elements, in order: a) The Unicode value U+001B (that is,
+    // the byte sequence 0 followed by 27). b) A 2- byte ISO 639 language code. [...] encoded as ASCII
+    // characters. c) (Optional) A 2-byte ISO 3166 country code. [...] d) The Unicode value U+001B." In a
+    // UTF-16 string a code of two bytes is one code unit that holds two ASCII letters: "en" is U+656E.
+    private static int LanguageEscapeLength(string s, int i)
+    {
+        var end = i + 1;
+        while (end < s.Length && end - i <= 2
+            && char.IsAsciiLetter((char)(s[end] >> 8)) && char.IsAsciiLetter((char)(s[end] & 0xFF)))
+        {
+            end++;
+        }
+
+        return end > i + 1 && end < s.Length && s[end] == '\u001B' ? end - i + 1 : 0;
+    }
+
+    private static string XmlEscape(string s) =>
+        // A raw carriage return, alone or before a line feed, reads back as one line feed (XML 1.0,
+        // 2.11). A character reference is not touched by that, so the value reads back as written (#747).
+        XmlText(s)
             .Replace("&", "&amp;")
             .Replace("<", "&lt;")
             .Replace(">", "&gt;")
-            .Replace("\"", "&quot;");
-    }
+            .Replace("\"", "&quot;")
+            .Replace("\r", "&#xD;");
 }

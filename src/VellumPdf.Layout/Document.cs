@@ -265,10 +265,11 @@ public sealed class Document : IDisposable
     /// <summary>Document metadata (title, author, subject, keywords, etc.).</summary>
     /// <remarks>
     /// Layout validates no field of this dictionary, and under <see cref="PdfConformance.PdfUA1"/> only reads <c>Title</c> (reported as <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> when null or empty, and, when set, as text with no language for <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>) and <c>Subject</c> (the same, when set). Each entry is written to <c>/Info</c> as
-    /// given. The XMP metadata can differ from <c>/Info</c>. The XMP copy drops the C0 control
-    /// characters other than tab, line feed and carriage return, replaces an unpaired surrogate
-    /// with U+FFFD, can leave out an empty entry, and carries <c>VellumPdf</c> as the producer when
-    /// <c>Producer</c> is null.
+    /// given, an unpaired surrogate as U+FFFD, except under a PDF/A claim, where <c>/Info</c> leaves out
+    /// the characters XML 1.0 cannot carry and keeps a language escape.
+    /// The XMP copy leaves those characters out under every claim, and a language escape whole.
+    /// It can also leave out an empty entry, and carries <c>VellumPdf</c> as the producer when
+    /// <c>Producer</c> is null. See <see cref="PdfDocumentInfo"/> for the form of a language escape.
     /// </remarks>
     public PdfDocumentInfo Info => _pdf.Info;
 

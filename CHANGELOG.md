@@ -1383,6 +1383,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The document information dictionary and the XMP packet hold the same text under a PDF/A claim,
+  and a carriage return reads back under every claim (#747).** A carriage return in `Title`,
+  `Author`, `Subject`, `Keywords`, `Creator` or `Producer` read back from the XMP packet as a line
+  feed. It is now written there as `&#xD;`. A control character that XML 1.0 cannot carry (U+0000 to
+  U+0008, U+000B, U+000C, U+000E to U+001F), U+FFFE and U+FFFF were left out of the XMP packet and
+  kept in the Info entry; **under a PDF/A claim the Info entry now leaves them out too**, as ISO
+  19005-2, 6.6.3 asks of a writer (a should). Without such a claim the Info entry keeps them.
+  A language escape (U+001B, a language code and an optional country code of two ASCII letters each,
+  U+001B; ISO 32000-1, 7.9.2.2) stays in the Info entry and is now left out of the XMP packet whole,
+  under every claim: a title `"\u001B\u6E6C\u001BJaarverslag"` (Dutch) had the character U+6E6C in
+  front of it there and now reads "Jaarverslag".
+  A title of only an escape or control codes is written as an empty `dc:title`. Under a PDF/A claim
+  the 32,767-byte limit on an Info string (#666) counts the text as written.
+  Two lone surrogates with a dropped control character between them no longer become one character in
+  the XMP packet. `Language` is written to `dc:language` by the same rules, so a value with a
+  carriage return or an escape, which is no language tag, changes there too. Other text is written as
+  before, and nothing is newly refused.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
