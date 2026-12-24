@@ -553,7 +553,9 @@ public enum LayoutDiagnosticCode
     /// <see cref="Document.DrawNestedListLevels"/> on, the items below the second level are read in
     /// every list, so a list that falls back to two levels can be named for an item it does not draw.
     /// The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
-    /// an artifact with no structure element, and veraPDF reads it as text all the same.</description></item>
+    /// an artifact with no structure element, and veraPDF reads it as text all the same. The label of a
+    /// <see cref="Elements.TextRun.HeadingReference"/> with the title is not counted when its heading
+    /// has a well-formed <c>Language</c>, which the label declares.</description></item>
     /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
     /// undeclared whatever its <c>Language</c>.</description></item>
     /// <item><description>The text of a running band, which is an artifact that veraPDF also reads.</description></item>

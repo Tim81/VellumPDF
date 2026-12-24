@@ -1245,6 +1245,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ActualText` in its place, or the URI or anchor name when that text is blank; white space and control characters become single spaces. A link to an
   anchor, a page reference, and a heading or caption reference in these places are now accepted under
   the claim, except a heading or caption reference inside a heading, which every document refuses.
+  Under the claim a page, heading or caption reference is a `Reference` element that holds its `Link`
+  (ISO 14289-1, 7.9; #954), one element also where a page end splits the label; a header row that
+  repeats holds one on each page. A link of yours to the same anchor directly before or after it,
+  or with only white space between, is in the same `Link` and `Reference`. A link you write yourself
+  gets no `Reference`, because the library cannot tell whether it cites a place: use
+  `TextRun.PageReference`, `HeadingReference` or `CaptionReference` for a cross-reference. A label that
+  lies wholly outside its table cell gets neither element.
   **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
   per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
   ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
@@ -1261,9 +1268,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or a `LinkUri` that is not blank, or remove it. Such a link that lies
   wholly outside the page is exempt (ISO 14289-1, 7.18.1), and one that only touches its edge counts as outside; it saves as
   an untagged annotation. A run of only spaces, no-break spaces aside, is no link and is not refused.
-  A `Link` takes the `Language` of its element, or of its cell, which veraPDF 7.2-24 asks for when
-  the document sets no `Language`. The report of a missing language (604) counts a text that is only
-  a page, heading or caption reference.
+  A `Link` takes the `Language` of its element, or of its cell, except one that holds only a title
+  label or a caption's counter word (#957); veraPDF 7.2-24 asks for a language on a `Link` when the
+  document sets no `Language`. The report of a missing language (604) counts a text that is only a page, heading or caption reference, unless it
+  is a title label whose heading has a well-formed `Language` (#957).
   Running bands, the table of contents and the index are unchanged; the next entry says what happens to
   the links this one does not tag. Files under no claim and under PDF/A keep their bytes.
 - **Under PDF/UA-1, a save refuses a link annotation that no `Link` element references (#745).**
@@ -1279,6 +1287,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   it now adds a `Link` element at the root of the structure tree and writes the URI, cleaned, as the
   annotation's `/Contents`. That element comes before one the renderer registers afterwards. A blank
   URI leaves no description and is refused.
+- **The words a reference shows are declared in their own language (#957; ISO 14289-1, 7.2).** In a
+  tagged document the label of a `TextRun.HeadingReference` with the title is in the heading's
+  `Language`, or in the document's when the heading has none, and the label of a
+  `TextRun.CaptionReference` that prints the counter's word is in the document's. Where the element
+  that holds the label has another language, the label declares its own, on a `Span` sequence, or
+  under PDF/UA-1 on a `Link` that holds only the label. A label of numbers alone declares nothing,
+  and a value that is not a language tag by RFC 5646 is not declared. A word cut over lines that runs
+  from the label into a link of your own with the same target gets no `ActualText` when their
+  languages differ. **Attention:** a title label changes the file against 2.4.0-preview.1, which has
+  no `CaptionReference`. No stable release has `HeadingReference` or `CaptionReference`. A file in which no heading and no element
+  round such a reference has a `Language` keeps its bytes.
 - **CI retries the veraPDF image pull.** The `build` job pulls the same `verapdf/cli` tag up to
   seven times, stops a try after 40 seconds, pauses 9 minutes 45 seconds in all, and logs one short
   line for each failed try. A single refusal from Docker Hub ended a job before any test ran.

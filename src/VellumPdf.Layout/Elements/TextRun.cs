@@ -342,6 +342,11 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// its chain. The label is not known before the layout, so under a claim its characters are
     /// checked as it is drawn, and a label the chain cannot draw correctly is refused after the
     /// layout started, which leaves the document unsaveable a second time.</para>
+    /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
     /// </remarks>
     /// <param name="anchor">The anchor to print the page of.</param>
     /// <param name="style">The style of the label.</param>
@@ -406,6 +411,19 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
     /// heading leaves the gap <see cref="Heading.BookmarkTitle"/> describes.</para>
+    /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
+    /// <para>In a tagged document a label with the title is in the heading's
+    /// <see cref="Heading.Language"/>, or in the <see cref="Document.Language"/> when the heading
+    /// has none (ISO 14289-1, 7.2). Where the element that holds the label has another language,
+    /// the label declares its own: on a <c>Span</c> sequence, or under PDF/UA-1 on a <c>Link</c>
+    /// that holds nothing else. Nothing is declared when neither the heading nor the document
+    /// sets a language, when the value is not a language tag by RFC 5646, or for a label without
+    /// the title. <b>Do not</b> rely on this for a link of your own with the same words: the
+    /// library declares no language for it.</para>
     /// </remarks>
     /// <param name="anchor">The <see cref="Heading.Anchor"/> of the heading.</param>
     /// <param name="style">The style of the label.</param>
@@ -462,7 +480,12 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// or <see cref="CaptionCounter.TextSeparator"/>. It is fixed before any layout and does not change
     /// with the pagination. It links to the anchor as <see cref="PageReference(string, TextStyle)"/>
     /// does, in <paramref name="style"/> with the link added; it is a link under PDF/A and without a
-    /// claim. A caption has no language, so the label takes the document's.
+    /// claim. A caption has no language, so the counter's word is in the document's. In a tagged
+    /// document, where the element that holds the label has another language and the label prints
+    /// that word, the label declares the document's: on a <c>Span</c> sequence, or under PDF/UA-1 on
+    /// a <c>Link</c> that holds nothing else (ISO 14289-1, 7.2). A label of numbers alone declares
+    /// nothing, and neither does a label when <see cref="Document.Language"/> is not set or is not a
+    /// language tag by RFC 5646.
     /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
     /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
     /// the run, except as the next paragraph says:</b> an anchor that starts with
@@ -493,6 +516,11 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// stage, or with which exception; see <see cref="Document.Add(IRenderer)"/>.</para>
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
+    /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
     /// </remarks>
     /// <param name="anchor">The <c>Anchor</c> of the table, list or image.</param>
     /// <param name="style">The style of the label.</param>
@@ -560,5 +588,5 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// The style a reference's label is drawn in: <see cref="Style"/> with the link added. One
     /// instance per reference, so its label never joins a run of another style instance.
     /// </summary>
-    internal TextStyle LinkedStyle => _linkedStyle ??= Style.WithLinkAnchor(ReferenceAnchor!);
+    internal TextStyle LinkedStyle => _linkedStyle ??= Style.WithLinkAnchor(ReferenceAnchor!, isCitation: true);
 }

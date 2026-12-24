@@ -510,9 +510,10 @@ internal sealed class NavigationPlan
             if (_byName is null || !_byName.TryGetValue(name, out var found)) continue;
             var held = _anchors[found].Site;
             IReadOnlyList<(string Text, string? ActualText)>? parts = null;
+            string? language = null;
             var label = run.ReferencesCaption
-                ? CaptionLabel(run, site, name, held)
-                : HeadingLabel(run, site, name, held, out parts);
+                ? CaptionLabel(run, site, name, held, out language)
+                : HeadingLabel(run, site, name, held, out parts, out language);
             if (label is null) continue;
             label = LayoutText.ControlSpacesToSpaces(label);
 
@@ -521,16 +522,17 @@ internal sealed class NavigationPlan
             if (chain)
                 NoteLabel(run.Style, label, parts, rule, site, index, run.ReferencesCaption ? "caption" : "heading");
 
-            References!.SetFixedLabel(run, label, parts);
+            References!.SetFixedLabel(run, label, parts, language);
         }
     }
 
     // The text of a heading reference, or null when the document numbers no headings.
     private string? HeadingLabel(
         TextRun run, ElementSite site, string name, AnchorSite held,
-        out IReadOnlyList<(string Text, string? ActualText)>? parts)
+        out IReadOnlyList<(string Text, string? ActualText)>? parts, out string? language)
     {
         parts = null;
+        language = null;
         if (Numbers is null || _numbering is null) return null;
         if (held.Kind != LayoutElementKind.Heading || held.Run >= 0)
             throw new InvalidOperationException(
@@ -549,6 +551,7 @@ internal sealed class NavigationPlan
             var heading = number.Renderer.Element;
             parts = heading.LabelParts(label + _numbering.TitleSeparator);
             label += _numbering.TitleSeparator + heading.Text;
+            language = heading.Language ?? "";
         }
         return label;
     }
@@ -556,8 +559,10 @@ internal sealed class NavigationPlan
     // The text of a caption reference: the label and its separator when the run asks for them, and
     // the count, which already leads with the chapter part. The refusals come in the order the
     // remarks of TextRun.CaptionReference give.
-    private string? CaptionLabel(TextRun run, ElementSite site, string name, AnchorSite held)
+    private string? CaptionLabel(
+        TextRun run, ElementSite site, string name, AnchorSite held, out string? language)
     {
+        language = null;
         if (CaptionNumbers is not { } numbers) return null;
         var start = $"{site} holds a caption reference to the anchor \"{name}\", which sits on {held}";
         const string Ending = " Nothing has been laid out, so the document can be saved once ";
@@ -582,7 +587,11 @@ internal sealed class NavigationPlan
                 $"{start}, a placement that draws no caption with a number, so there is none to print.{Ending}" +
                 "the placement draws its caption or the reference is removed.");
 
-        return (run.IncludesLabel && counter.Label.Length > 0 ? counter.Label + counter.LabelSeparator : "") + number.Count;
+        if (!run.IncludesLabel || counter.Label.Length == 0) return number.Count;
+
+        // The counter's word is in the document's language: a caption has none of its own (#957).
+        language = "";
+        return counter.Label + counter.LabelSeparator + number.Count;
     }
 
     private static InvalidOperationException UnderUa(string name, ElementSite site) =>

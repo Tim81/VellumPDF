@@ -424,6 +424,14 @@ public sealed class TextStyle
     /// string cell, a run of a cell built from runs, and a running band.</para>
     /// <para>The name is held as written; see the <c>Anchor</c> property of the element for what a
     /// name may contain. A name is not checked here.</para>
+    /// <para>Under PDF/UA-1 the linked text is a <c>Link</c> element. The library cannot tell whether
+    /// your link cites a place in the document, so it writes no <c>Reference</c> element (ISO 14289-1,
+    /// 7.9). A link of yours directly before or after a reference run to the same anchor, or with only
+    /// white space between, is one <c>Link</c> with it and stands in its <c>Reference</c>.</para>
+    /// <para><b>Do not use</b> a link of your own for a cross-reference under that claim: use
+    /// <see cref="Elements.TextRun.PageReference(string, TextStyle)"/>,
+    /// <see cref="Elements.TextRun.HeadingReference(string, TextStyle, bool)"/> or
+    /// <see cref="Elements.TextRun.CaptionReference(string, TextStyle, bool)"/>.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this property, for the refusals above.
@@ -577,7 +585,37 @@ public sealed class TextStyle
         LinkAnchor = LinkAnchor,
         _fallbackFonts = _fallbackFonts,
         _fallbackView = _fallbackView,
+        IsCitation = IsCitation,
+        LabelLanguage = LabelLanguage,
         Replacement = new RunReplacement(actualText),
+    };
+
+    /// <summary>
+    /// True on the style a page, heading or caption reference draws its label in. The link such a
+    /// label makes is a citation, which PDF/UA-1 tags as a <c>Reference</c> (ISO 14289-1, 7.9).
+    /// </summary>
+    internal bool IsCitation { get; private init; }
+
+    /// <summary>
+    /// Set on the style of a label that has words in a language of their own: a heading reference
+    /// with the title has the heading's <c>Language</c>, empty when it has none, and a caption
+    /// reference that prints the counter's word has the empty string, for the document's. Null on
+    /// every other style.
+    /// </summary>
+    internal string? LabelLanguage { get; private init; }
+
+    /// <summary>A copy of a reference's linked style with <see cref="LabelLanguage"/> set.</summary>
+    internal TextStyle WithLabelLanguage(string language) => new()
+    {
+        FontRef = FontRef,
+        FontSize = FontSize,
+        Leading = Leading,
+        Color = Color,
+        LinkAnchor = LinkAnchor,
+        IsCitation = IsCitation,
+        LabelLanguage = language,
+        _fallbackFonts = _fallbackFonts,
+        _fallbackView = _fallbackView,
     };
 
     /// <summary>
@@ -585,13 +623,14 @@ public sealed class TextStyle
     /// property that can be set, and clears <see cref="LinkUri"/>, which a link to an
     /// anchor replaces.
     /// </summary>
-    internal TextStyle WithLinkAnchor(string anchor) => new()
+    internal TextStyle WithLinkAnchor(string anchor, bool isCitation = false) => new()
     {
         FontRef = FontRef,
         FontSize = FontSize,
         Leading = Leading,
         Color = Color,
         LinkAnchor = anchor,
+        IsCitation = isCitation,
         _fallbackFonts = _fallbackFonts,
         _fallbackView = _fallbackView,
     };

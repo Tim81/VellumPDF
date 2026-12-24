@@ -378,6 +378,11 @@ public sealed partial class ConformanceAuditG3Tests
             "Reference", "Annot", "Form", "Ruby", "Warichu", "FENote", "L", "BibEntry", "Table", "Figure",
             "Formula", "Artifact",
         ],
+        ["Reference"] =
+        [
+            "NonStruct", "Private", "Note", "Lbl", "Em", "Strong", "Span", "Link", "Annot", "FENote", "BibEntry",
+            "Figure", "Artifact",
+        ],
         ["Hn"] =
         [
             "Art", "Sect", "NonStruct", "Private", "Note", "Code", "Sub", "Lbl", "Em", "Strong", "Span", "Quote",

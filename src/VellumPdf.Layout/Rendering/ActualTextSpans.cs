@@ -7,13 +7,16 @@ using VellumPdf.Layout.Core;
 namespace VellumPdf.Layout.Rendering;
 
 /// <summary>
-/// The <c>Span</c> sequences of the runs with <c>ActualText</c> in one element's content. One is
-/// open at a time, over every string of one run that follows without another between.
+/// The <c>Span</c> sequences of the runs with <c>ActualText</c> in one element's content, and those
+/// that declare the language of a reference's label. Of each kind one is open at a time, over every
+/// string that follows without another between. A language sequence is outside: the sequence of a
+/// replaced run nests in it (ISO 32000-1, 14.9.2.3).
 /// </summary>
 internal sealed class ActualTextSpans
 {
     private RunReplacement? _open;
     private HashSet<RunReplacement>? _written;
+    private string? _language;
 
     /// <summary>
     /// The replacement text, with a space at its end when <paramref name="space"/> is set: the run's
@@ -30,22 +33,50 @@ internal sealed class ActualTextSpans
     internal void Enter(PdfCanvas canvas, RunReplacement next, bool first, bool space)
     {
         if (ReferenceEquals(next, _open)) return;
-        Close(canvas);
+        CloseReplacement(canvas);
         var write = first && (_written ??= []).Add(next);
         canvas.BeginSpanMarkedContent(actualText: write ? Text(next.Text, space) : string.Empty);
         _open = next;
     }
 
-    /// <summary>Closes the open sequence unless it is that of <paramref name="next"/>.</summary>
-    internal void CloseUnless(PdfCanvas canvas, RunReplacement? next)
+    /// <summary>
+    /// Makes <paramref name="language"/> the one declared, or none when it is null. A change closes
+    /// both sequences and, for a language, opens one.
+    /// </summary>
+    internal void Declare(PdfCanvas canvas, string? language)
     {
-        if (!ReferenceEquals(next, _open)) Close(canvas);
+        if (string.Equals(language, _language, StringComparison.Ordinal)) return;
+        Close(canvas);
+        if (language is null) return;
+        canvas.BeginSpanMarkedContent(lang: language);
+        _language = language;
     }
 
-    internal void Close(PdfCanvas canvas)
+    /// <summary>Closes the sequences when they declare a language other than <paramref name="language"/>.</summary>
+    internal void CloseLanguageUnless(PdfCanvas canvas, string? language)
+    {
+        if (_language is not null && !string.Equals(language, _language, StringComparison.Ordinal)) Close(canvas);
+    }
+
+    /// <summary>Closes the sequences that do not hold what is shown next.</summary>
+    internal void CloseUnless(PdfCanvas canvas, RunReplacement? next, string? language)
+    {
+        CloseLanguageUnless(canvas, language);
+        if (!ReferenceEquals(next, _open)) CloseReplacement(canvas);
+    }
+
+    internal void CloseReplacement(PdfCanvas canvas)
     {
         if (_open is null) return;
         canvas.EndMarkedContent();
         _open = null;
+    }
+
+    internal void Close(PdfCanvas canvas)
+    {
+        CloseReplacement(canvas);
+        if (_language is null) return;
+        canvas.EndMarkedContent();
+        _language = null;
     }
 }
