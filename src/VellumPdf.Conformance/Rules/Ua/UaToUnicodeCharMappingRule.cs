@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Runtime.ExceptionServices;
-using System.Text;
 using VellumPdf.Conformance.Rules.Fonts;
 using VellumPdf.Core;
 
@@ -205,19 +204,19 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
         // Resolve the /Encoding to a 256-slot glyph-name map. No /Encoding (or an unresolvable one)
         // → skip: the program's built-in encoding may still yield Unicode via veraPDF, unmodelled here.
         var glyphNames = SimpleFontEncoding.Resolve(context, context.Resolve(font.Get(_encoding)))
-            ?? BuiltInZapfDingbats(context, font);
+            ?? SimpleFontEncoding.BuiltInZapfDingbats(context, font);
         if (glyphNames is null)
             return default;
 
         // Parse the /ToUnicode CMap if present (only the set of mapped codes is needed here).
-        HashSet<int>? mappedCodes = null;
+        ToUnicodeMap? mapped = null;
         if (context.ResolveStream(font.Get(_toUnicode)) is { } toUnicodeStream)
         {
             // A map that does not decode may hold any code, so the font is not judged.
             try
             {
                 if (context.DecodeStream(toUnicodeStream) is { } toUnicodeBytes)
-                    mappedCodes = ParseToUnicodeMappedCodes(toUnicodeBytes);
+                    mapped = ToUnicodeMap.Parse(toUnicodeBytes);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -225,161 +224,19 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
             }
         }
 
-        return (new SimpleFontModel(glyphNames, mappedCodes), null);
-    }
-
-    // ZapfDingbats with no /Encoding and no font program is shown with its built-in encoding, whose
-    // glyph names (a1, a2, ...) are in neither the Adobe Glyph List nor the Symbol set, so no code
-    // but the space meets a condition of 7.21.7. Codes the encoding leaves undefined stay unnamed.
-    private static string?[]? BuiltInZapfDingbats(PreflightContext context, PdfDictionary font)
-    {
-        if (font.Get(_encoding) is not null
-            || (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value != "ZapfDingbats"
-            || context.Resolve(font.Get(new PdfName("FontDescriptor"))) is PdfDictionary)
-            return null;
-
-        var names = new string?[256];
-        names[0x20] = "space";
-        foreach (var (first, last) in new[] { (0x21, 0x7E), (0x80, 0x8D), (0xA1, 0xEF), (0xF1, 0xFE) })
-            for (var code = first; code <= last; code++)
-                names[code] = "a1"; // any of its names: only that it is not in the list matters
-        return names;
-    }
-
-    // Parses a ToUnicode CMap and returns the set of source codes it maps (values are irrelevant for
-    // §7.21.7-1 — only presence matters). Handles beginbfchar/endbfchar single pairs and
-    // beginbfrange/endbfrange ranges (single destination or array). Returns an empty set on failure
-    // (FP-safe: an unparseable CMap contributes no "mapped" codes, so the rule falls back to the AGL
-    // route, which is the conservative direction).
-    private static HashSet<int> ParseToUnicodeMappedCodes(byte[] bytes)
-    {
-        var codes = new HashSet<int>();
-        try
-        {
-            var text = Encoding.Latin1.GetString(bytes);
-
-            var pos = 0;
-            while (pos < text.Length)
-            {
-                var idx = text.IndexOf("beginbfchar", pos, StringComparison.Ordinal);
-                if (idx < 0) break;
-                var end = text.IndexOf("endbfchar", idx, StringComparison.Ordinal);
-                if (end < 0) break;
-                var section = text.Substring(idx + "beginbfchar".Length, end - idx - "beginbfchar".Length);
-                ParseBfcharCodes(section, codes);
-                pos = end + "endbfchar".Length;
-            }
-
-            pos = 0;
-            while (pos < text.Length)
-            {
-                var idx = text.IndexOf("beginbfrange", pos, StringComparison.Ordinal);
-                if (idx < 0) break;
-                var end = text.IndexOf("endbfrange", idx, StringComparison.Ordinal);
-                if (end < 0) break;
-                var section = text.Substring(idx + "beginbfrange".Length, end - idx - "beginbfrange".Length);
-                ParseBfrangeCodes(section, codes);
-                pos = end + "endbfrange".Length;
-            }
-        }
-        catch
-        {
-            // Parse failure — return whatever was collected (FP-safe: fewer mapped codes only makes
-            // the AGL route the deciding factor).
-        }
-        return codes;
-    }
-
-    // bfchar entries: <srcCode> <dstCode>. Records each srcCode.
-    private static void ParseBfcharCodes(string text, HashSet<int> codes)
-    {
-        var pos = 0;
-        while (pos < text.Length)
-        {
-            if (!TryReadHex(text, ref pos, out var src)) break;
-            if (!SkipHex(text, ref pos)) break; // consume the destination token
-            if (src >= 0)
-                codes.Add(src);
-        }
-    }
-
-    // bfrange entries: <srcLo> <srcHi> <dstStart>  OR  <srcLo> <srcHi> [<dst0> <dst1> ...].
-    // Records every code in [srcLo, srcHi].
-    private static void ParseBfrangeCodes(string text, HashSet<int> codes)
-    {
-        var pos = 0;
-        while (pos < text.Length)
-        {
-            if (!TryReadHex(text, ref pos, out var srcLo)) break;
-            if (!TryReadHex(text, ref pos, out var srcHi)) break;
-            SkipWhitespace(text, ref pos);
-            if (pos >= text.Length) break;
-
-            if (text[pos] == '[')
-            {
-                pos++; // skip '['
-                for (var code = srcLo; code <= srcHi; code++)
-                {
-                    if (!SkipHex(text, ref pos)) break;
-                    codes.Add(code);
-                }
-                SkipWhitespace(text, ref pos);
-                if (pos < text.Length && text[pos] == ']') pos++;
-            }
-            else
-            {
-                if (!SkipHex(text, ref pos)) break; // single destination base
-                for (var code = srcLo; code <= srcHi; code++)
-                    codes.Add(code);
-            }
-        }
-    }
-
-    // Reads a <XX> or <XXXX> hex token (an even-length source code, 2 or more digits). Returns the
-    // value, or false on any other form so range/array parsing stays aligned. Simple (1-byte) fonts
-    // commonly emit 2-digit source codes; requiring exactly 4 was a false-positive source.
-    private static bool TryReadHex(string text, ref int pos, out int value)
-    {
-        value = -1;
-        SkipWhitespace(text, ref pos);
-        if (pos >= text.Length || text[pos] != '<') return false;
-        var start = pos + 1;
-        var close = text.IndexOf('>', start);
-        if (close < 0) return false;
-        var hex = text.Substring(start, close - start).Trim();
-        pos = close + 1;
-        if (hex.Length < 2 || hex.Length % 2 != 0) { value = -1; return false; }
-        return int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out value);
-    }
-
-    // Skips one <...> hex token of any length (a destination). Returns false when no token is present.
-    private static bool SkipHex(string text, ref int pos)
-    {
-        SkipWhitespace(text, ref pos);
-        if (pos >= text.Length || text[pos] != '<') return false;
-        var close = text.IndexOf('>', pos + 1);
-        if (close < 0) return false;
-        pos = close + 1;
-        return true;
-    }
-
-    private static void SkipWhitespace(string text, ref int pos)
-    {
-        while (pos < text.Length && (text[pos] == ' ' || text[pos] == '\t' || text[pos] == '\r'
-                || text[pos] == '\n' || text[pos] == '\f'))
-            pos++;
+        return (new SimpleFontModel(glyphNames, mapped), null);
     }
 
     // Per-font decision model for one simple font.
-    private sealed class SimpleFontModel(string?[] glyphNames, HashSet<int>? mappedToUnicodeCodes)
+    private sealed class SimpleFontModel(string?[] glyphNames, ToUnicodeMap? toUnicodeMap)
     {
         private readonly string?[] _glyphNames = glyphNames;
-        private readonly HashSet<int>? _mappedToUnicodeCodes = mappedToUnicodeCodes;
+        private readonly ToUnicodeMap? _toUnicodeMap = toUnicodeMap;
 
         // True when a Unicode value is available for the code by ToUnicode or by AGL glyph-name resolution.
         public bool HasUnicode(int code)
         {
-            if (_mappedToUnicodeCodes is not null && _mappedToUnicodeCodes.Contains(code))
+            if (_toUnicodeMap is not null && _toUnicodeMap.Maps(code))
                 return true;
 
             var glyphName = code >= 0 && code < _glyphNames.Length ? _glyphNames[code] : null;

@@ -198,6 +198,9 @@ internal sealed class ParsedCMap(
     private readonly IReadOnlyList<CidChar> _chars = chars;
     private readonly IReadOnlyList<Codespace> _codespaces = codespaces;
 
+    /// <summary>How many codespace ranges the CMap declares.</summary>
+    public int CodespaceCount => _codespaces.Count;
+
     /// <summary>
     /// Splits a CMap-encoded byte string into character-code integer values using the declared
     /// codespace ranges (ISO 32000-1 §9.7.6.2). An unmatched lead byte is skipped by the

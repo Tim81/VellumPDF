@@ -6,32 +6,25 @@ using VellumPdf.Core;
 namespace VellumPdf.Conformance.Rules.Fonts;
 
 /// <summary>
-/// ISO 19005-2 §6.2.11.7.2 (PDF/A-2u — character-to-Unicode mapping). A composite (<c>/Type0</c>)
-/// font that uses the <c>Identity-H</c> or <c>Identity-V</c> encoding maps character codes to
-/// font-specific CIDs with no inherent Unicode meaning, so it shall provide a <c>/ToUnicode</c>
-/// CMap to make its text extractable as Unicode.
+/// ISO 19005-2, 6.2.11.7.2 (levels U and A): every font maps the codes it is used with to Unicode,
+/// by a <c>/ToUnicode</c> CMap or in one of the ways the clause excepts.
 /// </summary>
 /// <remarks>
-/// Cites ISO 19005-2:2011, 6.2.11.7.2 and ISO 32000-1:2008, 9.10. Its behaviour was checked against
-/// veraPDF's PDF/A-2 profile, and ISO 19005-2 was not held when it was written. The 2026-11-21
-/// audit against the clause text (#418) found it narrower: 6.2.11.7.2 binds every font outside four
-/// exempt categories, and this rule targets only Type 0 fonts using <c>Identity-H</c> or
-/// <c>Identity-V</c>. A Type 3 font with glyph names that are not in the Adobe Glyph List and no
-/// <c>/ToUnicode</c> passes here and fails veraPDF under PDF/A-2u. The Unicode values and the
-/// completeness of the mapping are not checked either. Simple fonts whose Unicode values are
-/// derivable from a standard encoding, and Type 0 fonts using a predefined non-Identity CMap, are
-/// mappable without a <c>/ToUnicode</c> entry and are not checked here.
-/// <para>
-/// A Type 0 font whose descendant's <c>CIDSystemInfo</c> is Adobe-GB1, Adobe-CNS1, Adobe-Japan1 or
-/// Adobe-Korea1 needs no <c>/ToUnicode</c>: 6.2.11.7.2 exempts those collections.
-/// </para>
-/// <para>
-/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont(Action{PdfDictionary})"/> gives: the ones a
-/// <c>Tf</c> operator selects in page content (issue #118), and the ones a normal annotation
-/// appearance shows a glyph with (#952). Fonts present in <c>/Resources /Font</c> but never selected
-/// are not checked, and neither are fonts used only within form XObjects, Type 3 glyph procedures,
-/// or a rollover or down appearance (#450).
-/// </para>
+/// <para><b>Excepted, so no <c>/ToUnicode</c> is asked for:</b> a simple font whose <c>/Encoding</c>
+/// is the name <c>WinAnsiEncoding</c>, <c>MacRomanEncoding</c> or <c>MacExpertEncoding</c>; a
+/// TrueType font whose descriptor does not mark it symbolic; a Type 1 or Type 3 code whose glyph
+/// name is in the Adobe Glyph List (the <c>uniXXXX</c> forms are accepted as well); and a Type 0
+/// font whose descendant's <c>CIDSystemInfo</c> is Adobe-GB1, Adobe-CNS1, Adobe-Japan1 or
+/// Adobe-Korea1.</para>
+/// <para>A Type 0 font with <c>Identity-H</c> or <c>Identity-V</c> and no <c>/ToUnicode</c> is
+/// reported where content selects it. Everything else is judged for the codes that page content or
+/// a normal appearance shows, in any rendering mode. Each font is reported once.</para>
+/// <para><b>Not judged:</b> a Type 1 font without <c>/Encoding</c> (its built-in names are not read,
+/// ZapfDingbats without a descriptor excepted), a TrueType font without descriptor flags, a code
+/// with no glyph name or <c>.notdef</c>, the codes of a predefined CMap other than Identity, a
+/// <c>/ToUnicode</c> CMap that is not read in full, and text in form XObjects, Type 3 glyph
+/// procedures, and rollover and down appearances (#450).</para>
+/// <para>ISO 19005-2 is not held: the rule follows the notes of a reading of the clause.</para>
 /// </remarks>
 internal sealed class ToUnicodeRule : IConformanceRule
 {
@@ -44,9 +37,16 @@ internal sealed class ToUnicodeRule : IConformanceRule
     private static readonly PdfName _cidSystemInfo = new("CIDSystemInfo");
     private static readonly PdfName _registry = new("Registry");
     private static readonly PdfName _ordering = new("Ordering");
+    private static readonly PdfName _fontDescriptor = new("FontDescriptor");
+    private static readonly PdfName _flags = new("Flags");
+
+    private const string Required =
+        "ISO 19005-2:2011, 6.2.11.7.2 requires a Unicode value for every code used under levels U and A.";
 
     public void Evaluate(PreflightContext context)
     {
+        var reported = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+
         context.ForEachShownFont(font =>
         {
             if ((context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value != "Type0")
@@ -62,6 +62,7 @@ internal sealed class ToUnicodeRule : IConformanceRule
             {
                 var name = (font.Get(PdfName.BaseFont) as PdfName)?.Value;
                 var which = name is null ? "A Type0 font" : $"The Type0 font /{name}";
+                reported.Add(font);
                 context.Report(
                     RuleId,
                     Clause,
@@ -70,7 +71,85 @@ internal sealed class ToUnicodeRule : IConformanceRule
                     + "for PDF/A-2u conformance.");
             }
         });
+
+        var needs = new Dictionary<ShownFontText, Func<long, string?>?>();
+        ShownFontText.ForEach(context, (font, bytes) =>
+        {
+            if (reported.Contains(font.Font))
+                return;
+            if (!needs.TryGetValue(font, out var need))
+                needs.Add(font, need = context.Guarded(() => Need(context, font)));
+            if (need is null)
+                return;
+
+            var finding = Finding(font, bytes, need);
+            if (finding is null)
+                return;
+
+            reported.Add(font.Font);
+            context.Report(RuleId, Clause, PreflightSeverity.Error, finding);
+        });
     }
+
+    // What is wrong with one string, or null.
+    private static string? Finding(ShownFontText font, byte[] bytes, Func<long, string?> need)
+    {
+        if (font.Map is null && font.IsComposite)
+            return $"{font.Which} shows text and has no /ToUnicode CMap. {Required} Add a /ToUnicode CMap "
+                + "to the font.";
+
+        if (font.Map is { ReadInFull: false })
+            return null;
+
+        foreach (var code in font.Codes(bytes))
+        {
+            if (font.Map?.Maps(code) == true || need(code) is not { } reason)
+                continue;
+
+            return $"{font.Which} shows code {font.Code(code)}, which no /ToUnicode entry maps{reason}. "
+                + $"{Required} Map the code in a /ToUnicode CMap of the font.";
+        }
+
+        return null;
+    }
+
+    // Which codes of a font need an entry: null where none does, else a function that gives for a
+    // code null, or what a finding adds about it.
+    private static Func<long, string?>? Need(PreflightContext context, ShownFontText font)
+    {
+        if (font.IsComposite)
+            return HasExemptCollection(context, font.Font) ? null : _ => "";
+
+        if (font.EncodingName is "WinAnsiEncoding" or "MacRomanEncoding" or "MacExpertEncoding")
+            return null;
+
+        if (font.Subtype == "TrueType")
+            return IsSymbolic(context, font.Font)
+                ? _ => ", and the font is a symbolic TrueType font"
+                : null;
+
+        var names = SimpleFontEncoding.Resolve(context, context.Resolve(font.Font.Get(PdfName.Encoding)))
+            ?? SimpleFontEncoding.BuiltInZapfDingbats(context, font.Font);
+        if (names is null)
+            return null;
+
+        return code =>
+        {
+            if (names[code] is not { } name || name == ".notdef"
+                || AdobeGlyphList.Contains(name) || AdobeGlyphList.TryGetCodepoint(name, out _))
+                return null;
+
+            // The built-in names of ZapfDingbats are not told apart here, so none is quoted.
+            return font.Font.Get(PdfName.Encoding) is null
+                ? ", and the built-in names of ZapfDingbats are not in the Adobe Glyph List"
+                : $", and its glyph name /{name} is not in the Adobe Glyph List";
+        };
+    }
+
+    private static bool IsSymbolic(PreflightContext context, PdfDictionary font)
+        => context.Resolve(font.Get(_fontDescriptor)) is PdfDictionary descriptor
+            && context.Resolve(descriptor.Get(_flags)) is PdfInteger flags
+            && (flags.Value & 4) != 0;
 
     // 6.2.11.7.2 exempts a Type 0 font whose descendant uses one of these collections.
     private static bool HasExemptCollection(PreflightContext context, PdfDictionary font)

@@ -1388,6 +1388,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   included, shows at least one glyph with it, in any rendering mode. The finding names the page. A damaged appearance font is
   skipped. No check reads rollover or down appearances. Files with such a fault in an appearance font now fail preflight.
 
+- **More fonts need a `/ToUnicode` entry under PDF/A-2u and 2a (#970).** Preflight asked only that
+  an `Identity-H` or `Identity-V` font had a CMap. It now also reports a shown code that the CMap
+  does not map, a symbolic TrueType font or a Type 1 or Type 3 glyph name outside the Adobe Glyph
+  List with no entry for a shown code, and a Type 0 font with another CMap and no `/ToUnicode`, as
+  ISO 19005-2, 6.2.11.7.2 asks. The fonts that clause excepts are not asked. A file that passed
+  before can now fail. The PDF/UA-1 check of 7.21.7-1 reads `/ToUnicode` with the same parser, so a
+  code mapped after a comment in the CMap now counts as mapped.
+
 - **The glyph and CMap checks read annotation appearances (#952).** A .notdef reference, a glyph
   the program lacks, a width that differs, a CID above 65535, a CMap whose `WMode` differs or whose
   `usecmap` names a CMap that is not predefined, and a forbidden ToUnicode value are now reported

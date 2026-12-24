@@ -240,10 +240,11 @@ public static class ConformanceCatalog
             "An Interpolate true image drawn from a form XObject, and an inline image with /I " +
             "true, pass here and fail veraPDF (#418).",
         ["6.2.11.7.2-1"] =
-            "Only Type 0 fonts using Identity-H or Identity-V that page content selects with Tf, or that " +
-            "a normal annotation appearance shows, are checked: a Type 3 font with glyph names outside the Adobe Glyph List and no " +
-            "/ToUnicode passes here and fails veraPDF, and so does an Identity-H font with no " +
-            "/ToUnicode shown inside a form XObject (#418).",
+            "A code is judged where page content or a normal annotation appearance shows it. A code with " +
+            "no entry passes in a Type 1 font without /Encoding (ZapfDingbats excepted), in a string of " +
+            "a predefined CMap other than Identity, and in a font whose /ToUnicode CMap is not read in " +
+            "full. Text inside a form XObject is not read, and veraPDF fails an Identity-H font with no " +
+            "/ToUnicode shown there (#418).",
         ["6.2.11.8-1"] =
             "A .notdef glyph shown inside a form XObject passes here and fails veraPDF. A /Differences " +
             "entry that maps a shown code to .notdef in a simple font passes here (#418).",
