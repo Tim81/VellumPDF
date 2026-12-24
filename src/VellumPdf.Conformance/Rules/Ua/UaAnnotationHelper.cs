@@ -6,23 +6,17 @@ using VellumPdf.Core;
 namespace VellumPdf.Conformance.Rules.Ua;
 
 /// <summary>
-/// Shared helpers for two of the three annotation exemptions that ISO 14289-1 7.18.1 gives (hidden,
-/// and outside the crop box). The third, Popup annotations, is not implemented, so the §7.18 rules
-/// using this helper are broader than the clause (#428):
+/// The three exemptions of ISO 14289-1, 7.18.1: the requirements of 7.18 do not apply to an annotation whose hidden flag is
+/// set, whose rectangle is outside the crop box, or whose subtype is Popup. Every rule of 7.18 that judges an annotation asks
+/// here:
 /// <list type="bullet">
-///   <item><b>isOutsideCropBox</b>: the annotation's <c>/Rect</c> lies entirely outside the
-///     page's <c>/CropBox</c> (or <c>/MediaBox</c> when no crop box is present, both
-///     inheritable). Sourced from the veraPDF predicate: when the rect does not intersect the
-///     box at all the annotation is invisible and therefore exempt from every §7.18 requirement.
-///     If the rect or the box cannot be determined we treat the annotation as NOT exempt (the
-///     conservative direction — it stays subject to the main predicate), which was confirmed against
-///     veraPDF: the baseline's annotations pass because they have no out-of-bounds rect.</item>
-///   <item><b>Hidden flag</b>: <c>(F &amp; 2) == 2</c>. When bit 2 (Hidden) is set the annotation
-///     is invisible regardless of its position; the annotation is exempt from §7.18 requirements.
-///     Default (absent <c>/F</c>) is 0, so no flag = not exempt.</item>
+///   <item><b>Hidden flag</b>: <c>(F &amp; 2) == 2</c>. An absent <c>/F</c> is 0.</item>
+///   <item><b>Outside the crop box</b>: the <c>/Rect</c> lies outside the page's <c>/CropBox</c>, or its
+///     <c>/MediaBox</c> when there is none (both inheritable), or only touches its edge, as the save in the Kernel reads it. When the rectangle or the box cannot be read, the annotation is not exempt. The crop box
+///     is taken as written, without cutting it to the media box.</item>
+///   <item><b>Popup</b>: <c>/Subtype /Popup</c>. veraPDF 1.30.4 does not apply this one
+///     (<c>docs/conformance-divergences.md</c>, D11).</item>
 /// </list>
-/// Annotations satisfying either exemption are skipped by the §7.18 rules that reference them;
-/// <c>UaTabsRule</c> does not use this helper.
 /// </summary>
 internal static class UaAnnotationHelper
 {
@@ -30,21 +24,27 @@ internal static class UaAnnotationHelper
     private static readonly PdfName _rect = new("Rect");
     private static readonly PdfName _cropBox = new("CropBox");
     private static readonly PdfName _mediaBox = new("MediaBox");
+    private static readonly PdfName _popup = new("Popup");
 
     // Bit 2 in the annotation flags word (bit position 2, 1-indexed) — the Hidden flag.
     private const int HiddenFlag = 1 << 1; // 0-indexed bit 1 → value 2
 
     /// <summary>
-    /// Returns <see langword="true"/> when the annotation is exempt from §7.18 requirements
-    /// because it is Hidden (<c>F &amp; 2</c>) or its <c>/Rect</c> lies entirely outside the
-    /// effective crop box of <paramref name="page"/>.
+    /// Returns <see langword="true"/> when the requirements of 7.18 do not apply to the annotation: it is hidden, it is a
+    /// Popup, or its <c>/Rect</c> is outside <paramref name="cropBox"/>.
     /// </summary>
-    public static bool IsExempt(PreflightContext context, PdfDictionary annot, PdfDictionary page)
-        => IsHidden(context, annot) || IsOutsideCropBox(context, annot, page);
+    public static bool IsExempt(PreflightContext context, PdfDictionary annot, PageCropBox cropBox)
+        => IsHidden(context, annot) || IsPopup(context, annot) || IsOutsideCropBox(context, annot, cropBox);
+
+    private static bool IsPopup(PreflightContext context, PdfDictionary annot)
+        => context.Resolve(annot.Get(PdfName.Subtype)) is PdfName subtype && subtype.Value == _popup.Value;
 
     // ─── Hidden flag ────────────────────────────────────────────────────────────────────────────
 
-    private static bool IsHidden(PreflightContext context, PdfDictionary annot)
+    /// <summary>
+    /// Returns <see langword="true"/> when the hidden flag is set. It is the one exemption that needs no page.
+    /// </summary>
+    public static bool IsHidden(PreflightContext context, PdfDictionary annot)
     {
         var flags = NumericValue(context.Resolve(annot.Get(_f))) ?? 0;
         return (flags & HiddenFlag) != 0;
@@ -53,34 +53,53 @@ internal static class UaAnnotationHelper
     // ─── Outside-CropBox ────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Returns <see langword="true"/> when the annotation's <c>/Rect</c> lies entirely outside the
-    /// effective crop box of <paramref name="page"/> (the <c>/CropBox</c> if present and
-    /// inheritable, else the <c>/MediaBox</c>). If any dimension cannot be resolved the method
-    /// returns <see langword="false"/> (conservative: the annotation is NOT considered exempt).
+    /// Returns <see langword="true"/> when the annotation's <c>/Rect</c> lies outside <paramref name="cropBox"/> or only
+    /// touches its edge. If the rectangle or the box cannot be read the method returns <see langword="false"/> (conservative:
+    /// the annotation is NOT considered exempt).
     /// </summary>
-    public static bool IsOutsideCropBox(PreflightContext context, PdfDictionary annot, PdfDictionary page)
+    public static bool IsOutsideCropBox(PreflightContext context, PdfDictionary annot, PageCropBox cropBox)
     {
         // /Rect [x0 y0 x1 y1] — lower-left to upper-right, PDF coordinate space.
         if (!TryGetRect(context, annot.Get(_rect), out var ax0, out var ay0, out var ax1, out var ay1))
             return false;
-
-        // The effective crop box: /CropBox if present (inheritable), else /MediaBox.
-        var boxObj = context.ResolveInherited(page, _cropBox) ?? context.ResolveInherited(page, _mediaBox);
-        if (!TryGetRect(context, boxObj, out var bx0, out var by0, out var bx1, out var by1))
+        if (cropBox.Box is not { } box)
             return false;
 
-        // Normalise both rects (PDF allows reversed corners).
+        // PDF allows reversed corners.
         var (ax0n, ax1n) = (Math.Min(ax0, ax1), Math.Max(ax0, ax1));
         var (ay0n, ay1n) = (Math.Min(ay0, ay1), Math.Max(ay0, ay1));
-        var (bx0n, bx1n) = (Math.Min(bx0, bx1), Math.Max(bx0, bx1));
-        var (by0n, by1n) = (Math.Min(by0, by1), Math.Max(by0, by1));
 
-        // The annotation is outside when it does not overlap the box in at least one dimension.
-        // "Not intersecting" means: right of box, left of box, above box, or below box.
-        return ax1n <= bx0n  // annotation entirely to the left
-            || ax0n >= bx1n  // annotation entirely to the right
-            || ay1n <= by0n  // annotation entirely below
-            || ay0n >= by1n; // annotation entirely above
+        return ax1n <= box.Left  // annotation entirely to the left
+            || ax0n >= box.Right  // annotation entirely to the right
+            || ay1n <= box.Bottom  // annotation entirely below
+            || ay0n >= box.Top; // annotation entirely above
+    }
+
+    /// <summary>
+    /// The crop box of one page: its <c>/CropBox</c>, else its <c>/MediaBox</c>. It is read when an annotation first asks for
+    /// it, and kept for the others on the page.
+    /// </summary>
+    public sealed class PageCropBox(PreflightContext context, PdfDictionary page)
+    {
+        private bool _read;
+        private (double Left, double Bottom, double Right, double Top)? _box;
+
+        /// <summary>The box with its corners in order, or <see langword="null"/> when it cannot be read.</summary>
+        public (double Left, double Bottom, double Right, double Top)? Box
+        {
+            get
+            {
+                if (!_read)
+                {
+                    var entry = context.ResolveInherited(page, _cropBox) ?? context.ResolveInherited(page, _mediaBox);
+                    if (TryGetRect(context, entry, out var x0, out var y0, out var x1, out var y1))
+                        _box = (Math.Min(x0, x1), Math.Min(y0, y1), Math.Max(x0, x1), Math.Max(y0, y1));
+                    _read = true;
+                }
+
+                return _box;
+            }
+        }
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────────────────────────────

@@ -204,12 +204,13 @@ to retrofit:
   ISO 19005-2 has never been held: veraPDF's profiles are the source those rules were authored
   from and the arbiter CI fails the build on. #418 tracks closing that. For PDF/UA-1 the text is
   held, but most of its rules were also authored from veraPDF's profiles. On hand-built probe files the
-  text disagrees with both veraPDF 1.30.4 and this library on nine constructs: the Popup
-  annotation exemption, the /Tabs requirement on a page with only a hidden annotation, an optional
+  text disagrees with both veraPDF 1.30.4 and this library on seven constructs: an optional
   content /D configuration with no /Name, a Formula with /ActualText and no /Alt, a standard type
   remapped in a /RoleMap that no element uses, a Widget annotation with /Contents, the
   CIDSystemInfo Supplement comparison, an embedded CMap named Identity, and an unused ToUnicode
-  code mapped to U+0000 (#428).
+  code mapped to U+0000 (#428). On the Popup annotation exemption and the /Tabs requirement on a page
+  with only exempt annotations this library follows the text and veraPDF does not
+  (`docs/conformance-divergences.md`, D11).
 - **A missing tool fails the build rather than skipping the test**: almost every oracle
   test routes through a shared `OracleGate`, which calls `Assert.Fail` instead of
   `Assert.Skip` when `CI`, `GITHUB_ACTIONS`, or `REQUIRE_ORACLES` is set — the one exception

@@ -1431,12 +1431,11 @@ public static class OracleCorpus
                 Conformance.PdfConformance.PdfUA1, "ua1", ExpectedCompliant: false),
 
             // §7.18.2-1 (TrapNet hidden): a TrapNet annotation with the Hidden flag set (F & 2) is
-            // exempt — the veraPDF predicate passes and so does the in-process rule.
-            // (The document still fails other UA rules like 7.18.3-1 tab-order; this fixture is
-            // validated per-clause via --format xml to confirm 7.18.2-1 is NOT among the failures.)
+            // exempt, so the file passes both. The page has /Tabs /S, which veraPDF asks of a page
+            // with any annotation (docs/conformance-divergences.md, D11).
             new OracleFixture("pdfua1-trapnet-hidden",
                 WriterUa1WithTrapNetAnnotation(hidden: true),
-                Conformance.PdfConformance.PdfUA1, "ua1", ExpectedCompliant: false),
+                Conformance.PdfConformance.PdfUA1, "ua1", ExpectedCompliant: true),
 
             // §7.18.5-2 (Link annotation without /Contents): a Link without a /Contents entry fails
             // 7.18.5-2. Both veraPDF and the in-process UaLinkAnnotRule reject it.
@@ -1467,11 +1466,10 @@ public static class OracleCorpus
             // §7.18.2-1 / §7.18.5-2 / §7.18.1-2 (outside crop box): a Link annotation whose /Rect
             // is entirely outside the page's MediaBox is exempt from ALL §7.18 requirements.
             // veraPDF passes 7.18.5-2 for such a Link even without /Contents — confirmed empirically.
-            // The overall document still has other failures (7.18.3-1 tab order); this is a
-            // per-clause guard that only 7.18.5-2 and 7.18.1-2 do NOT fire.
+            // The page has /Tabs /S, which veraPDF asks of a page with any annotation (D11).
             new OracleFixture("pdfua1-link-outside-cropbox",
                 WriterUa1WithAnnotOutsideCropBox(),
-                Conformance.PdfConformance.PdfUA1, "ua1", ExpectedCompliant: false),
+                Conformance.PdfConformance.PdfUA1, "ua1", ExpectedCompliant: true),
 
             // §7.20-1 (reference XObject): a drawn Form XObject with a /Ref entry fails 7.20-1.
             // Both veraPDF (clause 7.20, testNumber 1) and the in-process UaReferenceXObjectRule
@@ -4515,6 +4513,7 @@ public static class OracleCorpus
         if (hidden)
             annot.Set(new PdfName("F"), new PdfInteger(2)); // Hidden flag
         newPage.Set(new PdfName("Annots"), new PdfArray([new PdfIndirectReference(annotNum)]));
+        newPage.Set(new PdfName("Tabs"), new PdfName("S"));
         return reader.AppendRevision([(pageRef.ObjectNumber, 0, newPage), (apNum, 0, apStream), (annotNum, 0, annot)]);
     }
 
@@ -4585,6 +4584,7 @@ public static class OracleCorpus
             .Set(PdfName.Subtype, new PdfName("Link"))
             .Set(new PdfName("Rect"), new PdfArray([new PdfInteger(600), new PdfInteger(10), new PdfInteger(650), new PdfInteger(50)]));
         newPage.Set(new PdfName("Annots"), new PdfArray([new PdfIndirectReference(annotNum)]));
+        newPage.Set(new PdfName("Tabs"), new PdfName("S"));
         return reader.AppendRevision([(pageRef.ObjectNumber, 0, newPage), (annotNum, 0, annot)]);
     }
 

@@ -68,21 +68,22 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         var tree = StructureTree.Analyze(context);
 
         // Build a page-lookup map for Widget annotation exemption checks.
-        var pagesByAnnot = BuildAnnotPageMap(context);
+        var boxesByAnnot = BuildAnnotCropBoxMap(context);
 
         var visited = new HashSet<int>();
-        WalkFields(context, tree, fields, pagesByAnnot, visited, depth: 0);
+        WalkFields(context, tree, fields, boxesByAnnot, visited, depth: 0);
     }
 
-    // Builds a map from Widget annotation indirect-object-number → page dictionary.
-    // Used by UaAnnotationHelper.IsExempt which needs a page reference.
-    private static Dictionary<int, PdfDictionary> BuildAnnotPageMap(PreflightContext context)
+    // Builds a map from Widget annotation indirect-object-number → the crop box of its page.
+    // Used by UaAnnotationHelper.IsExempt.
+    private static Dictionary<int, UaAnnotationHelper.PageCropBox> BuildAnnotCropBoxMap(PreflightContext context)
     {
-        var map = new Dictionary<int, PdfDictionary>();
+        var map = new Dictionary<int, UaAnnotationHelper.PageCropBox>();
         foreach (var page in context.EnumeratePages())
         {
             if (context.Resolve(page.Get(PdfName.Annots)) is not PdfArray annots)
                 continue;
+            var cropBox = new UaAnnotationHelper.PageCropBox(context, page);
             for (var i = 0; i < annots.Count; i++)
             {
                 if (annots[i] is not PdfIndirectReference r)
@@ -91,7 +92,7 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
                     continue;
                 var subtype = (context.Resolve(annot.Get(PdfName.Subtype)) as PdfName)?.Value;
                 if (subtype == "Widget")
-                    map.TryAdd(r.ObjectNumber, page);
+                    map.TryAdd(r.ObjectNumber, cropBox);
             }
         }
         return map;
@@ -101,7 +102,7 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         PreflightContext context,
         StructureTree tree,
         PdfArray fields,
-        Dictionary<int, PdfDictionary> pagesByAnnot,
+        Dictionary<int, UaAnnotationHelper.PageCropBox> boxesByAnnot,
         HashSet<int> visited,
         int depth)
     {
@@ -140,12 +141,12 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
             // Pure container fields without any widgets are not subject to the rule.
             if (widgets.Count > 0 || isTerminalField)
             {
-                EvaluateField(context, tree, field, ft, widgets, pagesByAnnot);
+                EvaluateField(context, tree, field, ft, widgets, boxesByAnnot);
             }
 
             // Recurse into /Kids for sub-fields.
             if (context.Resolve(field.Get(PdfName.Kids)) is PdfArray kids)
-                WalkFields(context, tree, kids, pagesByAnnot, visited, depth + 1);
+                WalkFields(context, tree, kids, boxesByAnnot, visited, depth + 1);
         }
     }
 
@@ -193,7 +194,7 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         PdfDictionary field,
         string? ft,
         List<(PdfDictionary Widget, int ObjNum)> widgets,
-        Dictionary<int, PdfDictionary> pagesByAnnot)
+        Dictionary<int, UaAnnotationHelper.PageCropBox> boxesByAnnot)
     {
         if (TextEntry.HasText(context, field, _tu))
             return;
@@ -207,23 +208,19 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
 
         foreach (var (widget, widgetObjNum) in widgets)
         {
-            // Find the page for this widget (needed for crop-box exemption check).
-            PdfDictionary? page = null;
+            // Find the crop box of this widget's page (needed for the exemption check).
+            UaAnnotationHelper.PageCropBox? cropBox = null;
             if (widgetObjNum >= 0)
-                pagesByAnnot.TryGetValue(widgetObjNum, out page);
+                boxesByAnnot.TryGetValue(widgetObjNum, out cropBox);
 
             // Hidden or outside crop box → exempt.
-            if (page is not null && UaAnnotationHelper.IsExempt(context, widget, page))
+            if (cropBox is not null && UaAnnotationHelper.IsExempt(context, widget, cropBox))
                 continue;
 
             // Also check the hidden-flag exemption directly on the widget dict even when
             // the page lookup failed (merged-form widget may not appear in page /Annots).
-            if (page is null)
-            {
-                var flags = FlagValue(context, widget);
-                if ((flags & 2) != 0) // Hidden flag
-                    continue;
-            }
+            if (cropBox is null && UaAnnotationHelper.IsHidden(context, widget))
+                continue;
 
             anyNonExemptWidget = true;
 
@@ -268,14 +265,5 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         if (node is null)
             return false;
         return TextEntry.HasText(context, node.Dict, _alt);
-    }
-
-    private static long FlagValue(PreflightContext context, PdfDictionary dict)
-    {
-        if (context.Resolve(dict.Get(new PdfName("F"))) is PdfInteger fi)
-            return fi.Value;
-        if (context.Resolve(dict.Get(new PdfName("F"))) is PdfReal fr)
-            return (long)fr.Value;
-        return 0;
     }
 }

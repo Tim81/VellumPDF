@@ -1383,6 +1383,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`PdfPreflight` no longer reports annotations that PDF/UA-1 exempts (#956).** ISO 14289-1, 7.18.1 takes a
+  hidden annotation, one outside the crop box and a Popup out of clause 7.18. A Popup without a description or an `Annot`
+  element is no longer reported under 7.18.1-1 and 7.18.1-2, and a page whose annotations are all exempt is no longer
+  asked for `/Tabs /S` (7.18.3). Such files now pass those checks, which veraPDF 1.30.4 still fails them on
+  (`docs/conformance-divergences.md`, D11). A null in `/Annots`, or a reference to nothing, is no annotation and no
+  longer asks for `/Tabs /S` either. The 7.18.3 message names the page.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

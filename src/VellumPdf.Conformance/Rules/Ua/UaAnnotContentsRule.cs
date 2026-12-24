@@ -8,7 +8,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 
 /// <summary>
 /// ISO 14289-1 §7.18.1 testNumber 2 — alternate-text requirement for non-Widget annotations.
-/// Every visible, non-Widget annotation must have either a non-empty <c>/Contents</c> entry or a
+/// Every non-Widget annotation that 7.18.1 does not exempt must have either a non-empty <c>/Contents</c> entry or a
 /// non-empty <c>/Alt</c> entry (either on the annotation itself or on its <em>direct</em> enclosing
 /// structure element, reached via the annotation's <c>/StructParent</c> → the StructTreeRoot's
 /// <c>/ParentTree</c>).
@@ -44,8 +44,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// Cites ISO 14289-1:2014 §7.18.1 and takes its test from the veraPDF 1.30.2 profile predicate
 /// quoted above, empirically validated. It was written from veraPDF's PDF/UA-1 profile and checked
 /// against veraPDF, before ISO 14289-1 was held. The 2026-11-21 audit against the clause text
-/// (#428) found it broader: 7.18.1 also exempts Popup annotations, which this rule does not, and an
-/// empty <c>/Contents</c> fails here although the key is present.
+/// (#428) found it broader: an empty <c>/Contents</c> fails here although the key is present.
+/// The Popup exemption of 7.18.1 is applied (#956); veraPDF 1.30.4 does not apply it.
 /// </para>
 /// </remarks>
 internal sealed class UaAnnotContentsRule : IConformanceRule
@@ -66,6 +66,7 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
         {
             if (context.Resolve(page.Get(PdfName.Annots)) is not PdfArray annots)
                 continue;
+            var cropBox = new UaAnnotationHelper.PageCropBox(context, page);
             for (var i = 0; i < annots.Count; i++)
             {
                 if (context.Resolve(annots[i]) is not PdfDictionary annot)
@@ -76,8 +77,8 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
                 if (subtype == "Widget")
                     continue;
 
-                // Exempt: hidden (F&2) or entirely outside the crop box.
-                if (UaAnnotationHelper.IsExempt(context, annot, page))
+                // Exempt: hidden (F&2), a Popup, or entirely outside the crop box.
+                if (UaAnnotationHelper.IsExempt(context, annot, cropBox))
                     continue;
 
                 // Check the annotation's own /Contents and /Alt first (fast path, no tree lookup).

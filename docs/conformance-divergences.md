@@ -21,11 +21,12 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other five are not gated. D4's correction moves toward the
+per-rule comparison in #419. The others are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
+D11 is two differences on exempt annotations, on files no corpus fixture holds.
 
 ---
 
@@ -221,6 +222,24 @@ profile of veraPDF 1.30.4 has no such check and passes the file.
 Checkable: the veraPDF side, yes, with
 `Validate_UnsignedRevocationInfo_IsReportedWhereVeraPdfPassesTheFile`. The clause was read in the
 standard on 2026-12-22 and is not held, so the clause side is a reading, not a quotation.
+
+---
+
+## D11 — Annotations that 7.18 exempts
+
+- Rules: `UaAnnotStructureRule`, `UaAnnotContentsRule`, `UaTabsRule`
+- Clauses: ISO 14289-1:2014, 7.18.1 and 7.18.3
+- Status: not gated · no corpus fixture holds either file
+
+7.18.1 says that the requirements of clause 7.18 do not apply to an annotation whose hidden flag is set, whose
+rectangle is outside the crop box or whose subtype is Popup. veraPDF 1.30.4 applies the first two in its annotation
+tests and not the third: it reports a Popup under 7.18.1-1 and 7.18.1-2. Its test for 7.18.3-1 applies none of them: it
+reports a page without `Tabs` whose annotations are all exempt. This library reports neither.
+
+A page without `Tabs` whose `Annots` holds only a null is not reported by this library. veraPDF has not been asked about
+such a page yet; `UaAnnotationExemptionTests` asks it.
+
+Checkable: yes, both sides, with `UaAnnotationExemptionTests`. The clause side rests on the held copy.
 
 ---
 

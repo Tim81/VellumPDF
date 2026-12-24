@@ -38,6 +38,7 @@ internal sealed class UaTrapNetAnnotRule : IConformanceRule
         {
             if (context.Resolve(page.Get(PdfName.Annots)) is not PdfArray annots)
                 continue;
+            var cropBox = new UaAnnotationHelper.PageCropBox(context, page);
             for (var i = 0; i < annots.Count; i++)
             {
                 if (context.Resolve(annots[i]) is not PdfDictionary annot)
@@ -47,7 +48,7 @@ internal sealed class UaTrapNetAnnotRule : IConformanceRule
                     continue;
 
                 // The annotation is exempt when hidden or outside the crop box.
-                if (UaAnnotationHelper.IsExempt(context, annot, page))
+                if (UaAnnotationHelper.IsExempt(context, annot, cropBox))
                     continue;
 
                 context.Report(
