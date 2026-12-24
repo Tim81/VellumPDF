@@ -393,6 +393,28 @@ public sealed class AppearanceFontDictionaryTests
         Assert.Single(Found(file.ToBytes(), PdfConformance.PdfUA1), a => a.RuleId == "ISO14289-1:7.21.6-1");
     }
 
+    [Theory]
+    [InlineData("/G gs", 1)]
+    [InlineData("/H gs", 0)]
+    public void APageFontIsJudgedWhereAnAppearanceTakesASoftMaskFromThePage(string content, int findings)
+    {
+        var file = new HandFile();
+        var font = TrueType(file, SymbolOnlyProgram(file), flags: 32, "/WinAnsiEncoding");
+        var group = file.AddStream(
+            "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /CS /DeviceGray >> "
+            + "/Resources << >>",
+            "0 0 1 1 re f"u8.ToArray());
+        var appearance = file.AddStream(
+            "/Type /XObject /Subtype /Form /BBox [0 0 90 30]", Encoding.ASCII.GetBytes(content));
+        file.PageShowing(
+            font, "3 Tr (A) Tj", annots: [file.Annotation(appearance)],
+            resources: $"/ExtGState << /G << /SMask << /S /Luminosity /G {group} 0 R >> >> /H << /CA 1 >> >>");
+
+        Assert.Equal(
+            findings,
+            Found(file.ToBytes(), PdfConformance.PdfUA1).Count(a => a.RuleId == "ISO14289-1:7.21.6-1"));
+    }
+
     [Fact]
     public void APageFontIsJudgedWhereAContentStreamIsAnImage()
     {
