@@ -1688,6 +1688,51 @@ public sealed class ContentInterpreterTests
         Assert.True(img.Data.AsSpan().SequenceEqual(data));
     }
 
+    // ── Data directly after ID (ISO 32000-1, 8.9.7) ─────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("/F /AHx", "41424344>")]
+    [InlineData("/Filter /ASCIIHexDecode", "41424344>")]
+    [InlineData("/F /A85", "87cURD]i,~>")]
+    [InlineData("/Filter /ASCII85Decode", "87cURD]i,~>")]
+    [InlineData("/F [/AHx /Fl]", "41424344>")]
+    [InlineData("/Filter [/FlateDecode /ASCII85Decode]", "87cURD]i,~>")]
+    [InlineData("/F /AHx /L 9", "41424344>")]
+    public void DataDirectlyAfterId_withAsciiHexOrAscii85_isRead(string keys, string data)
+    {
+        AssertImageThenOperators($"BI {keys} ID{data}\nEI\nQ\n1 w\n", data);
+    }
+
+    [Theory]
+    [InlineData("/F /AHx", "41424344>")]
+    [InlineData("/F /A85", "87cURD]i,~>")]
+    public void DataAfterWhiteSpace_withAsciiHexOrAscii85_isReadAsBefore(string keys, string data)
+    {
+        AssertImageThenOperators($"BI {keys} ID {data}\nEI\nQ\n1 w\n", data);
+    }
+
+    [Theory]
+    [InlineData("/W 2 /H 1 /CS /G /BPC 8")]
+    [InlineData("/W 2 /H 1 /CS /G /BPC 8 /F /Fl")]
+    public void DataDirectlyAfterId_withAnotherFilterOrNone_isStillMalformed(string keys)
+    {
+        var (reader, _, visitor) = Run(BuildPageDoc($"BI {keys} IDAB\nEI\nQ\n"));
+
+        Assert.Contains(reader.Diagnostics, d => d.Code == PdfReaderDiagnosticCode.InlineImageMalformed);
+        Assert.Empty(visitor.InlineImages);
+    }
+
+    private static void AssertImageThenOperators(string content, string data)
+    {
+        var (reader, _, visitor) = Run(BuildPageDoc(content));
+
+        Assert.DoesNotContain(reader.Diagnostics, d => d.Code == PdfReaderDiagnosticCode.InlineImageMalformed);
+        var img = Assert.Single(visitor.InlineImages);
+        Assert.Equal(data, Encoding.ASCII.GetString(img.Data));
+        Assert.Contains(visitor.Operators, o => o.Op == "Q");
+        Assert.Contains(visitor.Operators, o => o.Op == "w");
+    }
+
     // ── NOTE 2's "skip any further white-space" for ASCIIHexDecode/ASCII85Decode (#402 round 2) ──
 
     [Fact]
