@@ -1377,7 +1377,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`PdfPreflight` no longer reports annotations that PDF/UA-1 exempts (#956).** ISO 14289-1, 7.18.1 takes a
   hidden annotation, one outside the crop box and a Popup out of clause 7.18. A Popup without a description or an `Annot`
   element is no longer reported under 7.18.1-1 and 7.18.1-2, and a page whose annotations are all exempt is no longer
-  asked for `/Tabs /S` (7.18.3). Such files now pass those checks. veraPDF 1.30.4 still reports them
+  asked for `/Tabs /S` (7.18.3). Such files now pass those checks. The 7.18.3 message names the page. veraPDF 1.30.4 still reports them
   (`docs/conformance-divergences.md`, D11).
 
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
