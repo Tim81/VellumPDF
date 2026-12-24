@@ -139,10 +139,12 @@ internal static class SymbolFontEncoding
     private static readonly FrozenDictionary<int, byte> _symbolCodes = Codes(
         Symbol,
         // Characters a caller is likely to type where the Glyph List gives the name another code
-        // point: the Greek capital delta and omega, the Greek small mu, and the hyphen-minus.
-        (0x0394, 0x44), (0x03A9, 0x57), (0x03BC, 0x6D), (0x002D, 0x2D));
+        // point: the Greek capital delta and omega, the Greek small mu, the hyphen-minus, and the
+        // no-break space.
+        (0x0394, 0x44), (0x03A9, 0x57), (0x03BC, 0x6D), (0x002D, 0x2D), (0x00A0, 0x20));
 
-    private static readonly FrozenDictionary<int, byte> _zapfDingbatsCodes = Codes(ZapfDingbats);
+    // The no-break space is written as the space in both fonts, which have no code of its own for it.
+    private static readonly FrozenDictionary<int, byte> _zapfDingbatsCodes = Codes(ZapfDingbats, (0x00A0, 0x20));
 
     private static readonly int[] _symbolWidths = Widths(Symbol);
     private static readonly int[] _zapfDingbatsWidths = Widths(ZapfDingbats);

@@ -6,6 +6,8 @@ using VellumPdf.Core;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering;
+using VellumPdf.Layout.Elements.Table;
 using LayoutDocument = VellumPdf.Layout.Document;
 
 namespace VellumPdf.Layout.Tests;
@@ -16,6 +18,8 @@ public sealed class SymbolFontEncodingLayoutTests
     private static readonly TextStyle Symbol = new() { Font = Standard14.Symbol, FontSize = 10 };
     private static readonly TextStyle Dingbats = new() { Font = Standard14.ZapfDingbats, FontSize = 10 };
 
+    private static readonly string Alphas = string.Join(' ', Enumerable.Repeat("\u03B1", 40));
+
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 3)]
@@ -23,7 +27,7 @@ public sealed class SymbolFontEncodingLayoutTests
     {
         using var doc = Page(on);
         // Forty alphas at 6.31 and 39 spaces at 2.5 are 349.9 points, in a box of 160.
-        doc.Add(new Paragraph(string.Join(' ', Enumerable.Repeat("\u03B1", 40)), Symbol));
+        doc.Add(new Paragraph(Alphas, Symbol));
 
         var content = Content(doc);
 
@@ -72,6 +76,64 @@ public sealed class SymbolFontEncodingLayoutTests
         var content = Content(doc);
 
         Assert.Equal("69.67", Regex.Match(content, @"(\S+) Tw").Groups[1].Value);
+    }
+
+    // The first line holds a no-break space and one space, both written as code 32. In Symbol it is
+    // 6.31 + 2.5 + 6.31 + 2.5 + 6.31 = 23.93 wide; in ZapfDingbats 7.55 + 2.78 + 7.55 + 2.78 +
+    // 7.55 = 28.21. The box is 160.
+    [Theory]
+    [InlineData(Standard14.Symbol, '\u03B1', 24, "68.035")]
+    [InlineData(Standard14.ZapfDingbats, '\u2713', 19, "65.895")]
+    public void AJustifiedLineStretchesANoBreakSpace(Standard14 font, char letter, int longWord, string tw)
+    {
+        using var doc = Page(on: true);
+        var style = new TextStyle { Font = font, FontSize = 10 };
+        doc.Add(new Paragraph($"{letter}\u00A0{letter} {letter} " + new string(letter, longWord), style)
+        {
+            Alignment = HorizontalAlignment.Justify,
+        });
+
+        var content = Content(doc);
+
+        Assert.Equal(tw, Regex.Match(content, @"(\S+) Tw").Groups[1].Value);
+        Assert.Empty(doc.TextEncodingWarnings);
+    }
+
+    [Fact]
+    public void AParagraphRendererKeptAcrossTwoDocumentsIsWrappedForEach()
+    {
+        var renderer = new ParagraphRenderer(new Paragraph(Alphas, Symbol));
+        using var off = Page(on: false);
+        off.Add(renderer);
+        Content(off);
+        using var on = Page(on: true);
+        on.Add(renderer);
+        using var fresh = Page(on: true);
+        fresh.Add(new Paragraph(Alphas, Symbol));
+
+        Assert.Equal(Content(fresh), Content(on));
+    }
+
+    [Fact]
+    public void ATableOfRunsKeptAcrossTwoDocumentsIsMeasuredForEach()
+    {
+        var table = MakeTable();
+        using var off = Page(on: false);
+        off.Add(table);
+        Content(off);
+        using var on = Page(on: true);
+        on.Add(table);
+        using var fresh = Page(on: true);
+        fresh.Add(MakeTable());
+
+        Assert.Equal(Content(fresh), Content(on));
+    }
+
+    private static TableElement MakeTable()
+    {
+        var table = new TableElement();
+        table.AddRow().AddCell(new Cell([new TextRun(Alphas, Symbol)]));
+        return table;
     }
 
     [Fact]

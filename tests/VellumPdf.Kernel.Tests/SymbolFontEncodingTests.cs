@@ -32,7 +32,10 @@ public sealed class SymbolFontEncodingTests
         { Z, "\u20AC\u2026\u2020\u0152", [0x20, 0x20, 0x20, 0x20], [0x20AC, 0x2026, 0x2020, 0x0152] },
         { S, "\u6F22\U0001F600\uD800", [0x3F, 0x3F, 0x3F, 0x3F], [0x6F22, 0x1F600, 0xFFFD] },
         { Z, "\U0001F600", [0x20, 0x20], [0x1F600] },
-        { S, "\u0001\u001F\u007F\u0080\u00A0", [0x3F, 0x3F, 0x3F, 0x3F, 0x3F], [0x01, 0x1F, 0x7F, 0x80, 0xA0] },
+        { S, "\u0001\u001F\u007F\u0080", [0x3F, 0x3F, 0x3F, 0x3F], [0x01, 0x1F, 0x7F, 0x80] },
+        // The no-break space is an alias of the space in both fonts.
+        { S, "\u00A0", [0x20], [] },
+        { Z, "\u00A0", [0x20], [] },
         { Z, "\u0001\u007F\u0080", [0x20, 0x20, 0x20], [0x01, 0x7F, 0x80] },
         { S, "\uF061\uF020\uF07F", [0x61, 0x20, 0x3F], [0xF07F] },
         { Z, "\uF080\uF08D\uF034", [0x80, 0x8D, 0x34], [] },
@@ -93,6 +96,8 @@ public sealed class SymbolFontEncodingTests
     [InlineData(Z, "\u25CF ", 791 + 278)]
     [InlineData(Z, "a", 278)] // the replacement, space
     [InlineData(Z, "\uF080", 390)]
+    [InlineData(S, "\u00A0", 250)]
+    [InlineData(Z, "\u00A0", 278)]
     public void TheWidthIsThatOfTheCodesWritten(Standard14 font, string text, int units)
     {
         using var doc = new PdfDocument { UseSymbolFontEncodings = true };

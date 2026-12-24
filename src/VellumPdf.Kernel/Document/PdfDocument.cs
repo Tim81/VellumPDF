@@ -372,8 +372,10 @@ public sealed partial class PdfDocument : IDisposable
     /// <c>"a"</c> did before. <c>"abg"</c>, which drew alpha, beta, gamma, is now three characters
     /// Symbol does not have. The characters taken are those of the Adobe Glyph List names in Annex
     /// D.5, and of the ZapfDingbats glyph list for D.6; for Symbol also U+0394, U+03A9, U+03BC and
-    /// U+002D, for the delta, omega, mu and minus glyphs. A reader that extracts the text gets the
-    /// glyph list's character, not the alias. U+F020 to U+F0FF name a code directly, U+F000 plus the
+    /// U+002D, for the delta, omega, mu and minus glyphs; and in both fonts U+00A0, written as the
+    /// space. A reader that extracts the text gets the glyph list's character, not the alias. A
+    /// no-break space stays unbreakable when Layout breaks lines, and takes word spacing like any
+    /// other code 32, so a justified line stretches it. U+F020 to U+F0FF name a code directly, U+F000 plus the
     /// code, when the font has a glyph there; this is the only way to reach the 14 ZapfDingbats
     /// glyphs at codes 0x80 to 0x8D, which Annex D.6 does not list.</para>
     /// <para>Every other character is replaced, by <c>?</c> in Symbol and by a space in

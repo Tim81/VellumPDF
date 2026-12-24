@@ -496,6 +496,9 @@ internal sealed class CellRunText
     private double SpaceWidth(int index)
     {
         var seg = SegmentAt(index);
+        // The cell outlives a save, and can be in two documents. A symbol font's width depends on
+        // the document, so it is measured each time; the cache holds the other value only.
+        if (_styles[seg].FontRef.IsBuiltInSymbolFont) return _styles[seg].LayoutWidth(" ");
         var cached = _spaceWidths[seg];
         if (!double.IsNaN(cached)) return cached;
 

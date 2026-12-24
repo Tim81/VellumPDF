@@ -434,9 +434,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
         if (_lines is not null && _lineEnds is not null)
         {
-            if (_reads is null || _reads.IsCurrent()) return;
+            // A renderer a caller keeps can be laid out by a document that writes symbol fonts
+            // differently, and their widths differ. A piece keeps the lines of its split.
+            var sameWidths = _isPiece || _wrappedBuiltInSymbols == FontReference.BuiltInSymbolEncodings;
+            if (sameWidths && (_reads is null || _reads.IsCurrent())) return;
 
-            // A label this wrap read has changed, so the wrap, the line height taken from it and
+            // A label this wrap read, or the symbol fonts' widths, have changed, so the wrap, the line height taken from it and
             // the placement it made are all of the earlier text.
             _lineHeightTaken = false;
             ClearPlacement();
@@ -451,6 +454,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
         (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors, SplitAs233);
         _wrapWidth = width;
+        _wrappedBuiltInSymbols = FontReference.BuiltInSymbolEncodings;
         _runAnchors = anchors?.Resolve(_lines.Count);
         _replaces = NoteReplacements(_lines);
         (_wrappedRuns, _wrappedTabbed) = (runs, stops is not null);
@@ -465,6 +469,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     internal bool SplitAs233 { get; init; }
 
     private double _wrapWidth = double.NaN;
+
+    // PdfDocument.UseSymbolFontEncodings of the document whose layout wrapped the lines.
+    private bool _wrappedBuiltInSymbols;
 
     // True on a piece a split returned. A piece holds some of the lines of its split, so it gets
     // no copy: the copy would lay the whole paragraph out again.
@@ -1191,17 +1198,19 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         return count;
     }
 
-    // The codes 32 the text is written with. In ZapfDingbats' built-in encoding a character the font
-    // does not have is written as a space, which Tw widens like any other.
+    // The codes 32 the text is written with, which Tw widens. A symbol font's built-in encoding
+    // writes a no-break space as one, and ZapfDingbats a character it does not have.
     private static int CountWrittenSpaces(string text, TextStyle style)
     {
-        if (!style.FontRef.IsBuiltInSymbolFont || style.FontRef.Standard14 != Standard14.ZapfDingbats)
+        if (!style.FontRef.IsBuiltInSymbolFont)
             return CountSpaces(text);
 
+        var font = style.FontRef.Standard14;
         var count = 0;
         foreach (var c in text)
         {
-            if (!SymbolFontEncoding.TryGetCode(Standard14.ZapfDingbats, c, out var code) || code == 32) count++;
+            if (!SymbolFontEncoding.TryGetCode(font, c, out var code)) code = SymbolFontEncoding.Replacement(font);
+            if (code == 32) count++;
         }
 
         return count;

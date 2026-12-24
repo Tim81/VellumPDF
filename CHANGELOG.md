@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in the two fonts is written in their built-in encodings (ISO 32000-2, Annex D.5 and D.6) and
   measured with the Adobe AFM widths, so it wraps, aligns and justifies like other text. Pass the
   Unicode character: `"\u03B1"` draws alpha in Symbol, where `"a"` did before, and `"a"` is now
-  replaced and reported. U+F020 to U+F0FF name a code directly. A character the font does not have
+  replaced and reported. U+F020 to U+F0FF name a code directly. A no-break space is written as
+  the space: it stays unbreakable, and a justified line stretches it. A character the font does not have
   is written as `?` in Symbol and as a space in ZapfDingbats, listed in `TextEncodingWarnings`, and
   reported by Layout as `UnencodableCharacter`, which `StrictDiagnostics` refuses. Lines and page
   counts can change. The property cannot be changed once the document has used either font. With

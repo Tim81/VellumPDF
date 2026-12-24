@@ -254,6 +254,9 @@ public sealed class Document : IDisposable
     /// <para><b>A change is refused once the document has used either font</b>, with
     /// <see cref="InvalidOperationException"/>, because one file would hold text in two encodings.
     /// Set it before the first save or signing preparation.</para>
+    /// <para>A no-break space is written as the space in both fonts: it stays unbreakable when
+    /// lines are broken, and takes word spacing like any code 32, so a justified line stretches
+    /// it.</para>
     /// <para>When on, line breaks and page counts change, because the text now has width. A
     /// character a font does not have is replaced and reported as
     /// <see cref="LayoutDiagnosticCode.UnencodableCharacter"/>, so

@@ -156,9 +156,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // table's stamp is in the key because the table can change while a caller keeps the renderer,
     // between two saves or between two pages of one. The save is in it too for a table that holds
     // a reference: the epoch starts over in every save, so it does not tell two saves' labels
-    // apart (#894).
+    // apart (#894). And whether symbol fonts have widths, which a renderer a caller keeps can meet
+    // both ways, in two documents.
     private (double Width, double Top0, double Bottom0, double Top1, double Bottom1, long Labels,
-        (int, int, long) Table, long Save)? _decidedFor;
+        (int, int, long) Table, long Save, bool SymbolWidths)? _decidedFor;
 
     // What all the rows answer, handed to the pieces this renderer splits into, so that a page does
     // not read the whole table again (#517).
@@ -476,8 +477,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // over stands: the cells it read unbroken are the cells this layout reads unbroken.
             var key = fresh is { Length: 2 }
                 ? (area.Width, fresh[0].Y, fresh[0].Bottom, fresh[1].Y, fresh[1].Bottom, LabelsEpoch(), _table.RowStamp,
-                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0)
-                : ((double, double, double, double, double, long, (int, int, long), long)?)null;
+                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0, FontReference.BuiltInSymbolEncodings)
+                : ((double, double, double, double, double, long, (int, int, long), long, bool)?)null;
             var decided = key is not null && _decidedFor is { } was && was.Equals(key.Value);
             if (!decided)
             {
