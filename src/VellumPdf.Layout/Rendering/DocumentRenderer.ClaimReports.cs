@@ -251,7 +251,7 @@ public sealed partial class DocumentRenderer
         {
             foreach (var cell in row.Cells)
             {
-                if (Has(cell.Content) && !Declares(cell.Language)) return true;
+                if (HasText(cell.Content, cell.Runs ?? []) && !Declares(cell.Language)) return true;
             }
         }
 

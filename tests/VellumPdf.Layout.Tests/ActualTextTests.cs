@@ -541,6 +541,39 @@ public sealed partial class WordSpaceTests
             .Select(m => m.Groups["t"].Value));
     }
 
+    // The space at an end of a replaced run stays in the description, in a cell as in a paragraph.
+    [Theory]
+    [InlineData("Q ", "Lilith", "b", null, "Lilith b")]
+    [InlineData("see", null, " Q", "Lilith", "see Lilith")]
+    public void ASpaceOfAReplacedRun_staysInTheLinkDescriptionOfACellAsOfAParagraph(
+        string first, string? firstReads, string second, string? secondReads, string description)
+    {
+        foreach (var inCell in new[] { false, true })
+        {
+            var bytes = Render(PdfConformance.PdfUA1, true, 400, (d, s) =>
+            {
+                var link = new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/" };
+                TextRun[] runs =
+                [
+                    firstReads is null ? new TextRun(first, link) : Replaced(first, link, firstReads),
+                    secondReads is null ? new TextRun(second, link) : Replaced(second, link, secondReads),
+                ];
+                if (!inCell)
+                {
+                    d.Add(new Paragraph(runs));
+                    return;
+                }
+
+                var table = new TableElement();
+                table.AddRow().AddCell(new Cell(runs));
+                d.Add(table);
+            });
+
+            Assert.Equal([description], Regex.Matches(Encoding.Latin1.GetString(bytes), @"/Contents \((?<t>[^)]*)\)")
+                .Select(m => m.Groups["t"].Value));
+        }
+    }
+
     // Each word is a private-use character, so the second page shows some under an empty value.
     [Fact]
     public void APrivateUseRunOverTwoPages_passesVeraPdfUnderLevelA()

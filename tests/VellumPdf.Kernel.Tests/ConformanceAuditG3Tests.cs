@@ -29,9 +29,8 @@ namespace VellumPdf.Kernel.Tests;
 /// in <c>docs/iso</c>. The file is opened with <c>VellumPdf.Reader</c>; the structure tree, the marked
 /// content and the parent tree are then walked and matched by code of the test's own
 /// (<c>ConformanceAuditG3Support</c>), which shares no code with the writer. That code does not read
-/// form XObjects or appearance streams, which no fixture writes. When #745 makes a PDF/UA-1 save refuse a
-/// link, the UA-1 <c>main</c> fixture (it holds three links) will throw in <c>Save</c> and must be built
-/// without links, with the links kept under PDF/A-2a.
+/// form XObjects or appearance streams, which no fixture writes. A PDF/UA-1 save refuses a link no <c>Link</c>
+/// element references (#745); every link of the <c>main</c> fixture is referenced.
 /// veraPDF has no rule for Pagination artifacts, ListNumbering or the parent-child pairs of
 /// ISO/TS 32005, so the tests assert the written keys and operands directly and use the oracles as a
 /// second reading.
@@ -60,11 +59,6 @@ public sealed partial class ConformanceAuditG3Tests
                 data.Add(name, claim);
         return data;
     }
-
-    /// <summary>What veraPDF fails, pinned per fixture. Only the file that holds links fails, and only under
-    /// PDF/UA-1 (#550).</summary>
-    private static string[] ExpectedVeraPdfFailures(string name, PdfConformance claim) =>
-        name == "main" && claim == PdfConformance.PdfUA1 ? ["7.18.1-2", "7.18.5-1", "7.18.5-2"] : [];
 
     private static readonly HashSet<string> StandardTypes =
     [

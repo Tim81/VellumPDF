@@ -567,9 +567,89 @@ public sealed partial class PdfDocument : IDisposable
     private static string Shorten(string value) =>
         value.Length <= 40 ? value : value[..(char.IsHighSurrogate(value[39]) ? 39 : 40)] + "...";
 
+    // ISO 14289-1, 7.18.5 puts every link in a Link element, and 7.18.1 exempts a hidden annotation and one outside the
+    // page box (#745). It runs after RefuseUnresolvableStructure, which collects what the tree references and answers for
+    // a referenced link without Contents, and before anything is written.
+    private void RefuseUntaggedLinks()
+    {
+        if (Conformance != PdfConformance.PdfUA1)
+            return;
+
+        var referenced = _structureTree.ReferencedLinks;
+        for (var i = 0; i < _pages.Count; i++)
+        {
+            var page = _pages[i];
+            if (!_pageAnnotations.TryGetValue(page, out var links))
+                continue;
+            foreach (var link in links)
+            {
+                // A null annotation or rectangle fails where it is written, with the exception it has always had.
+                if (link?.Rect is null || referenced.Contains((page, link)) || IsExemptFromLinkRules(link.Rect, link.Flags, page.MediaBox))
+                    continue;
+
+                throw new InvalidOperationException(DescribeUntaggedLink(link, i + 1, links));
+            }
+        }
+    }
+
+    private static string DescribeUntaggedLink(PdfLinkAnnotation link, int page, List<PdfLinkAnnotation> onPage)
+    {
+        var target = link.Uri is { } uri ? $"to the URI '{Shorten(uri)}'"
+            : link.DestName is { } name ? $"to the destination '{Shorten(name)}'"
+            : link.DestPage is not null ? "to a page"
+            : "with no target";
+        var what = $"The link {target} on page {page.ToString(CultureInfo.InvariantCulture)}, rectangle " +
+            Compared(link.Rect);
+        const string Claim = " The document claims PDF/UA-1, and ISO 14289-1, ";
+        const string Tag = "7.18.5 requires a link to be tagged as a Link element that holds a reference to it";
+
+        if (link.UntaggedRemedy is { } remedy)
+            return $"{what}, is not referenced by a Link element in the structure tree.{Claim}{Tag}, so the saved file " +
+                $"would not comply. {remedy}";
+
+        var registrations = 0;
+        foreach (var other in onPage)
+        {
+            if (ReferenceEquals(other, link))
+                registrations++;
+        }
+
+        if (registrations > 1)
+        {
+            return $"{what}, is registered more than once on that page and is not referenced by a Link element in the " +
+                $"structure tree.{Claim}{Tag}, and a link registered twice cannot be referenced: a registration cannot be " +
+                "undone. Set Conformance to None and save this document again, or create a new document that registers the " +
+                "link once, with Contents set, and references it with AddLinkReference. Nothing was written.";
+        }
+
+        if (string.IsNullOrWhiteSpace(link.Contents))
+        {
+            return $"{what}, is not referenced by a Link element in the structure tree and has no Contents.{Claim}{Tag}, " +
+                "with an alternate description in Contents, so the saved file would not comply. Contents is set when the " +
+                "link is created, so this link cannot be tagged now. Set Conformance to None and save this document again, " +
+                "or create a new document, set Contents on the link and reference it with AddLinkReference. Nothing was " +
+                "written.";
+        }
+
+        return $"{what}, is not referenced by a Link element in the structure tree.{Claim}{Tag}, so the saved file " +
+            "would not comply. Register a PdfStructElem of type Link with RegisterStructElem, call AddLinkReference with " +
+            "the page and the link on it, and save again. Or set Conformance to None. Nothing was written, so the document can be changed and saved again.";
+    }
+
+    // A rectangle with the five decimals it is written with, which IsOffPage compares.
+    private static string Compared(PdfRectangle r) =>
+        $"[{PdfNumberFormat.FormatReal(r.LlX)} {PdfNumberFormat.FormatReal(r.LlY)} " +
+        $"{PdfNumberFormat.FormatReal(r.UrX)} {PdfNumberFormat.FormatReal(r.UrY)}]";
+
+    // What ISO 14289-1, 7.18.1 exempts of a link, and a rectangle that is not finite, which fails where it is written.
+    internal static bool IsExemptFromLinkRules(PdfRectangle rect, PdfAnnotationFlags flags, PdfRectangle box) =>
+        (flags & PdfAnnotationFlags.Hidden) != 0
+        || !double.IsFinite(rect.LlX) || !double.IsFinite(rect.LlY) || !double.IsFinite(rect.UrX) || !double.IsFinite(rect.UrY)
+        || IsOffPage(rect, box);
+
     // Whether a rectangle misses the page box, or only touches it, with both as they are written. ISO 14289-1, 7.18.1
     // exempts an annotation outside the CropBox, and the Kernel writes no CropBox, so it is the MediaBox.
-    private static bool IsOffPage(PdfRectangle rect, PdfRectangle box)
+    internal static bool IsOffPage(PdfRectangle rect, PdfRectangle box)
     {
         static double Written(double value) =>
             double.IsFinite(value) ? double.Parse(PdfNumberFormat.FormatReal(value), CultureInfo.InvariantCulture) : value;
@@ -918,6 +998,10 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>A link that a structure element references through <see cref="PdfStructElem.AddLinkReference"/> shall be registered
     /// exactly once on that page.</b> Registering it twice, or not at all, is refused later by the same three calls with
     /// <see cref="InvalidOperationException"/>, not here, because the link may still be registered.</para>
+    /// <para><b>Under <see cref="PdfConformance.PdfUA1"/> a link that no <c>Link</c> element references is refused.</b>
+    /// <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw <see cref="InvalidOperationException"/> for it, not
+    /// this call (ISO 14289-1, 7.18.5); see <see cref="Save(Stream)"/>. Set <see cref="PdfLinkAnnotation.Contents"/> when the
+    /// link is created, because it cannot be added later.</para>
     /// </remarks>
     /// <param name="page">The page that holds the link.</param>
     /// <param name="annotation">The link.</param>
@@ -1863,6 +1947,13 @@ public sealed partial class PdfDocument : IDisposable
     /// same document you can register the element, set its <see cref="PdfStructElem.AltText"/>, or set <see cref="Conformance"/>
     /// to <see cref="PdfConformance.None"/>, and save again. <see cref="FormFieldOptions.Description"/> is set when the field is
     /// added, so using it needs a new document.</para>
+    /// <para><b>A link that no <c>Link</c> element references is refused under <see cref="PdfConformance.PdfUA1"/></b> (ISO
+    /// 14289-1, 7.18.5). Every link registered on one of the document's pages has to be referenced with
+    /// <see cref="PdfStructElem.AddLinkReference"/> by an element that <see cref="RegisterStructElem"/> put in the tree,
+    /// directly or below another. A link with <see cref="PdfAnnotationFlags.Hidden"/> set, and one whose rectangle misses the
+    /// page box, is exempt (7.18.1); the library counts a rectangle that only touches the box as outside it, which is its
+    /// reading and not the clause's text. Nothing is written. A link that has <c>Contents</c> and is registered
+    /// once can be referenced and the document saved again; for the others a new document is needed.</para>
     /// </exception>
     public void Save(Stream destination)
     {
@@ -1875,6 +1966,7 @@ public sealed partial class PdfDocument : IDisposable
         RefuseUndefinedForeignFonts();
         RefuseUnresolvedNavigation();
         RefuseUnresolvableStructure();
+        RefuseUntaggedLinks();
         RefuseUnwritableNames();
         RefuseLimits();
         RefuseUntaggedOrUnnamedWidgets();
@@ -2256,9 +2348,10 @@ public sealed partial class PdfDocument : IDisposable
     /// structure kid the document cannot resolve, with the limit on what can be fixed that
     /// <see cref="Save(System.IO.Stream)"/> gives, and for a structure element with an
     /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, and for a
-    /// form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The limits
-    /// of ISO 19005-2, 6.1.13 on <see cref="Save(System.IO.Stream)"/> apply too. Serialisation runs
-    /// on a thread-pool thread, so the exception is rethrown here when the wrapping task is awaited.
+    /// form field that is not tagged and described and for a link that no <c>Link</c> element
+    /// references under <see cref="PdfConformance.PdfUA1"/>. The limits of ISO 19005-2, 6.1.13 on
+    /// <see cref="Save(System.IO.Stream)"/> apply too. Serialisation runs on a thread-pool thread, so
+    /// the exception is rethrown here when the wrapping task is awaited.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// <paramref name="cancellationToken"/> is cancelled before the serialisation starts or before the
@@ -2405,8 +2498,9 @@ public sealed partial class PdfDocument : IDisposable
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
     /// describes, including which of them can be fixed on the same document, and for a structure element with an
     /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, as it describes. The same holds
-    /// for a form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The signature widget
-    /// needs neither.
+    /// for a form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The same holds
+    /// for a link that no <c>Link</c> element references under <see cref="PdfConformance.PdfUA1"/>. The signature widget
+    /// needs neither a tag nor a description.
     /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
@@ -2446,6 +2540,7 @@ public sealed partial class PdfDocument : IDisposable
         RefuseUndefinedForeignFonts();
         RefuseUnresolvedNavigation();
         RefuseUnresolvableStructure();
+        RefuseUntaggedLinks();
         RefuseUnwritableNames();
         RefuseLimits();
         // A page index past the last page is refused below, as it was before this check existed.
