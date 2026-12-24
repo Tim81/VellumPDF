@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A page-label range can go on from the page before (#1048).** With
+  `PageLabelRange.ContinueNumbering`, the first page of a range gets the number after that of the
+  page before it, so a change of bands inside one run of numbers no longer needs a typed
+  `firstNumber`. The range keeps its own style, prefix and bands. `{page}`, page references, the
+  contents, the index and `/PageLabels` show the same number. The property is refused with a
+  `firstNumber` other than 1 and, by the save, on `Document.PageLabel`; the save also refuses a
+  continued number that cannot be written. A document that does not set it keeps its bytes.
+
 - **A running band's rule can stand off the page's content (#1040).** `BandRule.EdgeGap` is the
   distance in points between the line and the band edge that the rule's position names: a header's
   `Below` line moves up into the band, a footer's `Above` line moves down. On a zoned band an
