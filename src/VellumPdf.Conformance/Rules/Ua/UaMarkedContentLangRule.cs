@@ -19,32 +19,27 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </list>
 /// </summary>
 /// <remarks>
-/// <para><strong>Language resolution order (most specific to least):</strong></para>
-/// <list type="number">
-///   <item>Catalog <c>/Lang</c> present (short-circuit, dominant path — all conformant UA-1 docs).</item>
-///   <item>BDC <c>/Lang</c> or inherited BDC <c>/Lang</c> on the enclosing MC sequence.</item>
-///   <item>Owning struct element's <c>/Lang</c>, or any ancestor's <c>/Lang</c>, resolved via
-///         MCID → /ParentTree page-MCID-array → StructElem → walk up via /Parent.</item>
-/// </list>
+/// <para>The places are asked in this order (ISO 32000-1, 14.9.2.3): the property lists from the
+/// content outwards as far as the sequence with the MCID; the structure element and its
+/// ancestors; the property lists round that sequence; the catalog. Only a language declares one
+/// (14.9.2.2), and a null entry is no entry (7.3.9).</para>
 ///
-/// <para>The MCID→struct-element path is the fix for the confirmed false positive: a UA-1 doc
-/// with NO catalog /Lang but /Lang on the /P struct element wrapping the text is accepted by
-/// veraPDF (no 7.2-34 failure), but the pre-fix rule fired 7.2-34. The struct-elem /Lang is
-/// the normal tagged-PDF pattern.</para>
+/// <para>An entry that names no language, the empty string or a value that is no string, hides
+/// the places further out on the catalog, on a structure element, and on a <c>/Span</c> without
+/// an MCID, for content that no MCID nested in it takes over. It is passed over on any other
+/// tag, which 14.9.2.1 gives no language to, and on a <c>/Span</c> with an MCID, where the clause
+/// can be read both ways. A language is accepted on any tag.</para>
 ///
-/// <para><strong>gContainsCatalogLang short-circuit (the dominant path).</strong>
-/// A document that passes UaLangRule has a catalog <c>/Lang</c> (ISO 14289-1 §7.2 itself does not
-/// require one when the language is declared another way). These rules can only fire in a document
-/// that already fails 7.2-lang. The short-circuit keys on the mere presence of the catalog
-/// <c>/Lang</c> key, matching veraPDF's <c>containsLang</c>.</para>
+/// <para>veraPDF 1.30.4 takes an empty entry in the catalog or on a structure element for a
+/// language, so this rule reports more. For an empty entry in a property list, what has been
+/// measured is that veraPDF 1.30.4 reports 7.2-29.</para>
 ///
 /// <para><strong>Scope:</strong> page content streams only. Form XObjects, Type 3 CharProcs,
 /// and annotation appearance streams are not walked.</para>
 ///
-/// <para>Cites ISO 14289-1:2014 §7.2 and was empirically validated against veraPDF 1.30.2. It was
-/// written from veraPDF's PDF/UA-1 profile and checked against veraPDF, before ISO 14289-1 was
-/// held. The 2026-11-21 audit against the clause text (#428) found the predicate matches the clause
-/// and the scope narrower: only page content streams are walked.</para>
+/// <para>Cites ISO 14289-1:2014, 7.2. It was written from veraPDF's PDF/UA-1 profile and checked
+/// against veraPDF, before ISO 14289-1 was held. The 2026-11-21 audit against the clause text
+/// (#428) found the scope narrower: only page content streams are walked.</para>
 /// </remarks>
 internal sealed class UaMarkedContentLangRule : IConformanceRule
 {
@@ -52,24 +47,21 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
 
     public string Clause => "ISO 14289-1:2014, 7.2";
 
-    private static readonly PdfName _lang = new("Lang");
-
     public void Evaluate(PreflightContext context)
     {
-        // ── gContainsCatalogLang short-circuit ────────────────────────────────
-        // veraPDF's containsLang is satisfied by the mere PRESENCE of the catalog
-        // /Lang key — an empty /Lang () still counts as containsLang == true
-        // (verified against veraPDF 1.30.2; see UaNaturalLanguageRule). An empty
-        // /Lang is separately flagged by the Lang-syntax rule (7.2-29 /
-        // UaLangSyntaxRule), so short-circuiting here on key presence does NOT mask
-        // that violation; it only prevents a clause-level false positive on
-        // 7.2-30/31/32/34 (which veraPDF passes whenever the /Lang key exists).
-        if (context.Catalog.Get(_lang) is not null)
-            return;
-
-        // Catalog has no /Lang — run per-page content-stream checks.
+        var catalog = NaturalLanguage.Of(context, context.Catalog);
         var structTree = StructureTree.Analyze(context);
         var firedTextNoLang = false;
+
+        bool Declared(LangState near, int? mcid, bool outerGiven, PdfDictionary page)
+        {
+            var state = near;
+            if (state == LangState.Absent && mcid is int id)
+                state = structTree.NearestLang(context, structTree.StructNodeForMcid(context, page, id));
+            if (state != LangState.Absent)
+                return state == LangState.Given;
+            return outerGiven || catalog == LangState.Given;
+        }
 
         foreach (var page in context.EnumeratePages())
         {
@@ -81,17 +73,10 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                 if (!string.Equals(seq.Tag, "Span", StringComparison.Ordinal))
                     continue;
 
-                var hasLang = seq.Lang is not null || seq.InheritedLang is not null;
-                if (hasLang)
+                if (seq.ActualText is null && seq.Alt is null && seq.Expansion is null)
                     continue;
-
-                // Check struct-element /Lang via MCID→ParentTree resolution.
-                if ((seq.Mcid ?? seq.AncestorMcid) is int mcid)
-                {
-                    var node = structTree.StructNodeForMcid(context, page, mcid);
-                    if (StructureTree.HasLangInHierarchy(node))
-                        continue;
-                }
+                if (Declared(seq.NearLang, seq.Mcid ?? seq.AncestorMcid, seq.OuterGiven, page))
+                    continue;
 
                 if (seq.ActualText is not null)
                 {
@@ -100,9 +85,11 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         Clause,
                         PreflightSeverity.Error,
                         "A /Span-tagged marked-content sequence has an /ActualText property but no "
-                        + "determinable natural language: neither the sequence, its ancestor "
-                        + "marked-content sequences, nor the owning struct element hierarchy "
-                        + "carries a /Lang property, and the document catalog has no /Lang "
+                        + "determinable natural language: the /Lang that counts for it, from its "
+                        + "marked-content sequences, structure elements or the document catalog, "
+                        + "names no language (it is empty or not a text string), or there is none. "
+                        + "Give that entry a language or remove it; where there is none, give the "
+                        + "sequence, the structure element or the catalog a /Lang "
                         + "(ISO 14289-1:2014, 7.2, testNumber 30).");
                 }
 
@@ -113,9 +100,11 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         Clause,
                         PreflightSeverity.Error,
                         "A /Span-tagged marked-content sequence has an /Alt property but no "
-                        + "determinable natural language: neither the sequence, its ancestor "
-                        + "marked-content sequences, nor the owning struct element hierarchy "
-                        + "carries a /Lang property, and the document catalog has no /Lang "
+                        + "determinable natural language: the /Lang that counts for it, from its "
+                        + "marked-content sequences, structure elements or the document catalog, "
+                        + "names no language (it is empty or not a text string), or there is none. "
+                        + "Give that entry a language or remove it; where there is none, give the "
+                        + "sequence, the structure element or the catalog a /Lang "
                         + "(ISO 14289-1:2014, 7.2, testNumber 31).");
                 }
 
@@ -126,9 +115,11 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         Clause,
                         PreflightSeverity.Error,
                         "A /Span-tagged marked-content sequence has an /E property but no "
-                        + "determinable natural language: neither the sequence, its ancestor "
-                        + "marked-content sequences, nor the owning struct element hierarchy "
-                        + "carries a /Lang property, and the document catalog has no /Lang "
+                        + "determinable natural language: the /Lang that counts for it, from its "
+                        + "marked-content sequences, structure elements or the document catalog, "
+                        + "names no language (it is empty or not a text string), or there is none. "
+                        + "Give that entry a language or remove it; where there is none, give the "
+                        + "sequence, the structure element or the catalog a /Lang "
                         + "(ISO 14289-1:2014, 7.2, testNumber 32).");
                 }
             }
@@ -140,25 +131,19 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
             {
                 foreach (var ctx in usage.TextShowContexts)
                 {
-                    if (ctx.DirectLang is not null || ctx.InheritedLang is not null)
+                    if (Declared(ctx.NearLang, ctx.Mcid, ctx.OuterGiven, page))
                         continue;
-
-                    // Check struct-element /Lang via MCID→ParentTree resolution.
-                    if (ctx.Mcid is int mcid)
-                    {
-                        var node = structTree.StructNodeForMcid(context, page, mcid);
-                        if (StructureTree.HasLangInHierarchy(node))
-                            continue;
-                    }
 
                     context.Report(
                         "ISO14289-1:7.2-34",
                         Clause,
                         PreflightSeverity.Error,
                         "A text-show operator (Tj/TJ/'/\") occurs with no determinable natural "
-                        + "language: the enclosing marked-content sequence (if any) carries no "
-                        + "/Lang property, the owning struct element hierarchy carries no /Lang, "
-                        + "and the document catalog has no /Lang "
+                        + "language: the /Lang that counts for it, from the marked-content "
+                        + "sequences, structure elements or the document catalog, names no language "
+                        + "(it is empty or not a text string), or there is none. Give that entry a "
+                        + "language or remove it; where there is none, give the sequence, the "
+                        + "structure element or the catalog a /Lang "
                         + "(ISO 14289-1:2014, 7.2, testNumber 34).");
                     firedTextNoLang = true;
                     break;

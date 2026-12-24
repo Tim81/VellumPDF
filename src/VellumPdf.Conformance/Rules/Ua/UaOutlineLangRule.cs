@@ -11,11 +11,11 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <list type="bullet">
 ///   <item>7.2-2 (PDOutline): the document outline must have a determinable natural language —
 ///         satisfied by the catalog <c>/Lang</c>. Fires when the catalog has an <c>/Outlines</c>
-///         entry with at least one outline item AND the catalog has no <c>/Lang</c>.</item>
+///         entry with at least one outline item AND the catalog declares no language.</item>
 ///   <item>7.2-33 (XMPLangAlt): a metadata language-alternative array that carries an
 ///         <c>x-default</c> item must have a determinable language — satisfied by the
 ///         catalog <c>/Lang</c>. Fires when the catalog XMP contains any <c>rdf:Alt</c> with
-///         an <c>x-default</c> item AND the catalog has no <c>/Lang</c>.</item>
+///         an <c>x-default</c> item AND the catalog declares no language.</item>
 /// </list>
 /// </summary>
 /// <remarks>
@@ -25,6 +25,10 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <c>/Lang</c>, which satisfies BOTH rules unconditionally (<c>gContainsCatalogLang == true</c>).
 /// These rules can only fire in a document that already fails 7.2-lang. When the catalog carries a
 /// non-empty <c>/Lang</c>, this rule emits nothing and returns immediately.</para>
+///
+/// <para><strong>An empty catalog <c>/Lang</c> does not end this rule.</strong> ISO 32000-1,
+/// 14.9.2.2 reads the empty string as an unknown language. veraPDF 1.30.4 takes the entry as a
+/// language and reports no 7.2-33.</para>
 ///
 /// <para><strong>Clause semantics confirmed by veraPDF 1.30.2 probing:</strong></para>
 /// <list type="bullet">
@@ -51,20 +55,14 @@ internal sealed class UaOutlineLangRule : IConformanceRule
 
     public string Clause => "ISO 14289-1:2014, 7.2";
 
-    private static readonly PdfName _lang = new("Lang");
     private static readonly PdfName _outlines = new("Outlines");
     private static readonly PdfName _first = new("First");
     private static readonly PdfName _metadata = new("Metadata");
 
     public void Evaluate(PreflightContext context)
     {
-        // ── gContainsCatalogLang short-circuit ────────────────────────────────
-        // If the catalog has a non-empty /Lang, every lang-determination rule
-        // passes unconditionally (gContainsCatalogLang == true in veraPDF terms).
-        // This is the dominant, FP-safe path: a conformant PDF/UA-1 document
-        // always has a catalog /Lang (UaLangRule), so this rule emits nothing.
-        var catalogLangObj = context.Resolve(context.Catalog.Get(_lang));
-        if (IsNonEmptyString(catalogLangObj))
+        // A catalog language settles both checks; an empty one, or null, is none.
+        if (NaturalLanguage.Of(context, context.Catalog) == LangState.Given)
             return;
 
         // ── 7.2-2: document outline requires determinable language ─────────────
@@ -92,7 +90,7 @@ internal sealed class UaOutlineLangRule : IConformanceRule
             Clause,
             PreflightSeverity.Error,
             "The document outline (catalog /Outlines) requires a determinable natural language, "
-            + "but the document catalog has no /Lang entry (ISO 14289-1:2014, 7.2, testNumber 2).");
+            + "but the document catalog declares no language (ISO 14289-1:2014, 7.2, testNumber 2).");
     }
 
     private void Check72_33(PreflightContext context)
@@ -118,14 +116,6 @@ internal sealed class UaOutlineLangRule : IConformanceRule
             PreflightSeverity.Error,
             "The catalog XMP metadata contains a language-alternative array (rdf:Alt) with an "
             + "x-default item, which requires a determinable natural language, but the document "
-            + "catalog has no /Lang entry (ISO 14289-1:2014, 7.2, testNumber 33).");
+            + "catalog declares no language (ISO 14289-1:2014, 7.2, testNumber 33).");
     }
-
-    // Returns true when the PDF object is a non-empty literal or hex string.
-    private static bool IsNonEmptyString(PdfObject? obj) => obj switch
-    {
-        PdfLiteralString s => s.Bytes.Length > 0,
-        PdfHexString h => h.Bytes.Length > 0,
-        _ => false,
-    };
 }
