@@ -1389,6 +1389,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   box, which the size limit of 6.1.13 then applies to. A resource entry that is null on a parent no
   longer counts as a name that a page inherits.
 
+- **`PdfPreflight` reads bleed, trim and art boxes from the page only (#961).** It also looked them
+  up through the page's parents, so a page tree node with such a box outside 3 to 14,400 units gave a
+  finding under PDF/A-2 (ISO 19005-2, 6.1.13) although no page has that box. ISO 32000-1, 7.7.3.3
+  makes only the attributes that Table 30 marks inheritable, and of the boundaries those are
+  `MediaBox` and `CropBox`.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

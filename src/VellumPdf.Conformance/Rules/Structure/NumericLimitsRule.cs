@@ -71,12 +71,18 @@ internal sealed class NumericLimitsRule : IConformanceRule
     {
         foreach (var page in context.EnumeratePages())
             foreach (var box in _boundaryBoxes)
-                if (context.ResolveInherited(page, box) is PdfArray rect && rect.Count == 4
+                if (Box(context, page, box) is PdfArray rect && rect.Count == 4
                     && Side(context, rect, 0, 2) is { } width && Side(context, rect, 1, 3) is { } height
                     && (width < 3 || width > 14400 || height < 3 || height > 14400))
                     Report(context, flagged, "page-bounds",
                         $"A /{box.Value} side ({width}×{height}) is outside the permitted 3–14400 unit range.");
     }
+
+    // Only MediaBox and CropBox are inheritable (ISO 32000-1, 7.7.3.3 and Table 30).
+    private static PdfObject? Box(PreflightContext context, PdfDictionary page, PdfName box)
+        => box.Value is "MediaBox" or "CropBox"
+            ? context.ResolveInherited(page, box)
+            : context.Resolve(page.Get(box));
 
     private static double? Side(PreflightContext context, PdfArray rect, int a, int b)
     {
