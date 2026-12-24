@@ -12,7 +12,7 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>A caller's renderer that builds its own tree and stamps no page on the leaf (#904).</summary>
 public sealed class McidWithoutPageLayoutTests
 {
-    private sealed class Unstamped(bool stamp) : IRenderer
+    private sealed class Unstamped(bool stamp, bool tree = true) : IRenderer
     {
         public LayoutResult Layout(LayoutContext ctx) => LayoutResult.Full(ctx.Area.WithHeight(20));
 
@@ -25,7 +25,10 @@ public sealed class McidWithoutPageLayoutTests
                 ctx.StampStructElemPage(leaf);
             var sect = new PdfStructElem("Sect");
             sect.AddChild(leaf);
-            ctx.RegisterStructElemTree(sect);
+            if (tree)
+                ctx.RegisterStructElemTree(sect);
+            else
+                ctx.RegisterStructElem(sect);
         }
     }
 
@@ -48,11 +51,13 @@ public sealed class McidWithoutPageLayoutTests
         Assert.Equal(0, ms.Length);
     }
 
-    [Fact]
-    public void ALeafThatWasNotStampedIsRefused()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALeafThatWasNotStampedIsRefused(bool tree)
     {
         using var doc = new Document { Tagged = true, Language = "en" };
-        doc.Add(new Unstamped(stamp: false));
+        doc.Add(new Unstamped(stamp: false, tree));
         using var ms = new MemoryStream();
 
         var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));

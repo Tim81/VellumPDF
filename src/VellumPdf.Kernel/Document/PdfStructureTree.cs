@@ -55,14 +55,14 @@ public sealed class PdfStructElem
     /// <b>An element whose Mcid is 0 or more takes no kid from <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or
     /// <see cref="AddFormFieldReference(string)"/>.</b> They throw <see cref="InvalidOperationException"/> at the call for such an
     /// element, because it writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after such a kid was added
-    /// is refused by <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> with <see cref="InvalidOperationException"/>,
-    /// before anything is written; set it back to -1 and save again.
+    /// is refused by <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> of a tagged document with
+    /// <see cref="InvalidOperationException"/>, before anything is written; set it back to -1 and save again.
     /// <para><b>An Mcid of 0 or more with no page, or a page that is not one of the document's pages, is refused</b> by the same
     /// three calls of a tagged document; see <see cref="Page"/>.</para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c>, not
-    /// from this setter, for a value of 0 or more on an element that was given marked content, link or form field references,
-    /// and, in a tagged document, on one whose <see cref="Page"/> is null or not one of the document's pages.</exception>
+    /// <exception cref="InvalidOperationException">Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> of a
+    /// tagged document, not from this setter, for a value of 0 or more on an element that was given marked content, link or form
+    /// field references, or whose <see cref="Page"/> is null or not one of the document's pages.</exception>
     public int Mcid { get; set; } = -1;
 
     /// <summary>
