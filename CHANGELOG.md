@@ -21,7 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   control character, U+FEFF, U+FFFE, an unpaired surrogate, more than 16,381 UTF-16 code units, and
   a run that draws no character. A run with a replacement is not kerned with its neighbours.
   A character in the private use area with no `ActualText` still fails 6.2.11.7.3 under PDF/A-2a.
-  Outside a fallback chain and a `Preformatted` block, the save does not report it.
+
+- **A report of private-use text without `ActualText`: `PrivateUseWithoutActualText` (607, #602).**
+  Under PDF/A-2a, a private-use character that Layout draws in an embedded font with no replacement
+  is now an Error diagnostic that names the character, the string and the element. The file saves as
+  before; `StrictDiagnostics` refuses it. A later major version will refuse the save. Only Layout
+  reports it: text you draw on a `PdfCanvas` is not read. A character the font has no glyph for is
+  listed as `NotdefGlyph` and not here.
 
 - **A structure element can hold marked content, links and form fields together (#604, #569).**
   `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
@@ -1395,6 +1401,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
+  #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
+  continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
+  that you add to the document is now placed with words split as 2.3.3 split them. Any other
+  element keeps this version's split: the second layout is made only for a text of more than 50,000
+  lines that is refused with the first.
+  - Saved again: what 2.3.3 saved and this version refused at the limit.
+  - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
+  - Still refused: a text that neither split fits, and a long paragraph or list that a renderer of
+    yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`
+    returned, where only 2.3.3's split fits.
+    The message is unchanged.
 
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
   sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
