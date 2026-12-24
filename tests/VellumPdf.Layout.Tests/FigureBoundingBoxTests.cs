@@ -342,6 +342,7 @@ public sealed class FigureBoundingBoxTests
             foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfA2a, PdfConformance.PdfUA1 })
             {
                 data.Add(claim, -40, null, 0, "0 360 40 400");
+                data.Add(claim, -40, 60, 0, "0 300 40 360");
                 data.Add(claim, 60, -40, 0, "40 360 100 400");
                 data.Add(claim, null, null, 120, "140 360 160 380");
             }
@@ -364,7 +365,6 @@ public sealed class FigureBoundingBoxTests
             AltText = "A square",
         });
 
-        Assert.Equal([expected], Boxes(Save(doc)));
         Assert.Equal([expected], Boxes(Save(doc)));
     }
 
