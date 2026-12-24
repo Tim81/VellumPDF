@@ -331,6 +331,72 @@ public sealed class FigureBoundingBoxTests
         Assert.NotNull(draw.ElementBox(0, 0, 1, 1));
     }
 
+    // A negative drawn width or height, which LayoutImage accepts until 3.0, puts the corners of the
+    // painted rectangle the other way round (#996). The box is that rectangle. With no Height the
+    // derived height takes the sign of the width; side margins of 120 leave a width of -20.
+    public static TheoryData<PdfConformance, double?, double?, double, string> NegativeExtents
+    {
+        get
+        {
+            var data = new TheoryData<PdfConformance, double?, double?, double, string>();
+            foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfA2a, PdfConformance.PdfUA1 })
+            {
+                data.Add(claim, -40, null, 0, "0 360 40 400");
+                data.Add(claim, -40, 60, 0, "0 300 40 360");
+                data.Add(claim, 60, -40, 0, "40 360 100 400");
+                data.Add(claim, null, null, 120, "140 360 160 380");
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(NegativeExtents))]
+    public void AnImageWithANegativeExtentSavesWithTheBoxOfWhatItPaints(
+        PdfConformance claim, double? width, double? height, double sideMargins, string expected)
+    {
+        using var doc = Doc(claim);
+        doc.Add(new LayoutImage(BmpImageLoader.Load(ImageFitToPageTests.Bmp(10, 10)))
+        {
+            Width = width,
+            Height = height,
+            Margins = new EdgeInsets(0, sideMargins),
+            AltText = "A square",
+        });
+
+        Assert.Equal([expected], Boxes(Save(doc)));
+    }
+
+    [Theory]
+    [InlineData(0.0, null)]
+    [InlineData(60.0, 0.0)]
+    public void AnImageWithAZeroExtentIsStillRefused(double width, double? height)
+    {
+        using var doc = Doc();
+        doc.Add(new LayoutImage(BmpImageLoader.Load(ImageFitToPageTests.Bmp(10, 10)))
+        {
+            Width = width,
+            Height = height,
+        });
+
+        Assert.Throws<InvalidOperationException>(() => Save(doc));
+    }
+
+    [Fact]
+    public void TheElementBoxTakesAnyTwoOppositeCorners()
+    {
+        using var pdf = new PdfDocument();
+        var page = pdf.AddPage();
+        var draw = new DrawContext(
+            new PdfCanvas(page), new LayoutBox(0, 0, 300, 400), new RendererContext(page, pdf), pdf, page);
+
+        var box = draw.ElementBox(10, 20, 0, 5);
+
+        Assert.NotNull(box);
+        Assert.Equal((0d, 5d, 10d, 20d), (box.LlX, box.LlY, box.UrX, box.UrY));
+    }
+
     // Pins recorded on main (7bd6177e), before the box was written.
 
     private static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));

@@ -438,9 +438,10 @@ public static class ExternalTool
 
     // veraPDF is a JVM process launched fresh for every probe, so its startup cost dwarfs the
     // other five tools' — all native executables with no comparable cost — even before CI adds a
-    // container on top (ci.yml installs a `/bin/sh` shim around `docker run verapdf/cli`; the
-    // Windows `.bat` launcher below is a separate, developer-machine path that ResolveBatViaHome
-    // only takes under OperatingSystem.IsWindows() and CI does not use). The old, shared
+    // container on top (ci.yml installs a `/bin/sh` shim that runs `docker exec` in a running
+    // verapdf/cli container; the Windows `.bat` launcher below is a separate, developer-machine
+    // path that ResolveBatViaHome only takes under OperatingSystem.IsWindows() and CI does not
+    // use). The old, shared
     // 10-second budget read a slow-but-fine start as "resolved to something that exited -1", i.e.
     // the wrong tool, against a verapdf.bat that took 14 seconds to answer on one cold run; three
     // warm runs of the same .bat on this machine landed between 0.7 and 1.6 seconds, wide enough

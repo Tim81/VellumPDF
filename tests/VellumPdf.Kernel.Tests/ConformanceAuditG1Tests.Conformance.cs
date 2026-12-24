@@ -174,31 +174,40 @@ public sealed partial class ConformanceAuditG1Tests
             NameTreeWriter.Write([new KeyValuePair<byte[], PdfObject>(new byte[32_768], PdfNull.Instance)], registry));
     }
 
-    // Not yet true: a URI and a bookmark title of any length are written (#666).
-    [Fact(Skip = "#666: a URI or a bookmark title over 32,767 bytes is written and breaks ISO 19005-2, 6.1.13 (veraPDF 6.1.13-3)")]
-    public void Iso19005_2_6_1_13_AUriOrABookmarkTitleLongerThan32767BytesIsRefusedOrNotWritten()
+    // One document an input: a refusal for one would keep the others from being written.
+    [Theory]
+    [InlineData("uri")]
+    [InlineData("bookmark")]
+    [InlineData("heading")]
+    public void Iso19005_2_6_1_13_AUriOrABookmarkTitleLongerThan32767BytesIsRefusedOrNotWritten(string input)
     {
         var doc = NewLayoutDocument(PdfConformance.PdfA2b);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
         var style = new TextStyle { FontRef = font, FontSize = 11 };
-        // The URI, a BookmarkTitle of 16,400 two-byte characters (32,802 bytes as UTF-16BE), and a
-        // heading with no BookmarkTitle whose text is 4,500 words (17,999 characters, 36,000 bytes with the BOM).
-        doc.Add(new Paragraph([new TextRun("x", new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" + new string('a', 40000) })]));
-        doc.Add(new Heading([new TextRun("h", style)]) { BookmarkTitle = new string('\u00E9', 16_400) });
-        doc.Add(new Heading([new TextRun(string.Join(' ', Enumerable.Repeat("\u00E9t\u00E9", 4_500)), style)]));
-
-        // Either the save refuses it, or the file it writes has no string over the limit.
-        byte[] bytes;
-        try
+        switch (input)
         {
-            bytes = Save(doc);
+            case "uri":
+                doc.Add(new Paragraph([new TextRun("x", new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" + new string('a', 40000) })]));
+                break;
+            // 16,400 two-byte characters: 32,802 bytes as UTF-16BE.
+            case "bookmark":
+                doc.Add(new Heading([new TextRun("h", style)]) { BookmarkTitle = new string('\u00E9', 16_400) });
+                break;
+            // No BookmarkTitle, and text of 4,500 words: 17,999 characters, 36,000 bytes with the BOM.
+            // Set small so that the heading stays on one page.
+            default:
+                doc.Add(new Heading([new TextRun(string.Join(' ', Enumerable.Repeat("\u00E9t\u00E9", 4_500)), new TextStyle { FontRef = font, FontSize = 4 })]));
+                break;
         }
-        catch (InvalidOperationException)
+
+        // The URI is refused. The titles fit one byte a character and are written.
+        if (input == "uri")
         {
+            Assert.Throws<InvalidOperationException>(() => Save(doc));
             return;
         }
 
-        Assert.DoesNotContain("6.1.13-3", VeraPdfFailures("2b", bytes));
+        Assert.DoesNotContain("6.1.13-3", VeraPdfFailures("2b", Save(doc)));
     }
 
     // ── ISO 19005-2, 6.7.6, and ISO 14289-1, 7.18: tagging and Contents of links (#550) ──────
