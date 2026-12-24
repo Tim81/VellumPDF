@@ -445,7 +445,7 @@ public static class TiffImageLoader
             if (options.DecodeMode == ImageDecodeMode.DecodeToRaster)
             {
                 var raster = CcittImageLoader.DecodeCcittToRaster(
-                    g3Bytes, width, height, g3K, g3BlackIs1, g3EncodedByteAlign);
+                    g3Bytes, width, height, g3K, g3BlackIs1, g3EncodedByteAlign, g3EndOfLine);
                 return new PdfImageXObject(width, height, raster, PdfName.FlateDecode,
                     ImageColorSpace.DeviceGray, bitsPerComponent: 1);
             }

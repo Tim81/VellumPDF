@@ -51,6 +51,9 @@ public static class CcittImageLoader
     /// <see cref="NotSupportedException"/> immediately. K greater than zero (Group 3 mixed)
     /// decodes each row's 1-D tag bit and its run lengths, and throws the same way only when a
     /// row's tag bit selects a 2-D (Modified READ) row.
+    /// <para>The raster holds the samples a viewer's CCITT filter would give, so both modes show
+    /// the same picture: with <see cref="CcittOptions.BlackIs1"/> <see langword="false"/> a black
+    /// pixel is stored as 0.</para>
     /// <para><see cref="ImageLoadOptions.BitDepth"/> is ignored: the image is 1 bit per component
     /// in both modes.</para>
     /// <para>Attention: <paramref name="columns"/> and <paramref name="rows"/> are yours to get
@@ -142,7 +145,19 @@ public static class CcittImageLoader
 
         if (options.DecodeMode == ImageDecodeMode.DecodeToRaster)
         {
-            var raster = DecodeCcittToRaster(ccittData, columns, rows, k, blackIs1, encodedByteAlign);
+            byte[] raster;
+            try
+            {
+                raster = DecodeCcittToRaster(ccittData, columns, rows, k, blackIs1, encodedByteAlign, endOfLine);
+            }
+            catch (InvalidDataException ex)
+            {
+                // The way out is this call's. TiffImageLoader takes its columns from the file.
+                throw new InvalidDataException(
+                    ex.Message + " Give the columns the data was encoded with, or leave DecodeMode at its " +
+                    "default, which passes the data through undecoded.", ex);
+            }
+
             return new PdfImageXObject(columns, rows, raster, PdfName.FlateDecode, ImageColorSpace.DeviceGray, bitsPerComponent: 1);
         }
 
@@ -408,9 +423,11 @@ public static class CcittImageLoader
         (0b000000011111, 12, 2560),
     ];
 
-    // EOL code: 000000000001 (12 bits)
-    private const ushort EolCode = 0b000000000001;
-    private const int EolLen = 12;
+    // An EOL is 000000000001. No run code starts with this many zeros.
+    private const int EolZeros = 11;
+
+    // The shortest run of the make-up codes that start with seven zeros.
+    private const int FirstExtendedRun = 1792;
 
     /// <summary>
     /// Decodes a CCITT T.4 1-D (Modified Huffman) stream to a 1-bpp packed raster (MSB-first,
@@ -426,7 +443,8 @@ public static class CcittImageLoader
         int rows,
         int k,
         bool blackIs1,
-        bool encodedByteAlign)
+        bool encodedByteAlign,
+        bool endOfLine = false)
     {
         if (k < 0)
             throw new NotSupportedException(
@@ -439,16 +457,34 @@ public static class CcittImageLoader
         var raster = new byte[(long)rows * rowBytes];
         var reader = new BitReader(data);
 
+        // An EOL is optional in front of a row, fill, which is zeros, may stand in front of it (ITU-T
+        // T.4, 4.1.3: never within a line), and the filter accepts one whatever EndOfLine says (ISO
+        // 32000-1, Table 11). With byte alignment the zeros up to the boundary may be padding. Below
+        // 1,792 columns no white code starts with more than 6 zeros, so 7 past the boundary belong to
+        // an EOL. From 1,792 up a make-up code starts with 7, so an EOL needs 11 there, unless
+        // EndOfLine is true and the first row has one.
+        var firstRowHasEol = false;
         for (var row = 0; row < rows; row++)
         {
-            // T.4 streams with EndOfLine=true: skip EOL before each row.
-            // Also skip fill bits (byte-align if EncodedByteAlign=true).
-            if (encodedByteAlign)
-                reader.ByteAlign();
+            var padding = encodedByteAlign ? reader.BitsToByteBoundary : 0;
+            var zeros = reader.ZerosBeforeOne();
+            var pastBoundary = columns < FirstExtendedRun || firstRowHasEol ? 7 : EolZeros;
+            var eol = zeros >= EolZeros && zeros - padding >= pastBoundary;
 
-            // Try to consume EOL (12 zero bits + 1 one bit = 000000000001).
-            // EOL is optional in 1D T.4 streams; skip if present.
-            reader.TryConsumeEol(EolCode, EolLen);
+            // An EOL that begins on the boundary, after padding of any value.
+            if (!eol && encodedByteAlign)
+            {
+                reader.ByteAlign();
+                zeros = reader.ZerosBeforeOne();
+                eol = zeros >= EolZeros;
+            }
+
+            if (eol)
+            {
+                reader.Skip(zeros + 1);
+                if (row == 0)
+                    firstRowHasEol = endOfLine;
+            }
 
             // Check for 2D row indicator bit when k > 0.
             if (k > 0)
@@ -484,7 +520,7 @@ public static class CcittImageLoader
 
         while (col < columns)
         {
-            int runLength = ReadRunLength(ref reader, white);
+            int runLength = ReadRunLength(ref reader, white, col, columns);
 
             // Bound: total run cannot exceed remaining pixels.
             if (runLength < 0 || col + runLength > columns)
@@ -492,11 +528,10 @@ public static class CcittImageLoader
                     $"CCITT T.4: run length {runLength} at column {col} exceeds row width {columns}.");
 
             // Write bits into raster.
-            // PDF CCITTFaxDecode: bit 0 = black (when BlackIs1=false).
-            // We produce a raster where 1 = black (the natural 1-bpp meaning).
-            // If blackIs1=false: white run → bit=0, black run → bit=1.
-            // If blackIs1=true: white run → bit=1, black run → bit=0.
-            bool emitOne = white ? blackIs1 : !blackIs1;
+            // The raster goes into a DeviceGray image with no Decode array, so it holds the
+            // samples /CCITTFaxDecode would give (ISO 32000-1, Table 11): with BlackIs1 false,
+            // black is 0 and white is 1; with BlackIs1 true, the reverse.
+            bool emitOne = white ? !blackIs1 : blackIs1;
 
             if (emitOne)
             {
@@ -534,7 +569,7 @@ public static class CcittImageLoader
     /// Returns the total run length. Throws <see cref="InvalidDataException"/> on truncation
     /// or unrecognised code.
     /// </summary>
-    private static int ReadRunLength(ref BitReader reader, bool white)
+    private static int ReadRunLength(ref BitReader reader, bool white, int column, int columns)
     {
         var total = 0;
 
@@ -556,10 +591,12 @@ public static class CcittImageLoader
             // Make-up code: accumulate and continue.
             total += run;
 
-            // Guard: prevent infinite loop on malformed make-up sequences.
-            if (total > 2560 + 64)
-                throw new InvalidDataException(
-                    "CCITT T.4: make-up code sequence exceeds maximum run length.");
+            // A run of 2,624 or more repeats the make-up code of 2,560 (T.4, the note under the
+            // table of make-up codes), so the width of the row is the bound.
+            if (total > columns - column)
+                throw new InvalidDataException(string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"CCITT T.4: the make-up codes of a {(white ? "white" : "black")} run add up to {total} pixels at column {column}, which is past the {columns} columns of the row (ITU-T T.4, 4.1.1)."));
         }
     }
 
@@ -678,20 +715,35 @@ public static class CcittImageLoader
             return true;
         }
 
+        /// <summary>The bits left in the current byte, or 0 at a byte boundary.</summary>
+        public readonly int BitsToByteBoundary => _bitPos == 0 ? 0 : 8 - _bitPos;
+
         /// <summary>
-        /// Tries to consume an EOL code. If the next bits do not match, the position
-        /// is not advanced. EOL in T.4 is 12 bits: 000000000001.
+        /// Counts the zero bits in front of the next one bit, without advancing. Returns -1 when
+        /// no one bit is left.
         /// </summary>
-        public void TryConsumeEol(ushort eolCode, int eolLen)
+        public readonly long ZerosBeforeOne()
         {
-            TryMatch(eolCode, eolLen);
+            var bp = _bytePos;
+            var bit = _bitPos;
+            var zeros = 0L;
+            while (bp < _data.Length)
+            {
+                if (((_data[bp] >> (7 - bit)) & 1) != 0)
+                    return zeros;
+                zeros++;
+                if (++bit == 8) { bit = 0; bp++; }
+            }
+            return -1;
         }
 
-        private void Advance(int bits)
+        public void Skip(long bits) => Advance(bits);
+
+        private void Advance(long bits)
         {
-            _bitPos += bits;
-            _bytePos += _bitPos / 8;
-            _bitPos %= 8;
+            var position = _bitPos + bits;
+            _bytePos += (int)(position / 8);
+            _bitPos = (int)(position % 8);
         }
     }
 }

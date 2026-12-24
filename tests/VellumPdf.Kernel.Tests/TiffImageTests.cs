@@ -1880,6 +1880,47 @@ public sealed class TiffImageTests
         Assert.DoesNotContain("/CCITTFaxDecode", dict);
         Assert.Equal(8, img.Width);
         Assert.Equal(2, img.Height);
+        Assert.Equal([0xFF, 0xFF], CcittImageTests.DecompressFlateStream(img.BuildStream()));
+    }
+
+    // PhotometricInterpretation 0 is passed through with BlackIs1 false and 1 with it true, and the
+    // raster holds the samples the filter gives for that. The stream: white 0, black 3, white 5.
+    [Theory]
+    [InlineData(0, 0x1F)]
+    [InlineData(1, 0xE0)]
+    public void Tiff_G3_DecodeToRaster_holdsTheSamplesOfThePassedThroughStrip(int photometric, int expected)
+    {
+        var tiff = BuildTiffG3(8, 1, photometric: photometric, compression: 2, t4Options: 0, [0x35, 0xB0]);
+
+        var img = TiffImageLoader.Load(tiff, new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        Assert.Equal([(byte)expected], CcittImageTests.DecompressFlateStream(img.BuildStream()));
+    }
+
+    // T4Options bit 2 puts fill in front of each EOL; bit 0 adds the tag bit after it (#971).
+    [Theory]
+    [InlineData(4, "")]
+    [InlineData(5, "1")]
+    public void Tiff_G3_DecodeToRaster_skipsTheFillOfT4OptionsBit2(int t4Options, string tag)
+    {
+        var strip = CcittFillAndLongRunTests.Strip(tag, "00110101101100", "00110101101100");
+        var tiff = BuildTiffG3(8, 2, photometric: 0, compression: 3, t4Options: t4Options, strip);
+
+        var img = TiffImageLoader.Load(tiff, new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        Assert.Equal([0x1F, 0x1F], CcittImageTests.DecompressFlateStream(img.BuildStream()));
+    }
+
+    // A run of 2,688 is the make-up codes of 2,560 and 128 and a terminating code of 0 (#971).
+    [Fact]
+    public void Tiff_Compression2_DecodeToRaster_readsARunOf2688()
+    {
+        var strip = CcittFillAndLongRunTests.Pack("000000011111" + "10010" + "00110101");
+        var tiff = BuildTiffG3(2688, 1, photometric: 0, compression: 2, t4Options: 0, strip);
+
+        var img = TiffImageLoader.Load(tiff, new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        Assert.Equal(Enumerable.Repeat((byte)0xFF, 336), CcittImageTests.DecompressFlateStream(img.BuildStream()));
     }
 
     [Fact]
