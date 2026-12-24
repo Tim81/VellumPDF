@@ -693,7 +693,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A sample manual built with the Layout API alone.** `samples/VellumPdf.Samples.Manual` is a console
   project, in the solution and never packed, that writes the user manual of a made-up product as a
-  PDF/A-2u file. The library numbers its headings, tables and figure, prints and links the contents, the
+  PDF/A-2u file. The library numbers its headings, appendices, tables and figure, prints and links the contents, the
   index and every reference, and draws the note boxes, the nested lists and the running bands of each
   part. Its README lists what the Layout API cannot do yet for such a document. The new page
   `docs/build-a-manual.md` recreates the manual step by step. A test compares its code with the

@@ -26,7 +26,7 @@ public static class Appendices
             command that changes a setting prints the new value and, in brackets, the old one.
             """);
 
-        w.AppendixSection("Status and settings", "settings-commands");
+        w.Section("Status and settings", "settings-commands");
         w.Table(
             [150, 309],
             ["Command", "Effect"],
@@ -45,7 +45,7 @@ public static class Appendices
             name: "command-table",
             caption: "Status and settings commands");
 
-        w.AppendixSection("Filters and history", "filter-commands");
+        w.Section("Filters and history", "filter-commands");
         w.Table(
             [150, 309],
             ["Command", "Effect"],
@@ -58,7 +58,7 @@ public static class Appendices
             codeColumn: 0,
             caption: "Filter and history commands");
 
-        w.AppendixSection("Network and system", "network-commands", index: ["firmware"]);
+        w.Section("Network and system", "network-commands", index: ["firmware"]);
         w.Table(
             [150, 309],
             ["Command", "Effect"],
@@ -73,7 +73,7 @@ public static class Appendices
             codeColumn: 0,
             caption: "Network and system commands");
 
-        w.AppendixSection("Example: a weekday schedule", "schedule-example");
+        w.Section("Example: a weekday schedule", "schedule-example");
         w.P("""
             The session below sets the unit to run at medium speed on weekday mornings and to switch to
             night mode at 22:30 every day. The columns in the listing are separated by tabs.

@@ -4,8 +4,8 @@
 namespace VellumPdf.Samples.Manual;
 
 /// <summary>
-/// Chapter 2, the safety instructions, in Dutch. Every heading, paragraph, list item and table
-/// cell in it except the English summary box carries the language tag <c>nl-NL</c>, so a screen
+/// Chapter 2, the safety instructions, in Dutch. Every heading, paragraph, list item, table cell and
+/// caption in it except the English summary box carries the language tag <c>nl-NL</c>, so a screen
 /// reader switches voice and a text extractor can tell the passage apart.
 /// </summary>
 public static class Safety
@@ -18,6 +18,9 @@ public static class Safety
     /// </summary>
     public const string FirstSentence =
         "Lees deze veiligheidsinstructies zorgvuldig voordat u de Aerolith AL-5 in gebruik neemt.";
+
+    // The word in front of the number of a Dutch table.
+    private const string TableLabel = "Tabel";
 
     /// <summary>Adds the chapter.</summary>
     /// <param name="w">The writer for the body.</param>
@@ -89,7 +92,7 @@ public static class Safety
         w.P("""
             Zet de purifier op een vlakke, stabiele en droge ondergrond. Het apparaat zuigt de lucht aan
             via de zijkanten en blaast haar naar boven weg. Houd daarom rondom voldoende ruimte vrij.
-            Tabel [[number:clearances]] geeft de minimale afstanden.
+            [[caption:clearances]] geeft de minimale afstanden.
             """, Dutch, keepWithNext: true);
         w.Table(
             [120, 90, 249],
@@ -101,6 +104,7 @@ public static class Safety
                 ["Warmtebronnen", "100 cm", "Radiatoren en kachels verstoren de sensor."],
             ],
             language: Dutch,
+            label: TableLabel,
             name: "clearances",
             caption: "Minimale afstanden");
         w.P("""
@@ -131,6 +135,7 @@ public static class Safety
                 ["CE", "Het apparaat voldoet aan de Europese richtlijnen die voor dit product gelden."],
             ],
             language: Dutch,
+            label: TableLabel,
             caption: "Symbolen op het apparaat");
 
         w.Section("Afvoer", "disposal", Dutch);

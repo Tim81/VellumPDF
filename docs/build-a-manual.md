@@ -208,8 +208,8 @@ doc.CaptionNumbering = new CaptionNumbering
 ```
 
 A heading of level 0 is a chapter and one of level 1 a section, so the second section of chapter 3 is
-3.2. Set `Numbered = false` on a heading that takes no number. Step 6 does so for "Contents", and step 14
-for the appendices.
+3.2. Set `Numbered = false` on a heading that takes no number. Step 6 does so for "Contents". The
+appendices are numbered in letters, in step 14.
 
 ## 4. Add the running header and footer
 
@@ -391,7 +391,7 @@ chapter stays on a page with the line of its first section.
 
 A chapter starts on a right-hand page and stays with the text after it. Its anchor is the name that
 references use. This is in `ManualWriter.cs`, as are the blocks of steps 8 to 15. The class holds the
-document, the styles, the index terms so far and the count of the appendices:
+document, the styles, the index terms so far and the numbers of the appendices, which step 14 shows:
 
 <!-- from ManualWriter.cs -->
 ```csharp
@@ -399,8 +399,6 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
 {
     // The index entries so far: a term and the name of the section or of the word it is about.
     private readonly List<(string Term, string Anchor)> _index = [];
-    private int _appendices;
-    private int _appendixSections;
 ```
 
 <!-- from ManualWriter.cs -->
@@ -568,6 +566,11 @@ private static TextRun[] Reference(string kind, string name, TextStyle style)
             new TextRun("paragraaf ", style), TextRun.HeadingReference(name, link),
             new TextRun(", pagina ", style), TextRun.PageReference(name, link),
         ],
+        "appendix" =>
+        [
+            new TextRun("appendix ", style), TextRun.HeadingReference(name, link),
+            new TextRun(", page ", style), TextRun.PageReference(name, link),
+        ],
         "chapter" => [TextRun.HeadingReference(name, link)],
         "caption" => [TextRun.CaptionReference(name, link)],
         "number" => [TextRun.CaptionReference(name, link, includeLabel: false)],
@@ -579,7 +582,11 @@ private static TextRun[] Reference(string kind, string name, TextStyle style)
 
 A `HeadingReference` prints the number of a heading, a `CaptionReference` the label and number of a table
 or figure, for example "Table 9", and a `PageReference` the page label. Each is a link already, so its
-style sets none.
+style sets none. For an appendix a `HeadingReference` prints the letter alone, so the sentence gives the
+word "appendix".
+
+With `includeLabel: false` a `CaptionReference` prints the number alone. The manual uses that where an
+English sentence refers to a Dutch table, whose label is "Tabel": the sentence says "Table" itself.
 
 ## 9. Add a list
 
@@ -637,7 +644,7 @@ header, or a list of runs. Every other row is shaded, and one column can hold co
 ```csharp
 public void Table(
     double[] widths, string[] header, string[][] rows, string caption,
-    string? name = null, int codeColumn = -1, string? language = null)
+    string? name = null, int codeColumn = -1, string? language = null, string? label = null)
 {
     var table = new TableElement
     {
@@ -645,7 +652,7 @@ public void Table(
         BorderWidth = 0.4,
         SpaceAfter = 10,
         Anchor = name,
-        Caption = new Caption(CellRuns(caption, s.Caption)) { Spacing = 4 },
+        Caption = new Caption(CellRuns(caption, s.Caption)) { Spacing = 4, Language = language, Label = label },
     };
     // The widths are points, so the proportions are scaled to the width of the text.
     var scale = PageGeometry.TextWidth / widths.Sum();
@@ -681,7 +688,8 @@ private void AddBodyRow(TableElement table, string[] cells, bool shaded, int cod
 }
 ```
 
-The runs of a cell come from `CellRuns` of step 7.
+The runs of a cell come from `CellRuns` of step 7. `Label` replaces the word "Table" of step 3 for one
+caption, and the count goes on. Without a label the caption takes the word of step 3. Step 16 uses it.
 
 ## 11. Add a figure
 
@@ -760,21 +768,32 @@ public void LeaderLines(params (string Left, string Right)[] lines)
 
 ## 14. Add the appendices
 
-The heading numbers cannot start again in letters (#286). So an appendix has `Numbered = false` and its
-letter in the title. The writer counts the appendices.
+The appendices are numbered A, B and C, apart from the chapters. A `HeadingNumbering` holds one count, so
+a second one gives them their own. The writer has one object for all appendices, because a new object would
+start at A again:
+
+<!-- from ManualWriter.cs -->
+```csharp
+// The numbers of the appendices. The object is the count, so every appendix takes this one. The
+// no-break space keeps the word and the letter on one line.
+private readonly HeadingNumbering _appendices = new()
+{
+    Formats = [NumberingFormat.UpperAlpha, NumberingFormat.Decimal],
+    Prefix = "Appendix\u00A0",
+};
+```
+
+`Prefix` is the word in front of the number of a level-0 heading. The heading, its line in the contents and
+its bookmark hold it. An appendix is a chapter that takes its number from this object:
 
 <!-- from ManualWriter.cs -->
 ```csharp
 public void Appendix(string title, string name, bool newPage = true)
 {
-    // The document counts every numbered level-0 heading in one run, and a heading cannot start
-    // a run of its own in letters (#286), so the letter of an appendix is part of its title.
-    _appendices++;
-    _appendixSections = 0;
-    doc.Add(new Heading($"Appendix {AppendixLetter}. {title}", s.Chapter)
+    doc.Add(new Heading(title, s.Chapter)
     {
         Level = 0,
-        Numbered = false,
+        Numbering = _appendices,
         Anchor = name,
         BreakBefore = newPage ? PageBreakMode.Recto : PageBreakMode.None,
         KeepWithNext = true,
@@ -782,34 +801,11 @@ public void Appendix(string title, string name, bool newPage = true)
         SpaceAfter = 10,
     });
 }
-
-// A for the first appendix.
-private char AppendixLetter => (char)('A' + _appendices - 1);
 ```
 
-A section of an appendix does the same with a title such as "A.1 Status and settings":
-
-<!-- from ManualWriter.cs -->
-```csharp
-public void AppendixSection(string title, string name, string[]? index = null)
-{
-    foreach (var term in index ?? [])
-        _index.Add((term, name));
-    _appendixSections++;
-    doc.Add(new Heading($"{AppendixLetter}.{_appendixSections} {title}", s.Section)
-    {
-        Level = 1,
-        Numbered = false,
-        Anchor = name,
-        KeepWithNext = true,
-        Margins = new EdgeInsets(10, 0, 0, 0),
-        SpaceAfter = 5,
-    });
-}
-```
-
-A `HeadingReference` needs a number to print, so refer to an appendix by its page, as the sample does with
-`[[page:commands]]`.
+A section of an appendix is an ordinary `Section` of step 7. It takes the count of the heading above it,
+so the first one in appendix A is A.1. Refer to the appendix with `[[appendix:commands]]`, which prints
+"appendix A, page 23".
 
 ## 15. Add the index
 
@@ -856,16 +852,16 @@ public void Index()
 
 ## 16. Mark text in another language
 
-Set `Language` on each heading, paragraph, list item and cell that is not in the language of the document.
-A caption has a `Language` too, and a `Label` for its own word; this sample does not set them yet.
-A list hands the language to each item:
+Set `Language` on each heading, paragraph, list item, cell and caption that is not in the language of the
+document. A list hands the language to each item:
 
 <!-- from ManualWriter.cs -->
 ```csharp
 public void BulletsIn(string language, params Item[] items) => AddList(ListStyle.Unordered, language, items);
 ```
 
-Chapter 2 is in Dutch, so it passes `nl-NL` to each method. This is in `Safety.cs`.
+Chapter 2 is in Dutch, so it passes `nl-NL` to each method, and "Tabel" as the label of its two tables. This is
+in `Safety.cs`.
 
 <!-- from Safety.cs -->
 ```csharp

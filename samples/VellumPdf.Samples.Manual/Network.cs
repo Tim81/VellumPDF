@@ -68,9 +68,9 @@ public static class Network
             caption: "Settings of the service port");
         w.P("""
             When the terminal connects, press **Enter**. The unit answers with its prompt. Type `help` to
-            see the list of commands. Every command is described in the command reference, on page
-            [[page:commands]]. The block below shows a typical first session: the unit is asked for its
-            status and then told to use a shorter reporting interval.
+            see the list of commands. Every command is described in [[appendix:commands]].
+            The block below shows a typical first session: the unit is asked for its status and then told to
+            use a shorter reporting interval.
             """, keepWithNext: true);
         w.CommandBlock(
             "al5> aerolith status\n" +

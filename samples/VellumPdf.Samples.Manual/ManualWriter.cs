@@ -19,8 +19,10 @@ namespace VellumPdf.Samples.Manual;
 /// <c>[[section:first-start]]</c>. A reference holds a kind and the name a chapter, section, table or
 /// figure was given, and the library prints the number or the page and links it:
 /// <c>section</c> is "section 3.4, page 8" and <c>paragraaf</c> the same in Dutch;
+/// <c>appendix</c> is "appendix A, page 23";
 /// <c>chapter</c> is the number of a chapter;
-/// <c>caption</c> is the label and number of a table or figure, and <c>number</c> the number alone;
+/// <c>caption</c> is the label and number of a table or figure, and <c>number</c> the number alone, for
+/// a sentence in another language than the label;
 /// <c>page</c> is the page of any name.
 /// The save refuses a name that nothing in the document has.
 /// </remarks>
@@ -30,8 +32,14 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
 {
     // The index entries so far: a term and the name of the section or of the word it is about.
     private readonly List<(string Term, string Anchor)> _index = [];
-    private int _appendices;
-    private int _appendixSections;
+
+    // The numbers of the appendices. The object is the count, so every appendix takes this one. The
+    // no-break space keeps the word and the letter on one line.
+    private readonly HeadingNumbering _appendices = new()
+    {
+        Formats = [NumberingFormat.UpperAlpha, NumberingFormat.Decimal],
+        Prefix = "Appendix\u00A0",
+    };
 
     /// <summary>Starts a chapter on the next right-hand page.</summary>
     /// <param name="title">The chapter title.</param>
@@ -78,7 +86,9 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
         SpaceAfter = 4,
     });
 
-    /// <summary>Starts an appendix.</summary>
+    /// <summary>
+    /// Starts an appendix. A <see cref="Section"/> after it is numbered A.1, A.2 and so on.
+    /// </summary>
     /// <param name="title">The appendix title.</param>
     /// <param name="name">The name references use.</param>
     /// <param name="newPage">
@@ -86,42 +96,15 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
     /// </param>
     public void Appendix(string title, string name, bool newPage = true)
     {
-        // The document counts every numbered level-0 heading in one run, and a heading cannot start
-        // a run of its own in letters (#286), so the letter of an appendix is part of its title.
-        _appendices++;
-        _appendixSections = 0;
-        doc.Add(new Heading($"Appendix {AppendixLetter}. {title}", s.Chapter)
+        doc.Add(new Heading(title, s.Chapter)
         {
             Level = 0,
-            Numbered = false,
+            Numbering = _appendices,
             Anchor = name,
             BreakBefore = newPage ? PageBreakMode.Recto : PageBreakMode.None,
             KeepWithNext = true,
             Margins = new EdgeInsets(newPage ? 0 : 18, 0, 0, 0),
             SpaceAfter = 10,
-        });
-    }
-
-    // A for the first appendix.
-    private char AppendixLetter => (char)('A' + _appendices - 1);
-
-    /// <summary>Adds a section heading in an appendix, with its number in the title.</summary>
-    /// <param name="title">The section title.</param>
-    /// <param name="name">The name references use.</param>
-    /// <param name="index">The index terms this section is the place for.</param>
-    public void AppendixSection(string title, string name, string[]? index = null)
-    {
-        foreach (var term in index ?? [])
-            _index.Add((term, name));
-        _appendixSections++;
-        doc.Add(new Heading($"{AppendixLetter}.{_appendixSections} {title}", s.Section)
-        {
-            Level = 1,
-            Numbered = false,
-            Anchor = name,
-            KeepWithNext = true,
-            Margins = new EdgeInsets(10, 0, 0, 0),
-            SpaceAfter = 5,
         });
     }
 
@@ -214,14 +197,16 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
     /// The body rows, each cell in the inline markup. A line feed in a cell is a line break.
     /// </param>
     /// <param name="caption">
-    /// The title of the table, in the inline markup. The document prints "Table N." in front of it.
+    /// The title of the table, in the inline markup. The document prints "Table N." in front of it,
+    /// or <paramref name="label"/> and the number.
     /// </param>
     /// <param name="name">The name references use, or null.</param>
     /// <param name="codeColumn">The zero-based column drawn in monospace, or -1 for none.</param>
-    /// <param name="language">A BCP 47 tag when the table is not in English.</param>
+    /// <param name="language">A BCP 47 tag when the table and its caption are not in English.</param>
+    /// <param name="label">The word for "Table" in that language.</param>
     public void Table(
         double[] widths, string[] header, string[][] rows, string caption,
-        string? name = null, int codeColumn = -1, string? language = null)
+        string? name = null, int codeColumn = -1, string? language = null, string? label = null)
     {
         var table = new TableElement
         {
@@ -229,7 +214,7 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
             BorderWidth = 0.4,
             SpaceAfter = 10,
             Anchor = name,
-            Caption = new Caption(CellRuns(caption, s.Caption)) { Spacing = 4 },
+            Caption = new Caption(CellRuns(caption, s.Caption)) { Spacing = 4, Language = language, Label = label },
         };
         // The widths are points, so the proportions are scaled to the width of the text.
         var scale = PageGeometry.TextWidth / widths.Sum();
@@ -381,6 +366,11 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
             [
                 new TextRun("paragraaf ", style), TextRun.HeadingReference(name, link),
                 new TextRun(", pagina ", style), TextRun.PageReference(name, link),
+            ],
+            "appendix" =>
+            [
+                new TextRun("appendix ", style), TextRun.HeadingReference(name, link),
+                new TextRun(", page ", style), TextRun.PageReference(name, link),
             ],
             "chapter" => [TextRun.HeadingReference(name, link)],
             "caption" => [TextRun.CaptionReference(name, link)],

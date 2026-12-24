@@ -32,6 +32,7 @@ identifier are fixed, so two runs, in separate processes, write the same bytes.
 | Contents with the number, title and page of each heading (`TableOfContents`) | `FrontMatter` |
 | Index from registered terms (`IndexElement`), with an anchor on the word itself (`TextRun.Anchor`) | `ManualWriter.Index`, `ManualWriter.AnchorTerm` |
 | Numbered headings, tables and figure (`HeadingNumbering`, `CaptionNumbering`) | `ManualDocument.SetNumbering` |
+| Appendices A, B and C with sections A.1 and on, in a run of their own (`Heading.Numbering`) | `ManualWriter.Appendix` |
 | References that print the number or the page and link to it, in English and Dutch | `ManualWriter.Reference` |
 | Header and footer with three zones and a rule that keeps a distance from the text (`BandRule.EdgeGap`), a page count of the body alone, and none on the title page | `ManualDocument.SetBands` |
 | Roman page labels for the front matter, which go on counting where the bands change (`ContinueNumbering`), and decimal ones from chapter 1 | `ManualDocument.Build`, `FrontMatter.Contents` |
@@ -44,7 +45,7 @@ identifier are fixed, so two runs, in separate processes, write the same bytes.
 | Command blocks with tab characters (`Preformatted`) | `ManualWriter.CommandBlock` |
 | Tab stops with dot leaders | `ManualWriter.LeaderLines` |
 | An image loaded from its bytes and fitted to the page with its caption | `ManualWriter.FigurePage` |
-| One chapter in Dutch, tagged with its own language | `Safety` |
+| One chapter in Dutch, tagged with its own language, and its tables labelled "Tabel" (`Caption.Language`, `Caption.Label`) | `Safety`, `ManualWriter.Table` |
 
 A reference is one run. This is how the inline markup of the chapters becomes one:
 
@@ -68,15 +69,10 @@ The manual meets these limits, among others:
   width of the text, which it works out from the page size and the margins (#317).
 - A program that uses Layout alone still names seven types of the Kernel package, such as
   `PdfConformance` and `PageSize`. A test pins the list (#706).
-- The heading numbers cannot start again in letters, so the sample puts "Appendix A" and "A.1" in
-  the titles. A reference cannot print the letter either, because a `HeadingReference` needs a heading
-  with a number. The text refers to an appendix by its page (#286).
 - A language belongs to a whole paragraph, heading, list item, cell or caption. A Dutch word inside
   an English paragraph cannot be marked (#584). A line of the contents has no language, so those of
-  the Dutch chapter are tagged as English (#814). The sample does not use `Caption.Language` and
-  `Caption.Label` yet, so its Dutch captions are tagged as English and its tables are labelled
-  "Table". The Dutch text types the word "Tabel" itself and takes only the number from the reference.
-  The chapter title in the running header (#962) and the bookmarks (#963) declare no language either.
+  the Dutch chapter are tagged as English (#814). The chapter title in the running header (#962) and the
+  bookmarks (#963) declare no language either.
 - There is no list of figures or tables (#599).
 - The contents and the index are tagged as paragraphs and not as a table of contents and an index
   (#848).
