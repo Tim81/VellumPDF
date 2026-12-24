@@ -417,6 +417,9 @@ public sealed class RunningBand
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     // RS0027 asks that an overload with optional parameters have the most parameters of its
     // overloads. This constructor shipped first with three, and the zoned constructor has three too.
