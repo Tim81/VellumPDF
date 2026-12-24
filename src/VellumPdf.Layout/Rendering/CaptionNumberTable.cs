@@ -114,11 +114,16 @@ internal sealed class CaptionNumberTable(CaptionNumbering options)
                 _counts[at] = 0;
     }
 
-    /// <summary>What a counted caption draws before its own text: the label, the count, the suffix and the separator.</summary>
-    internal string PrefixOf(CaptionKind kind, string count)
+    /// <summary>The word before the number of <paramref name="caption"/>: its own
+    /// <see cref="Caption.Label"/>, else the counter's. Empty when the number stands alone.</summary>
+    internal string WordOf(Caption caption, CaptionKind kind) => caption.Label ?? CounterOf(kind)!.Label;
+
+    /// <summary>What a counted caption draws before its own text: the word, the count, the suffix and the separator.</summary>
+    internal string PrefixOf(Caption caption, CaptionKind kind, string count)
     {
         var counter = CounterOf(kind)!;
-        return (counter.Label.Length > 0 ? counter.Label + counter.LabelSeparator : "") + count + counter.Suffix
+        var word = WordOf(caption, kind);
+        return (word.Length > 0 ? word + counter.LabelSeparator : "") + count + counter.Suffix
             + counter.TextSeparator;
     }
 

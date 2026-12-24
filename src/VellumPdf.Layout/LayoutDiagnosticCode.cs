@@ -557,7 +557,9 @@ public enum LayoutDiagnosticCode
     /// The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
     /// an artifact with no structure element, and veraPDF reads it as text all the same. The label of a
     /// <see cref="Elements.TextRun.HeadingReference"/> with the title is not counted when its heading
-    /// has a well-formed <c>Language</c>, which the label declares.</description></item>
+    /// has a well-formed <c>Language</c>, which the label declares. Nor is the label of a
+    /// <see cref="Elements.TextRun.CaptionReference"/> that prints a caption's own
+    /// <see cref="Elements.Caption.Label"/> where that caption has a <c>Language</c>.</description></item>
     /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
     /// undeclared whatever its <c>Language</c>.</description></item>
     /// <item><description>The text of a running band, which is an artifact that veraPDF also reads.</description></item>

@@ -96,7 +96,7 @@ public sealed class CaptionLanguageTests : IDisposable
     [Fact]
     public void AnImagesCaption_hasTheLanguageOnItsParagraph_andTheFigureHasNone()
     {
-        var pdf = Build(d => d.Add(Image(10, 10, Dutch())));
+        var pdf = Build(d => d.Add(Image(10, 10, Dutch(), width: 40)));
 
         Assert.Equal(["P:nl-NL"], WithLanguage(pdf));
         Assert.Contains("Figure", Elements(pdf));
@@ -297,7 +297,7 @@ public sealed class CaptionLanguageTests : IDisposable
                 Lists = new CaptionCounter { Label = "List" },
                 Figures = new CaptionCounter { Label = "Figure" },
             };
-            if (image) d.Add(Image(10, 10, Dutch()));
+            if (image) d.Add(Image(10, 10, Dutch(), width: 40));
             else d.Add(List(2, Dutch()));
         });
 

@@ -8,11 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A word of its own for one caption: `Caption.Label` (#1056).** It replaces the counter's
+  `Label` for that caption, so a Dutch chapter can read "Tabel 2" between "Table 1" and "Table 3":
+  the count stays one per kind of element. An empty string draws the number alone. A caption
+  reference prints the same word. The word is in the caption's `Language`, and a reference in text
+  of another language declares it (ISO 14289-1, 7.2). Where the caption sets `Language`, a
+  paragraph of only such a reference is not reported as `MissingDocumentLanguage`. The `init`
+  accessor refuses white space only, a control character and half a surrogate pair. A file that
+  does not set the property keeps its bytes.
+
 - **A language for a caption: `Caption.Language` (#813).** In a tagged document the value is
   written as `/Lang` on the `P` inside the `Caption` element (ISO 32000-1, 14.9.2.3). A counter's
-  word, such as "Table", stays in the document's language: where the two differ and the counter has
-  a `Label`, the number drawn before the caption's text is written in a `Span` that declares
-  `Document.Language`. A caption reference prints the word and number as before. A PDF/UA-1
+  word, such as "Table", stays in the document's language: where the two differ and the counter
+  gives the word, the number drawn before the caption's text is written in a `Span` that declares
+  `Document.Language`. A caption reference prints the counter's word and the number as before. A PDF/UA-1
   document with no `Document.Language` no longer reports the text of such a caption as
   `MissingDocumentLanguage`. The `init` accessor refuses a value that is not a well-formed language
   tag (BCP 47: RFC 5646, section 2.1), such as `en_US` or `en-1`. The older `Language` members

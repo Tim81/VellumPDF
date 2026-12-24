@@ -148,6 +148,10 @@ public sealed partial class DocumentRenderer
             .Select(h => h.Element)
             .Where(h => h.Anchor is not null && h.Language?.Trim() is { Length: > 0 } tag && Rfc5646.IsWellFormed(tag))
             .Select(h => h.Anchor!)];
+        _captionWordsWithALanguage = [.. _renderers.SelectMany(CaptionNumberTable.CaptionsOf)
+            .Where(c => c.Placement.Caption is { Label.Length: > 0 } caption && Declares(caption.Language))
+            .Select(c => AnchorOf(c.Placement.Element))
+            .OfType<string>()];
 
         for (var i = 0; i < _renderers.Count; i++)
         {
@@ -174,11 +178,25 @@ public sealed partial class DocumentRenderer
     // The anchors of the headings whose title a reference declares in the heading's language (#957).
     private HashSet<string> _titlesWithALanguage = [];
 
+    // The anchors of the captioned elements whose caption has a word and a language of its own,
+    // which a reference to them declares when it prints the word (#1056).
+    private HashSet<string> _captionWordsWithALanguage = [];
+
+    private static string? AnchorOf(object captioned) => captioned switch
+    {
+        TableElement table => table.Anchor,
+        ListElement list => list.Anchor,
+        LayoutImage image => image.Anchor,
+        _ => null,
+    };
+
     // A reference run has no text before the layout and prints a label all the same. A label with the
-    // title of a heading that has a language is not text without one.
+    // title of a heading that has a language, or with a caption's own word and language, is not text
+    // without one.
     private bool HasText(string text, IReadOnlyList<TextRun> runs) =>
         Has(text) || runs.Any(r => r is { IsReference: true }
-            && !(r.IncludesTitle && _titlesWithALanguage.Contains(r.ReferenceAnchor!)));
+            && !(r.IncludesTitle && _titlesWithALanguage.Contains(r.ReferenceAnchor!))
+            && !(r.ReferencesCaption && r.IncludesLabel && _captionWordsWithALanguage.Contains(r.ReferenceAnchor!)));
 
     private static bool Declares(string? language) => !string.IsNullOrWhiteSpace(language);
 

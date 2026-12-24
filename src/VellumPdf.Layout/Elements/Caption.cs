@@ -224,8 +224,8 @@ public sealed class Caption
     }
 
     /// <summary>
-    /// The language of the caption's text, a language tag such as <c>"nl-NL"</c>, or null, the
-    /// default, when it is the document's. In a tagged document it is written as <c>/Lang</c> on
+    /// The language of the caption's text and of its own <see cref="Label"/>, a language tag such
+    /// as <c>"nl-NL"</c>, or null, the default, when it is the document's. In a tagged document it is written as <c>/Lang</c> on
     /// the <c>P</c> inside the <c>Caption</c> element (ISO 32000-1, 14.9.2.3). The element the
     /// caption belongs to takes nothing from it: an image's alternate text stays in the
     /// document's language.
@@ -246,13 +246,16 @@ public sealed class Caption
     /// it is not reported.</para>
     /// <para><b>The counter's word stays in the document's language.</b> <see
     /// cref="CaptionCounter.Label"/> is one word for the whole document, so where this language
-    /// differs and the counter has a <c>Label</c>, the number drawn before the caption's text,
-    /// "Table 2. " for one, is written in a <c>Span</c> that declares <see
-    /// cref="Document.Language"/>. A caption reference prints that word and not the caption's
+    /// differs, <see cref="Label"/> is null and the counter has a <c>Label</c>, the number drawn
+    /// before the caption's text, "Table 2. " for one, is written in a <c>Span</c> that declares
+    /// <see cref="Document.Language"/>. A caption reference prints that word and not the caption's
     /// text, and does not take this language.</para>
+    /// <para><b>A word of the caption's own, <see cref="Label"/>, is in this language.</b> No
+    /// <c>Span</c> is written round it in the caption. A caption reference prints it too, and where
+    /// the element that holds the reference has another language, the label declares this one.</para>
     /// <para><b>What is ignored.</b> Null, an empty string and white space write no <c>/Lang</c>.
     /// Neither does an untagged document, an image in an artifact block or a band logo, which draws
-    /// no caption. The value is trimmed where it is written. With a number drawn and no
+    /// no caption. The value is trimmed where it is written. With the counter's word drawn and no
     /// <see cref="Document.Language"/>, or one that is not a tag by RFC 5646, no <c>Span</c> is
     /// written and the word is read in the caption's language; <b>do not rely on</b> that: set the
     /// document's language.</para>
@@ -273,6 +276,57 @@ public sealed class Caption
     }
 
     private string? _language;
+
+    /// <summary>
+    /// The word before this caption's number, such as <c>"Tabel"</c>, instead of the
+    /// <see cref="CaptionCounter.Label"/> of the counter that counts it. Null, the default, takes the
+    /// counter's; an empty string draws the number alone, with no
+    /// <see cref="CaptionCounter.LabelSeparator"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>A value of white space only is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/> with <c>ParamName</c> <c>Label</c>, because the caption would
+    /// show a number with no word before it. <see cref="CaptionCounter.Label"/> accepts such a value.
+    /// <b>So is a value with a control character or an unpaired surrogate,</b> which cannot be drawn.
+    /// <para>The word changes this caption alone. The count, <see cref="CaptionCounter.Format"/>, the
+    /// separators and <see cref="CaptionCounter.Suffix"/> stay the counter's, and the word never picks
+    /// the count: with "Tabel" on the second table of a document, the tables read "Table 1",
+    /// "Tabel 2" and "Table 3". A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/>
+    /// to the element prints the same word, or none when it is made with <c>includeLabel</c>
+    /// false.</para>
+    /// <para><b>The word is in the caption's <see cref="Language"/>.</b> With no <c>Language</c> it
+    /// counts as the document's, so <b>do not set</b> a word of another language without setting
+    /// <c>Language</c> too.</para>
+    /// <para><b>Do not pass</b> a trailing space: <see cref="CaptionCounter.LabelSeparator"/> is
+    /// written after the word.</para>
+    /// <para><b>What is ignored.</b> A caption that takes no number draws no word: no
+    /// <see cref="Document.CaptionNumbering"/> or no counter for its element, <see cref="Numbered"/>
+    /// false, an image in an artifact block, and a placement that draws no caption, such as a band
+    /// logo. The value is not part of <see cref="Text"/>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for a value of white space only, or one that holds a
+    /// control character or an unpaired surrogate.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this property, for a character of the number's text that the
+    /// fallback chain of the caption's style refuses; see <see cref="CaptionNumbering"/>.
+    /// </exception>
+    public string? Label
+    {
+        get => _label;
+        init
+        {
+            if (value is { Length: > 0 } && string.IsNullOrWhiteSpace(value))
+                throw new ArgumentException(
+                    "Caption.Label is white space only, so the caption would show a number with no word before it. " +
+                    "Give the word, such as \"Tabel\", an empty string for the number alone, or null for the counter's Label.",
+                    nameof(Label));
+            _label = value is null ? null : LayoutText.RequireDrawable(value, nameof(Caption), nameof(Label));
+        }
+    }
+
+    private string? _label;
 
     // The paragraph the renderers lay out. Built once, on first use, because Alignment is an init
     // property and so is not known while the constructor runs. A caption whose placement takes a

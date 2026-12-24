@@ -603,10 +603,11 @@ public sealed class TextStyle
 
     /// <summary>
     /// Set on the style of a label that has words in a language of their own: a heading reference
-    /// with the title has the heading's <c>Language</c>, empty when it has none, and a caption
-    /// reference that prints the counter's word, and the number of a caption that has a language
-    /// of its own, have the empty string, for the document's. Null on
-    /// every other style.
+    /// with the title has the heading's <c>Language</c>, empty when it has none; a caption
+    /// reference that prints a caption's own word has that caption's <c>Language</c>, empty when it
+    /// has none; and a caption reference that prints the counter's word, and the number in which a
+    /// counter's word stands before the text of a caption with a language of its own, have the
+    /// empty string, for the document's. Null on every other style.
     /// </summary>
     internal string? LabelLanguage { get; private init; }
 
