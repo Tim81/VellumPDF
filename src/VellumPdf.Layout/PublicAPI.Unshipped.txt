@@ -245,6 +245,8 @@ VellumPdf.Layout.Document.BreakLongWordsAtPlaces.set -> void
 VellumPdf.Layout.Elements.BandRule
 VellumPdf.Layout.Elements.BandRule.BandRule(VellumPdf.Layout.Elements.BandRulePosition position, double width = 0.5, VellumPdf.Layout.Core.ColorRgb? color = null) -> void
 VellumPdf.Layout.Elements.BandRule.Color.get -> VellumPdf.Layout.Core.ColorRgb
+VellumPdf.Layout.Elements.BandRule.EdgeGap.get -> double
+VellumPdf.Layout.Elements.BandRule.EdgeGap.init -> void
 VellumPdf.Layout.Elements.BandRule.Position.get -> VellumPdf.Layout.Elements.BandRulePosition
 VellumPdf.Layout.Elements.BandRule.Width.get -> double
 VellumPdf.Layout.Elements.BandRulePosition
