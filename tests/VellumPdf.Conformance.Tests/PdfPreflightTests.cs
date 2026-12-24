@@ -1247,7 +1247,14 @@ public sealed partial class PdfPreflightTests
 
         var result = PdfPreflight.Validate(bytes, PdfConformance.PdfA2B);
 
-        Assert.Equal(duplicate, result.Assertions.Any(a => a.RuleId == "ISO19005-2:6.9-2-config-name-unique"));
+        var reports = result.Assertions.Where(a => a.RuleId == "ISO19005-2:6.9-2-config-name-unique").ToList();
+        Assert.Equal(duplicate, reports.Count == 1);
+        if (duplicate)
+        {
+            var shown = first.Length == 0 ? "(both are empty)" : "(\"Ab\")";
+            Assert.Contains(shown, reports[0].Message, StringComparison.Ordinal);
+            Assert.Contains("compared as text", reports[0].Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

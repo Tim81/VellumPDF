@@ -85,10 +85,27 @@ internal sealed class OptionalContentRule : IConformanceRule
             {
                 context.Report(
                     "ISO19005-2:6.9-2-config-name-unique", Clause, PreflightSeverity.Error,
-                    "Two optional content configuration dictionaries share the same /Name; PDF/A-2 "
-                    + "requires the names to be unique (§6.9).");
+                    $"Two optional content configuration dictionaries have the same /Name ({Shown(name)}). "
+                    + "The names are compared as text, whatever encoding each is written in, and PDF/A-2 "
+                    + "requires them to be unique (ISO 19005-2, §6.9). Give each configuration a name of its own.");
                 return; // One report suffices; the verdict is unaffected by the count.
             }
+    }
+
+    // A comparison key of TextString as the message shows it: the text, cut after forty characters.
+    private static string Shown(string key)
+    {
+        if (key[0] != 'T')
+            return "the same bytes, which do not decode as text";
+
+        var text = key[1..];
+        if (text.Length == 0)
+            return "both are empty";
+        if (text.Length <= 40)
+            return $"\"{text}\"";
+
+        var cut = char.IsHighSurrogate(text[39]) ? 39 : 40;
+        return $"\"{text[..cut]}...\"";
     }
 
     // §6.9-3: a configuration dictionary's /Order array (if present) shall reference every OCG.

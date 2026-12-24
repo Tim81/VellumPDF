@@ -13,6 +13,9 @@ public sealed class TextStringKeyTests
     [InlineData("4162", "FEFF00410062")]
     [InlineData("4162", "EFBBBF4162")]
     [InlineData("FEFF00410062", "EFBBBF4162")]
+    // Damaged strings of the same bytes: UTF-16BE of an odd length, UTF-8 that is not well formed.
+    [InlineData("FEFF004100", "FEFF004100")]
+    [InlineData("EFBBBFFF", "EFBBBFFF")]
     // No text, four ways.
     [InlineData("", "FEFF")]
     [InlineData("", "EFBBBF")]
