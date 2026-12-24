@@ -180,7 +180,8 @@ var rule = new BandRule(BandRulePosition.Below) { EdgeGap = 6 };
 
 A zoned band with an automatic height grows by the gap. A header then starts the page's content
 that much lower and a footer ends it that much higher, so a page holds less and the page count can
-change; where a page-label range has a taller band, that band sets the room. With
+change. Where page-label ranges have bands, the tallest of the document's and the ranges' bands
+sets the room. With
 `RunningBand.Height` set, the content stays where it is and the gap comes out of the band, and the
 save refuses a height that cannot hold the text, the line, its 1 point clearance and the gap. A
 string band moves the line alone and checks nothing.

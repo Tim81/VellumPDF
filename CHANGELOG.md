@@ -12,8 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   distance in points between the line and the band edge that the rule's position names: a header's
   `Below` line moves up into the band, a footer's `Above` line moves down. On a zoned band an
   automatic height grows by the gap: a header then starts the page's content that much lower and a
-  footer ends it that much higher, so a page holds less and the page count can change. Where a
-  page-label range has a taller band, that band sets the room. A set `Height` keeps the content
+  footer ends it that much higher, so a page holds less and the page count can change. Where
+  page-label ranges have bands, the tallest of the document's and the ranges' bands sets the room. A set `Height` keeps the content
   where it is and takes the gap from the band, and the save refuses one that cannot hold the text,
   the line, its 1 point clearance and the gap. A string band moves the line alone. The default, 0,
   keeps every byte.

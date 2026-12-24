@@ -495,8 +495,8 @@ public sealed class RunningBand
     /// Nothing is refused here, because a <see cref="BandRule"/> is checked when it is built. A string
     /// band may carry a rule too, drawn from its edge as on a zoned band; a string band's height is not
     /// checked against it, so a rule whose width and <see cref="BandRule.EdgeGap"/> pass the band's
-    /// height is drawn past the band, and one wider than the room around the text, or moved into it by
-    /// the gap, overlaps the text. A zoned band's save checks the height, as <see cref="Height"/> says.
+    /// height is drawn past the band, and one wider than the room around the text, or moved onto the text by the
+    /// gap, overlaps the text. A zoned band's save checks the height, as <see cref="Height"/> says.
     /// The rule is drawn on every page that has the band, including one where the band draws no text; a
     /// blank page a recto break inserts has no band and no rule.
     /// </remarks>

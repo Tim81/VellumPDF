@@ -178,8 +178,12 @@ public sealed class BandRuleEdgeGapTests
             FormattableString.Invariant(
                 $"The header band's height (14) cannot hold its content: its text box is {Text} tall and its rule is 0.5 wide with a clearance of 1 and an edge gap of 3, which needs {need}. Give the band a height of at least {need}, leave Height unset, or use a smaller BandRule.EdgeGap."),
             refused.Message);
-        // The same height holds the band without the gap.
-        Save(Zoned(Rule(BandRulePosition.Below, 0), 14), true);
+        // The same height holds the band without the gap, and the refused document takes it.
+        using var doc = Page(Zoned(Rule(BandRulePosition.Below, 3), 14), header: true);
+        doc.Add(new Heading("H1", Courier10));
+        Assert.Throws<InvalidOperationException>(() => Bytes(doc));
+        doc.Header = Zoned(Rule(BandRulePosition.Below, 0), 14);
+        Assert.NotEmpty(Bytes(doc));
     }
 
     [Fact]
@@ -334,15 +338,78 @@ public sealed class BandRuleEdgeGapTests
 
     // The page's content box is 260 tall without bands. An automatic height of 16 plus 244 leaves none,
     // and plus 239 leaves 5, which the heading does not fit.
-    [Fact]
-    public void AGapThatUsesUpThePage_isRefusedByTheSave()
+    // A header, a footer and a range's header. The refusal comes before the layout, so the same
+    // document saves once the band has a smaller gap.
+    [Theory]
+    [InlineData("header")]
+    [InlineData("footer")]
+    [InlineData("range")]
+    public void AGapThatUsesUpThePage_isRefusedByTheSave(string where)
     {
-        var none = Assert.Throws<ArgumentException>(() => Save(Zoned(Rule(BandRulePosition.Below, 244)), true));
+        var position = where == "footer" ? BandRulePosition.Above : BandRulePosition.Below;
+        void Set(Document doc, double gap)
+        {
+            var band = Zoned(Rule(position, gap));
+            if (where == "header") doc.Header = band;
+            else if (where == "footer") doc.Footer = band;
+            else doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = band };
+        }
+
+        using var doc = Page(null, header: true);
+        Set(doc, 244);
+        doc.Add(new Heading("H1", Courier10));
+
+        var none = Assert.Throws<ArgumentException>(() => Bytes(doc));
+
+        Assert.StartsWith("The computed content area has no positive size (260.0×0.0pt).", none.Message, StringComparison.Ordinal);
+        Assert.EndsWith(
+            " Reduce the margins, the band heights or BandRule.EdgeGap, which an automatic band height includes. (Parameter 'margins')",
+            none.Message, StringComparison.Ordinal);
+        Set(doc, 3);
+        Assert.NotEmpty(Bytes(doc));
+    }
+
+    // An area of 5 does not hold the heading. The layout has started, so the document is spent.
+    [Fact]
+    public void AGapThatLeavesTooLittleRoom_isRefusedAfterTheLayoutStarted()
+    {
+        using var doc = Page(Zoned(Rule(BandRulePosition.Below, 239)), header: true);
+        doc.Add(new Heading("H1", Courier10));
+
+        Assert.Throws<InvalidOperationException>(() => Bytes(doc));
+
+        doc.Header = Zoned(Rule(BandRulePosition.Below, 3));
+        Assert.Throws<InvalidOperationException>(() => Bytes(doc));
+    }
+
+    // A taller band with a set height is what uses up the page, so the advice does not name the gap of
+    // the document's band.
+    [Fact]
+    public void ATallerBandWithASetHeight_keepsTheOldAdvice()
+    {
+        using var doc = Page(Zoned(Rule(BandRulePosition.Below, 3)), header: true);
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = Zoned(new BandRule(BandRulePosition.Below), 300) };
+        doc.Add(new Heading("H1", Courier10));
+
+        var refused = Assert.Throws<ArgumentException>(() => Bytes(doc));
+
+        Assert.StartsWith("The computed content area has no positive size (260.0×-40.0pt).", refused.Message, StringComparison.Ordinal);
+        Assert.EndsWith(" Reduce the margins or band heights. (Parameter 'margins')", refused.Message, StringComparison.Ordinal);
+    }
+
+    // A width that is not positive is refused for the margins alone, before the bands are read.
+    [Fact]
+    public void AWidthThatIsNotPositive_isRefusedForTheMargins()
+    {
+        using var doc = Page(Zoned(Rule(BandRulePosition.Below, 3)), header: true);
+        doc.Margins = new EdgeInsets(20, 150, 20, 150);
+        doc.Add(new Heading("H1", Courier10));
+
+        var refused = Assert.Throws<ArgumentException>(() => Bytes(doc));
 
         Assert.Equal(
-            "The computed content area has no positive size (260.0×0.0pt). The margins, header, and footer together exceed the page dimensions. Reduce the margins, the band heights or BandRule.EdgeGap, which an automatic band height includes. (Parameter 'margins')",
-            none.Message);
-        Assert.Throws<InvalidOperationException>(() => Save(Zoned(Rule(BandRulePosition.Below, 239)), true));
+            "Horizontal margins (300.0pt) meet or exceed page width (300.0pt). Reduce the left/right margins. (Parameter 'margins')",
+            refused.Message);
     }
 
     // The line moves inside the artifact that holds the band: a zoned band's own, and on a string band
@@ -377,5 +444,8 @@ public sealed class BandRuleEdgeGapTests
         var refused = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
 
         Assert.Contains("6.1.13", refused.Message, StringComparison.Ordinal);
+        // The layout had started, so a smaller gap does not revive the document.
+        doc.Header = new RunningBand("band", style) { Rule = Rule(BandRulePosition.Below, 3) };
+        Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
     }
 }

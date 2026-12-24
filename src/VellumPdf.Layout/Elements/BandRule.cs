@@ -89,11 +89,15 @@ public sealed class BandRule
     /// line moves towards the content.</para>
     /// <para>A zoned band counts the gap with the rule. Its automatic height grows by the gap, and its
     /// text and logos keep their size. A header then starts the page's content that much lower and a
-    /// footer ends it that much higher, so a page holds less and the page count can change. Where a
-    /// page-label range has a taller band, that band sets the room. A set
+    /// footer ends it that much higher, so a page holds less and the page count can change. Where page-label ranges have bands, the tallest of the
+    /// document's and the ranges' bands sets the room. A set
     /// <see cref="RunningBand.Height"/> keeps the content where it is and takes the gap from the band,
     /// and the save refuses a height that cannot hold the text, the rule, its clearance and the gap. A
     /// gap that leaves the page's content no room is refused by the save too.</para>
+    /// <para>A refusal of the height, or of a content area with no size, comes before the layout, so the
+    /// document can be saved again once the band is changed. An element that does not fit and the
+    /// PDF/A-2 coordinate below are refused after the layout has started, and the document cannot be
+    /// saved again.</para>
     /// <para>A string band moves the line and nothing else, and nothing checks it. <b>Do not pass</b> a
     /// gap that takes the line of a string band across its text or out of the band. Under a PDF/A-2
     /// claim the save refuses a string band's gap that puts a coordinate beyond 3.403 × 10^38

@@ -261,8 +261,9 @@ public sealed partial class DocumentRenderer
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Render"/>, when the band's height leaves the content area no positive
-    /// size, or when <c>Height</c> is null and its style's size or leading does; see
-    /// <see cref="RunningBand.Height"/> and <see cref="RunningBand.Style"/>. It is also raised when
+    /// size, or when <c>Height</c> is null and its style's size or leading does, or its rule's
+    /// <see cref="BandRule.EdgeGap"/> on a zoned band; see <see cref="RunningBand.Height"/> and
+    /// <see cref="RunningBand.Style"/>. It is also raised when
     /// the band measures text that holds an unpaired surrogate in an embedded font, which can
     /// include part of the template it then does not draw; see <see cref="TextStyle.FontRef"/>.
     /// </exception>
@@ -542,7 +543,7 @@ public sealed partial class DocumentRenderer
                 FormattableString.Invariant(
                     $"The computed content area has no positive size ({contentArea.Width:F1}×{contentArea.Height:F1}pt). ") +
                 "The margins, header, and footer together exceed the page dimensions." + RangeReserveSentence() +
-                (HasAutomaticEdgeGap()
+                (contentArea.Height <= 0 && AutomaticEdgeGapSetsAReserve()
                     ? " Reduce the margins, the band heights or BandRule.EdgeGap, which an automatic band height includes."
                     : " Reduce the margins or band heights."),
                 "margins");
@@ -770,13 +771,15 @@ public sealed partial class DocumentRenderer
 
     private bool HasRangeBands => _rangeBands is { Sites.Count: > 0 };
 
-    // Whether a band's height grows with its rule's edge gap, so that the gap can be what leaves the
-    // content area no size.
-    private bool HasAutomaticEdgeGap()
+    // Whether a band that sets the header's or the footer's reserve grows with its rule's edge gap, so
+    // that a smaller gap would give the content area more height.
+    private bool AutomaticEdgeGapSetsAReserve()
     {
-        static bool Grows(RunningBand? band) => band is { IsZoned: true, Height: null, Rule.EdgeGap: > 0 };
+        static bool Sets(RunningBand? band, double reserve) =>
+            band is { IsZoned: true, Height: null, Rule.EdgeGap: > 0 } && band.EffectiveHeight == reserve;
 
-        return Grows(Header) || Grows(Footer) || (_rangeBands is { } set && set.Sites.Any(site => Grows(site.Band)));
+        return Sets(Header, HeaderHeight) || Sets(Footer, FooterHeight) || (_rangeBands is { } set && set.Sites.Any(
+            site => Sets(site.Band, site.Kind == RunningBandKind.Header ? HeaderHeight : FooterHeight)));
     }
 
     // Names the band that sets a kind's reserve when it is a range's: the one strictly taller than
