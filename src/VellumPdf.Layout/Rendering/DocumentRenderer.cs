@@ -336,6 +336,9 @@ public sealed partial class DocumentRenderer
     /// one passed to its own <c>Add</c>. What the renderer holds is not
     /// checked here. The page-continuation limit on <see cref="IRenderer.Layout"/> applies from
     /// <see cref="Render"/>.
+    /// <para><b>A <see cref="ParagraphRenderer"/> laid out before can keep its lines.</b> <b>Do
+    /// not</b> add one that was laid out at another width, or before a run was added to its
+    /// paragraph; add a new one. 3.0 wraps again. See <see cref="ParagraphRenderer"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="renderer"/> is <see langword="null"/>.

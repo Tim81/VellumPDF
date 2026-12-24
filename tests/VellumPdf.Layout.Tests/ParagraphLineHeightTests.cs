@@ -174,6 +174,46 @@ public sealed class ParagraphLineHeightTests
         Assert.Equal(FragmentsOf(Words(60)) + 1, renderer.LeadingVisits);
     }
 
+    // What Paragraph.Add documents for 2.x: a renderer that has wrapped does not read the new run.
+    [Fact]
+    public void ALaterLayoutAfterParagraphAdd_readsTheLinesOfTheFirstWrap()
+    {
+        var para = new Paragraph([new TextRun(Words(3), Plain)]);
+        var renderer = new ParagraphRenderer(para);
+        var first = renderer.Layout(Context(100));
+
+        para.Add(Words(200), Plain);
+        var second = renderer.Layout(Context(100));
+        var fresh = new ParagraphRenderer(para).Layout(Context(100));
+
+        Assert.Equal(first.OccupiedArea!.Value.Height, second.OccupiedArea!.Value.Height, 6);
+        Assert.Equal(1, renderer.WrapCalls);
+        Assert.True(fresh.OccupiedArea!.Value.Height > first.OccupiedArea!.Value.Height);
+    }
+
+    // The exception the class remarks name: a paragraph with a reference is wrapped again in the
+    // save of another document.
+    [Fact]
+    public void AKeptRendererWithAReference_isWrappedAgainInASecondDocument()
+    {
+        var renderer = new ParagraphRenderer(new Paragraph([new TextRun(Words(60), Plain), TextRun.PageReference("t", Plain)]));
+
+        int WrapsAfterASaveAt(double pageWidth)
+        {
+            var document = new DocumentRenderer(new PdfDocument(), new PdfRectangle(0, 0, pageWidth, 800), new EdgeInsets(10));
+            document.Add(renderer);
+            document.Add(new ParagraphRenderer(new Paragraph("t", Plain) { Anchor = "t" }));
+            using var ms = new MemoryStream();
+            document.Render(ms);
+            return renderer.WrapCalls;
+        }
+
+        var first = WrapsAfterASaveAt(400);
+        var second = WrapsAfterASaveAt(200);
+
+        Assert.True(second > first, $"{first} wraps after the first save and {second} after the second");
+    }
+
     [Fact]
     public void ANonFiniteStyle_isRefusedOnEveryCall_notOnlyTheFirst()
     {

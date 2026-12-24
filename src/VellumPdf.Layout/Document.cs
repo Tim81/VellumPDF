@@ -1741,6 +1741,9 @@ public sealed class Document : IDisposable
     /// <para>A renderer you wrote yourself has no gap after it either, and an element it holds has
     /// none; the library's public renderers read their element's <c>SpaceAfter</c>. See
     /// <see cref="Paragraph.SpaceAfter"/>.</para>
+    /// <para><b>A <see cref="ParagraphRenderer"/> laid out before can keep its lines.</b> <b>Do
+    /// not</b> add one that was laid out at another width, or before a run was added to its
+    /// paragraph; add a new one. 3.0 wraps again. See <see cref="ParagraphRenderer"/>.</para>
     /// <para>A <see cref="TableRenderer"/>, <see cref="ListRenderer"/> or
     /// <see cref="LayoutImageRenderer"/> added here is numbered under
     /// <see cref="CaptionNumbering"/> as its element is. A caption inside a renderer of yours is not
