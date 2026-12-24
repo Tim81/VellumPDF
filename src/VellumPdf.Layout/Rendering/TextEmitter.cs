@@ -205,6 +205,9 @@ internal static class TextEmitter
         }
     }
 
+    /// <summary>Where a string starts on the page.</summary>
+    internal readonly record struct LineOrigin(double X, double Y);
+
     // ISO 19005-2:2011, 6.2.11.7.3: under level A a character of the Private Use Area needs an
     // ActualText entry. A chain refuses one before it is written (FallbackChecks), so this reads
     // only a style without a chain. A style with a replacement writes the entry. Every string
@@ -260,9 +263,6 @@ internal static class TextEmitter
         var length = char.IsHighSurrogate(text[39]) ? 39 : 40;
         return string.Concat(text.AsSpan(0, length), "...");
     }
-
-    /// <summary>Where a string starts on the page.</summary>
-    internal readonly record struct LineOrigin(double X, double Y);
 
     /// <summary>
     /// The font in force in a text object: the reference, and the size as the token written for it.

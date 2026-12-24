@@ -1392,6 +1392,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
+  #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
+  continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
+  that you add to the document is now placed with words split as 2.3.3 split them. Any other
+  element keeps this version's split: the second layout is made only for a text of more than 50,000
+  lines that is refused with the first.
+  - Saved again: what 2.3.3 saved and this version refused at the limit.
+  - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
+  - Still refused: a text that neither split fits, and a long paragraph or list that a renderer of
+    yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`
+    returned, where only 2.3.3's split fits.
+    The message is unchanged.
+
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
   sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
   of the element of the sequence round it. Where only that structure element states the language, a

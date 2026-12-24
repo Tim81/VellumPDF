@@ -21,7 +21,8 @@ public sealed class PrivateUseReportTests
     private const string Text = "A\uF000B";
 
     public static TheoryData<string> Places =>
-        ["paragraph", "heading", "list item", "cell of a string", "cell of runs", "header", "zone", "note block"];
+        ["paragraph", "heading", "list item", "cell of a string", "cell of runs", "cell run before a space",
+            "header", "zone", "note block"];
 
     private static Document Build(PdfConformance claim, string place, bool replaced = false, bool strict = false)
     {
@@ -53,6 +54,14 @@ public sealed class PrivateUseReportTests
                 var runs = new TableElement();
                 runs.AddRow().AddCell(new Cell([run]));
                 doc.Add(runs);
+                break;
+            // Under PDF/A-2a this run's string takes the space that starts the next run. The report
+            // quotes the text without it.
+            case "cell run before a space":
+                var spaced = new TableElement();
+                var next = new TextRun(" x", new TextStyle { FontRef = style.FontRef, FontSize = 14 });
+                spaced.AddRow().AddCell(new Cell([run, next]));
+                doc.Add(spaced);
                 break;
             case "header":
                 doc.Header = new RunningBand(Text, style);
