@@ -826,7 +826,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     for an anchor held by two elements and for a labelled `PageBreak` with no element after it.
     It throws after the layout, leaving the document unsaveable, for an anchor on content the
     renderer never draws, such as a list item below the second level.
-  - A custom `IRenderer` reports no anchor and cannot start a range; put a labelled `PageBreak`
+  - A custom `IRenderer` reports no anchor of its own and cannot start a range; put a labelled `PageBreak`
     before it.
   - Nothing changes for a document that uses none of these members. Nine documents (bands,
     headings, lists, tables, breaks, PDF/A-2u, tagged) saved to identical bytes before and after.
@@ -1234,6 +1234,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A line break in a table cell can make a later element pass the continuation limit (#679, #613).**
+  A cell now ends a line at a line break and reads a tab as a space, so what follows the table can
+  start lower than in 2.3.3. A single paragraph, heading, list or table after it that by itself fills
+  about 50,000 pages, the most one element may take, can then need more than that and is refused:
+  `Save` throws `InvalidOperationException`, and that `Document` cannot be saved again. 2.3.3 saved
+  it. Build the document again with that element split into two.
+
 - **A table of contents line stays on the page of a deeper line after it (#1041).** A page no longer
   ends between a chapter's line and the first section under it, where an empty page holds them: the
   lines of such a group start the next page together. The table's first run is not kept, so this
@@ -1481,6 +1488,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A refusal for a character that no font of a fallback chain covers, raised while a page-label
+  range's header or footer is drawn, names that range (#613).** It said "Header band" or "Footer
+  band", also in a document with no band of its own. A band that two ranges hold is named after the
+  first.
+
 - **A structure element under two parents is refused with a message that says so (#613, items 11 and 24).** A tagged
   document whose tree holds one `PdfStructElem` under two parents, or twice under one, failed with `Object N was
   reserved but never assigned a value`, or with a message about a duplicate MCID. `Save`, `SaveAsync` and
@@ -1496,13 +1508,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   without an error. Only these files can get other image bytes; `MM` files, 8-bit images and images
   without the predictor keep theirs.
 
-- **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
+- **A long text is no longer refused at the continuation limit for where its words split (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
   that you add to the document is now placed with words split as 2.3.3 split them. Any other
   element keeps this version's split: the second layout is made only for a text of more than 50,000
   lines that is refused with the first.
-  - Saved again: what 2.3.3 saved and this version refused at the limit.
+  - Saved again: what 2.3.3 saved and this version refused at the limit because of how the long
+    text itself splits. A text that starts lower behind a table is not covered; see Changed.
   - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
   - Still refused: a text that neither split fits, and a long paragraph or list that a renderer of
     yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`

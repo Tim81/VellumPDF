@@ -518,6 +518,7 @@ public sealed partial class DocumentRenderer
         _continuationVerdicts = null;
         _measureSink = null;
         _drawSink = null;
+        _sink.CurrentRangeBand = null;
         _guard = null;
         _navigation = new NavigationPlan();
         _labels = new PageLabelMap();
@@ -2316,6 +2317,7 @@ public sealed partial class DocumentRenderer
         if (header is not null)
         {
             _sink.CurrentKind = LayoutElementKind.Header;
+            _sink.CurrentRangeBand = RangeBandTitle(header, RunningBandKind.Header);
             var bandY = _margins.Top;
             var bandHeight = header.EffectiveHeight;
             if (header.IsZoned)
@@ -2336,6 +2338,7 @@ public sealed partial class DocumentRenderer
         if (footer is not null)
         {
             _sink.CurrentKind = LayoutElementKind.Footer;
+            _sink.CurrentRangeBand = RangeBandTitle(footer, RunningBandKind.Footer);
             var bandY = _pageSize.Height - _margins.Bottom - footer.EffectiveHeight;
             var bandHeight = footer.EffectiveHeight;
             if (footer.IsZoned)
@@ -2350,6 +2353,18 @@ public sealed partial class DocumentRenderer
                 DrawBandText(ctx, canvas, text, footer, RunningBandKind.Footer, pageNumber, bandY, bandHeight);
             }
         }
+
+        _sink.CurrentRangeBand = null;
+    }
+
+    // The name of a band only a page-label range holds, or null for the document's own band, which
+    // keeps its name also when a range holds the same instance.
+    private string? RangeBandTitle(RunningBand band, RunningBandKind kind)
+    {
+        if (_rangeBands is not { } set || ReferenceEquals(band, kind == RunningBandKind.Header ? Header : Footer))
+            return null;
+        var at = set.IndexOf(kind, band);
+        return at < 0 ? null : set.Sites[at].Title;
     }
 
     // The bands a page draws: the document's, unless the range the page is in sets its own or says it
