@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using static VellumPdf.Layout.Tests.GeneratedContentsSupport;
@@ -9,14 +10,14 @@ using static VellumPdf.Layout.Tests.GeneratedContentsSupport;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// #1041: a contents line stays on the page of a deeper line after it. A page is 300 x 400 pt with
-/// 10 pt margins, so the content area is 380 pt high.
+/// #1041: a contents line stays on the page of a deeper line after it, except in the table's first
+/// group. A page is 300 x 400 pt with 10 pt margins, so the content area is 380 pt high.
 /// </summary>
 public sealed class ContentsKeepTests
 {
-    // Levels 0 to 2 in every order a Depth of 3 can group: a chain of three, a skipped level, lines
-    // of one level and a fall by two.
-    private static readonly int[] Pattern = [0, 1, 2, 0, 2, 0, 0, 1, 1, 0, 1, 2];
+    // A chain of three, a skipped level, lines of one level, a fall by two and a group of the
+    // levels 1 and 2.
+    private static readonly int[] Pattern = [0, 1, 2, 0, 2, 0, 0, 1, 1, 2, 0, 1, 2];
 
     private static readonly int[] Levels = [.. Enumerable.Range(0, 6).SelectMany(_ => Pattern)];
 
@@ -26,57 +27,80 @@ public sealed class ContentsKeepTests
             : $"H{n} title";
 
     private static Document Contents(
-        double filler, int[] levels, bool tagged, double entrySpacing = 2, int depth = 3,
-        Func<int, string>? title = null, TextStyle? entry = null, bool heading = false)
+        double filler, int[] levels, bool tagged = false, double entrySpacing = 2, int depth = 3,
+        Func<int, string>? title = null, TextStyle? entry = null, IReadOnlyList<TextStyle>? styles = null,
+        Heading? above = null, Func<int, bool>? listed = null)
     {
         var doc = Page();
         doc.Tagged = tagged;
         doc.Add(new Paragraph("filler", Entry) { Margins = new EdgeInsets(filler, 0, 0, 0) });
-        if (heading) doc.Add(new Paragraph("Contents", Entry) { KeepWithNext = true });
+        if (above is not null) doc.Add(above);
         doc.Add(new TableOfContents
         {
             Depth = depth,
             EntryStyle = entry ?? Entry,
+            LevelStyles = styles,
             EntrySpacing = entrySpacing,
             SpaceAfter = 6,
             Leader = TabLeader.None,
         });
         for (var n = 0; n < levels.Length; n++)
-            doc.Add(new Heading((title ?? Title)(n), Entry) { Level = levels[n], Anchor = $"h{n}" });
+        {
+            doc.Add(new Heading((title ?? Title)(n), Entry)
+            {
+                Level = levels[n],
+                Anchor = $"h{n}",
+                InContents = listed?.Invoke(n) ?? true,
+            });
+        }
+
         return doc;
     }
 
-    // The page of each contents line, in line order. The headings hold no link.
-    private static int[] LinePages(byte[] pdf, int lines)
+    // The page of each line of the table, by heading number. The headings hold no link.
+    private static SortedDictionary<int, int> LinePages(byte[] pdf)
     {
-        var pages = new int[lines];
-        Array.Fill(pages, -1);
+        var pages = new SortedDictionary<int, int>();
         foreach (var link in PageLinks(pdf))
-        {
-            var n = int.Parse(link.Dest.AsSpan(1), CultureInfo.InvariantCulture);
-            if (pages[n] < 0) pages[n] = link.Page;
-        }
-
-        Assert.DoesNotContain(-1, pages);
+            pages.TryAdd(int.Parse(link.Dest.AsSpan(1), CultureInfo.InvariantCulture), link.Page);
         return pages;
     }
 
+    private static string PerPage(IEnumerable<int> pages) =>
+        string.Join(",", pages.GroupBy(p => p).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}"));
+
     [Theory]
-    [InlineData(false, 2)]
-    [InlineData(true, 2)]
-    [InlineData(false, 0)]
-    [InlineData(false, 25)]
-    public void NoPageEndsBetweenALineAndADeeperOne(bool tagged, double entrySpacing)
+    [InlineData(false, 2, 3, false, false)]
+    [InlineData(true, 2, 3, false, false)]
+    [InlineData(false, 0, 3, false, false)]
+    [InlineData(false, 25, 3, false, false)]
+    [InlineData(false, 2, 2, false, false)]
+    [InlineData(false, 2, 3, true, false)]
+    [InlineData(false, 2, 3, false, true)]
+    public void NoPageEndsInsideAGroupAfterTheFirst(
+        bool tagged, double entrySpacing, int depth, bool levelStyles, bool fitExact)
     {
+        // With depth 2 every eleventh heading is also left out, so the lines are not the headings.
+        Func<int, bool> listed = n => depth == 3 || n % 11 != 5;
+        TextStyle[]? styles = levelStyles ? [Helv(18), Helv(11), Helv(8)] : null;
+        var lines = Enumerable.Range(0, Levels.Length).Where(n => Levels[n] < depth && listed(n)).ToArray();
+        var firstGroup = 0;
+        while (Levels[lines[firstGroup + 1]] > Levels[lines[firstGroup]]) firstGroup++;
+
         for (var filler = 0; filler <= 360; filler += 4)
         {
-            var pages = LinePages(Save(Contents(filler, Levels, tagged, entrySpacing)), Levels.Length);
+            using var doc = Contents(
+                filler, Levels, tagged, entrySpacing, depth, styles: styles, listed: listed);
+            doc.FitExactHeights = fitExact;
+            var pages = LinePages(Save(doc));
 
-            for (var n = 0; n + 1 < Levels.Length; n++)
+            Assert.Equal(lines, pages.Keys);
+            for (var k = firstGroup; k + 1 < lines.Length; k++)
             {
-                if (Levels[n + 1] > Levels[n])
-                    Assert.True(pages[n] == pages[n + 1], $"filler {filler}: the page ends after line {n}");
-                Assert.True(pages[n + 1] >= pages[n]);
+                var (line, next) = (lines[k], lines[k + 1]);
+                if (Levels[next] > Levels[line])
+                    Assert.True(pages[line] == pages[next], $"filler {filler}: the page ends after line {line}");
+                Assert.True(pages[next] >= pages[line]);
             }
         }
     }
@@ -88,62 +112,85 @@ public sealed class ContentsKeepTests
     {
         for (var filler = 0; filler <= 360; filler += 12)
         {
-            var pdf = Save(Contents(filler, Levels, tagged: false));
+            var pdf = Save(Contents(filler, Levels));
             var texts = PageTexts(pdf);
-            var pages = LinePages(pdf, Levels.Length);
+            var pages = LinePages(pdf);
             for (var n = 0; n < Levels.Length; n++)
             {
                 if (n % 7 == 3) continue;
                 // The heading stands after the contents, so its own page is the last that holds its title.
                 var label = (Array.FindLastIndex(texts, text => text.Contains($"H{n} title", StringComparison.Ordinal)) + 1)
                     .ToString(CultureInfo.InvariantCulture);
-                Assert.Contains($"H{n} title {label}", texts[pages[n]], StringComparison.Ordinal);
+                Assert.Matches(new Regex($"H{n} title {label}(?![0-9])"), texts[pages[n]]);
             }
         }
     }
 
-    // No line is followed by a deeper one, so there is no group: the pages end where they end for
-    // lines that are all of one level.
-    [Fact]
-    public void LinesWithNoDeeperLineAfterThemFillEachPage()
-    {
-        int[] falling = [.. Enumerable.Range(0, 60).Select(n => 2 - n / 20)];
-        for (var filler = 0; filler <= 360; filler += 12)
-        {
-            var one = LinePages(Save(Contents(filler, new int[60], tagged: false, title: n => $"H{n} title")), 60);
-            var fall = LinePages(Save(Contents(filler, falling, tagged: false, title: n => $"H{n} title")), 60);
-
-            Assert.Equal(one, fall);
-        }
-    }
-
-    // A heading of the caller's that keeps with the contents moves with the first group.
-    [Fact]
-    public void AKeptParagraphBeforeTheContentsMovesWithTheFirstGroup()
-    {
-        for (var filler = 300; filler <= 350; filler += 2)
-        {
-            var pdf = Save(Contents(filler, [0, 1, 2], tagged: false, title: n => $"H{n} title", heading: true));
-            var pages = LinePages(pdf, 3);
-
-            Assert.Equal(pages[0], pages[2]);
-            Assert.Equal(pages[0], PageHolding(PageTexts(pdf), "Contents"));
-        }
-    }
-
-    // Three lines of 130 pt type do not fit one page together: the request is dropped, the lines
-    // fall where the room ends, and nothing is reported.
+    // Page ends that are not inside a group, or that no rule moves: the lines of each page are
+    // those of 2.4.0-preview.1, read from the build before this change.
     [Theory]
-    [InlineData(0)]
-    [InlineData(200)]
-    public void AGroupThatNoPageHoldsIsPlacedWhereItFalls(double filler)
+    [InlineData("one level", "0:24,1:25,2:11")]
+    [InlineData("falling levels", "0:24,1:25,2:11")]
+    [InlineData("a page end between two groups", "0:24,1:16")]
+    [InlineData("depth 1", "0:24,1:6")]
+    public void ThePagesOfAListWithNoDividedGroupAreAsBefore(string list, string expected)
     {
-        var doc = Contents(filler, [0, 1, 2], tagged: false, title: n => $"H{n}", entry: Helv(130));
+        int[] levels = list switch
+        {
+            "one level" => new int[60],
+            "falling levels" => [.. Enumerable.Range(0, 60).Select(n => 2 - n / 20)],
+            "a page end between two groups" => [.. Enumerable.Range(0, 40).Select(n => n % 2)],
+            _ => Levels,
+        };
+        var pages = LinePages(Save(Contents(
+            0, levels, depth: list == "depth 1" ? 1 : 3, title: n => $"H{n} title")));
 
-        var pages = LinePages(Save(doc), 3);
+        Assert.Equal(expected, PerPage(pages.Values));
+    }
 
-        Assert.Equal(0, pages[0]);
-        Assert.True(pages[2] > pages[0]);
+    [Fact]
+    public void ThePagesOfAnIndexAreAsBefore()
+    {
+        var index = new IndexElement { EntryStyle = Entry };
+        for (var n = 0; n < 60; n++) index.Add($"term {n:D2}", "a1");
+        using var doc = Page();
+        doc.Add(index);
+        doc.Add(new Paragraph("body", Entry) { Anchor = "a1" });
+
+        var links = PageLinks(Save(doc));
+
+        Assert.Equal("0:25,1:25,2:10", PerPage(links.Select(l => l.Page)));
+    }
+
+    // The first group is placed where it falls, so the heading above the table keeps the lines it
+    // had under it, whether or not it asks for KeepWithNext.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheHeadingAboveTheTableKeepsTheLinesUnderIt(bool keepWithNext)
+    {
+        var above = new Heading("Contents", Entry) { KeepWithNext = keepWithNext, InContents = false };
+        using var doc = Contents(316, [0, 1, 2], title: n => $"H{n} title", above: above);
+
+        var pdf = Save(doc);
+
+        Assert.Equal(0, PageHolding(PageTexts(pdf), "Contents"));
+        Assert.Equal([0, 0, 1], LinePages(pdf).Values);
+        Assert.DoesNotContain(doc.Diagnostics, r => r.Code == LayoutDiagnosticCode.KeepWithNextRelaxed);
+    }
+
+    // The second to fourth lines are one group of 130 pt type, which no page holds: the lines fall
+    // where the room ends.
+    [Theory]
+    [InlineData(0, "0:2,1:1,2:1")]
+    [InlineData(200, "0:1,1:1,2:1,3:1")]
+    public void AGroupThatNoPageHoldsIsPlacedWhereItFalls(double filler, string expected)
+    {
+        using var doc = Contents(filler, [0, 0, 1, 2], title: n => $"H{n}", entry: Helv(130));
+
+        var pages = LinePages(Save(doc));
+
+        Assert.Equal(expected, PerPage(pages.Values));
         Assert.DoesNotContain(doc.Diagnostics, r => r.Code == LayoutDiagnosticCode.KeepWithNextRelaxed);
     }
 }

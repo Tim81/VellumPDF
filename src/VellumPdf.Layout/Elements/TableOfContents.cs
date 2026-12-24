@@ -31,14 +31,14 @@ namespace VellumPdf.Layout.Elements;
 /// caller's own anchors may not use. The page numbers of every line end at the same right edge,
 /// whatever the level.</para>
 /// <para><b>One line stays on one page.</b> A line is placed whole on the page that has room for it,
-/// and the table splits between two lines. A line taller than a page, which a long title in a large
+/// and the table splits between two lines, except as the next paragraph says. A line taller than a page, which a long title in a large
 /// style can make, is refused after the layout has started, so the document cannot be saved
 /// again.</para>
 /// <para><b>A line stays with a deeper line after it.</b> A page does not end between a line and
-/// a deeper one that follows it, nor inside a longer run of such lines: they start the
-/// next page together, and a paragraph before the table that sets
-/// <see cref="Paragraph.KeepWithNext"/> moves with the first of them. Lines that no empty page
-/// holds together break where the room ends, and no diagnostic reports it.</para>
+/// a deeper one that follows it, nor inside a longer run of such lines: they start the next page
+/// together. The table's first run is not kept, so a heading above the table is not left alone;
+/// set <see cref="BreakBefore"/> on the table to start those lines on a page of their own. A run
+/// that no empty page holds breaks where the room ends too, and no diagnostic reports either.</para>
 /// <para><b>A table whose numbers never settle is refused.</b> Page numbers change how many
 /// lines wrap, and that can move a heading to another page, so a label can alternate between two
 /// values. When what a layout pass prints and links, for the page references and the indexes of the
