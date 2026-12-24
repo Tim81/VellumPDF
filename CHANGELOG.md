@@ -1380,6 +1380,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`DecodeToRaster` on CCITT data now shows the same picture as passthrough.** The 2.3 releases
+  stored a negative: with `BlackIs1` false, a black pixel was written as 1, which is white in
+  `DeviceGray`. This changes the output of `CcittImageLoader.Load` and of `TiffImageLoader.Load`
+  on Group 3 strips in that mode. If you inverted these images yourself, remove that step (#972).
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

@@ -51,6 +51,9 @@ public static class CcittImageLoader
     /// <see cref="NotSupportedException"/> immediately. K greater than zero (Group 3 mixed)
     /// decodes each row's 1-D tag bit and its run lengths, and throws the same way only when a
     /// row's tag bit selects a 2-D (Modified READ) row.
+    /// <para>The raster holds the samples a viewer's CCITT filter would give, so both modes show
+    /// the same picture: with <see cref="CcittOptions.BlackIs1"/> <see langword="false"/> a black
+    /// pixel is stored as 0.</para>
     /// <para><see cref="ImageLoadOptions.BitDepth"/> is ignored: the image is 1 bit per component
     /// in both modes.</para>
     /// <para>Attention: <paramref name="columns"/> and <paramref name="rows"/> are yours to get
@@ -492,11 +495,10 @@ public static class CcittImageLoader
                     $"CCITT T.4: run length {runLength} at column {col} exceeds row width {columns}.");
 
             // Write bits into raster.
-            // PDF CCITTFaxDecode: bit 0 = black (when BlackIs1=false).
-            // We produce a raster where 1 = black (the natural 1-bpp meaning).
-            // If blackIs1=false: white run → bit=0, black run → bit=1.
-            // If blackIs1=true: white run → bit=1, black run → bit=0.
-            bool emitOne = white ? blackIs1 : !blackIs1;
+            // The raster goes into a DeviceGray image with no Decode array, so it holds the
+            // samples /CCITTFaxDecode would give (ISO 32000-1, Table 11): with BlackIs1 false,
+            // black is 0 and white is 1; with BlackIs1 true, the reverse.
+            bool emitOne = white ? !blackIs1 : blackIs1;
 
             if (emitOne)
             {
