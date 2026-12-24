@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A form takes an embedded font (#671).** `PdfDocument.SetFormFont(byte[])` sets the TrueType
+  font that draws text field values, choice field options and push button captions. The program is
+  written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is
+  typed later; with Liberation Sans that adds about 200 KB. The method refuses a font with CFF
+  outlines, without a Windows Unicode `cmap` subtable, whose `loca` ranges do not fit `glyf` or whose
+  composite glyphs name a missing glyph or form a cycle; the contents of a glyph are not read. The
+  save refuses a shown character the font has no glyph for, under a claim a font whose `fsType`
+  forbids embedding, and under PDF/A a font whose PostScript name cannot be written. With a form
+  font a character outside WinAnsiEncoding is refused before anything is written, and the message
+  for such a character no longer advises an embedded font, which does not lift the refusal. With a
+  form font the button marks are drawn as paths, with or without a claim. A document that does not
+  call it and claims nothing keeps its bytes.
+
 - **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
   character from a font's private use area, can name the text a reader extracts or speaks instead.
   The page draws `Text` as before; the run is written inside a `Span` marked-content sequence with
@@ -21,7 +34,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   control character, U+FEFF, U+FFFE, an unpaired surrogate, more than 16,381 UTF-16 code units, and
   a run that draws no character. A run with a replacement is not kerned with its neighbours.
   A character in the private use area with no `ActualText` still fails 6.2.11.7.3 under PDF/A-2a.
-  Outside a fallback chain and a `Preformatted` block, the save does not report it.
+
+- **A report of private-use text without `ActualText`: `PrivateUseWithoutActualText` (607, #602).**
+  Under PDF/A-2a, a private-use character that Layout draws in an embedded font with no replacement
+  is now an Error diagnostic that names the character, the string and the element. The file saves as
+  before; `StrictDiagnostics` refuses it. A later major version will refuse the save. Only Layout
+  reports it: text you draw on a `PdfCanvas` is not read. A character the font has no glyph for is
+  listed as `NotdefGlyph` and not here.
 
 - **A structure element can hold marked content, links and form fields together (#604, #569).**
   `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
@@ -59,8 +78,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
   Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 field on a page also
   needs a `Description` or its `Form` element an `AltText`, and the save refuses it without one (#777,
-  below). A field that shows text still fails 7.21.4.1-1
-  (unembedded Helvetica), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
+  below). A field that shows text is refused without
+  a form font (#671, below). There is no `AddSignatureFieldReference` yet.
 
 - **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
   writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
@@ -68,7 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
   white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
   longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
-  also needs a `Form` element that references it, and such a file still fails 7.21 where a field shows text (#671).
+  also needs a `Form` element that references it, and a field that shows text a form font (#671).
 
 - **A form field that is not tagged and described is refused under PDF/UA-1 (#777).** `Save`,
   `SaveAsync`, `PrepareForSigning` and `Sign` throw `InvalidOperationException` for a widget on one of the document's pages
@@ -1228,6 +1247,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   heading or caption reference.
   Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
   links are unchanged. Files under no claim and under PDF/A keep their bytes.
+- **CI retries the veraPDF image pull.** The `build` job pulls the same `verapdf/cli` tag up to
+  seven times, stops a try after 40 seconds, pauses 9 minutes 45 seconds in all, and logs one short
+  line for each failed try. A single refusal from Docker Hub ended a job before any test ran.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
   runner, builds the whole solution, tests its own framework and applies the oracle invocation
   floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and
@@ -1374,6 +1396,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
+  #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
+  continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
+  that you add to the document is now placed with words split as 2.3.3 split them. Any other
+  element keeps this version's split: the second layout is made only for a text of more than 50,000
+  lines that is refused with the first.
+  - Saved again: what 2.3.3 saved and this version refused at the limit.
+  - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
+  - Still refused: a text that neither split fits, and a long paragraph or list that a renderer of
+    yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`
+    returned, where only 2.3.3's split fits.
+    The message is unchanged.
+
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
   sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
   of the element of the sequence round it. Where only that structure element states the language, a
@@ -1396,13 +1431,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ZapfDingbats and `/DR` has no `ZaDb` entry. A radio group has no `/DA`, as a check box has none:
   the string is for variable text and has to select a font (ISO 32000-1, 12.7.3.3). A text field
   with an empty value, a choice field with no options or whose shown option is the empty string,
-  and a push button with an empty caption get an appearance with no font operator. A field that
-  shows text still uses Helvetica, which is not embedded, so such a file fails ISO 19005-2,
-  6.2.11.4.1 and ISO 14289-1, 7.21.4.1 as before.
+  and a push button with an empty caption get an appearance with no font operator.
   - **Deliberate output change:** every file under a claim that has a text field, check box, radio
-    group, choice field or push button, one with only filled text fields too. The ZapfDingbats
-    object is gone, so the objects written after it have a number one lower. A file without a
-    claim is written as before.
+    group, choice field or push button. The ZapfDingbats object is gone, so the objects written
+    after it have other numbers. A file without a claim is written as before.
+
+- **Under a PDF/A or PDF/UA-1 claim, a form field that shows text is refused without a form font
+  (#671).** Its appearance used Helvetica, which is not embedded (ISO 19005-2, 6.2.11.4.1; ISO
+  14289-1, 7.21.4.1), and the save wrote the file under the claim. `Save`, `SaveAsync`,
+  `PrepareForSigning` and `Sign` now throw `InvalidOperationException` before anything is written,
+  and the message says what to do: call `PdfDocument.SetFormFont`, or remove the claim. A space is
+  shown text. A check box, a radio group, an empty text field, a choice field with no options or
+  whose shown option is the empty string and a push button with an empty caption save as before,
+  as does a field on a page of another document.
 
 - **A strict refusal names its reason when warnings filled the diagnostic channel.** With 1,000
   warnings stored, a later error was counted and dropped, and `StrictDiagnostics` refused the save
@@ -1472,8 +1513,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
   `Off` of `/N`, and `/AS` names it.
   - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
-    PDF/UA-1 they are written as before. A form file in which a field shows text
-    still fails 6.2.11.4.1 (#671).
+    PDF/UA-1 they are written as before.
 
 - **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
   Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
@@ -1636,6 +1676,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   values (ISO 32000-2, 12.7.5.2.3). If
   the selected value has left the list by the save, such a group is written with no button on.
 
+- **A PDF/A-2 save keeps every string within 32,767 bytes and refuses more than 8,388,607 indirect
+  objects (#666).** ISO 19005-2, 6.1.13 sets both limits, and until now a claimed file could break
+  them. Under `PdfA2b`, `PdfA2u` and `PdfA2a`:
+  - A string that a `PdfCanvas` or Layout shows over the limit is written as several `Tj` operators,
+    which draw the same. Content bytes set directly on a page are not read or divided.
+  - A document information entry, outline title or `AltText` of Latin text that is over the limit
+    only as UTF-16 is written one byte a character.
+  - The save throws `InvalidOperationException` before it writes anything for any other document
+    information entry, language, output intent string, outline title, link URI (as
+    percent-encoded), form field name, value, choice, caption or export value, structure element
+    `AltText` or `Language`, or signature name, reason, location or contact over the limit.
+  - More than 8,388,607 indirect objects are refused too, by the save and `PrepareForSigning`;
+    objects that the signing package adds afterwards are not counted. The document cannot be saved
+    again after this refusal.
+
+  Layout finds a string over the limit after it has laid out the pages, so that `Document` cannot be
+  saved again. Files without a claim, PDF/UA-1 files and claimed files within the limits keep their
+  bytes. **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.** A save that
+  fails while it builds the objects, with or without a claim, now leaves the stream empty, where it
+  held the file header.
+
 - **A PDF/A-2 save refuses a real, a page size, a `q` nesting depth or a resource name over a limit
   (#666).** ISO 19005-2, 6.1.13 limits them, and a file over a limit does not comply with its claim.
   Under `PdfA2b`, `PdfA2u` and `PdfA2a` the save now throws `InvalidOperationException`, before it
@@ -1650,7 +1711,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Numbers are judged as written. The message names the input, the value, the limit, the claim and
   what to do. Layout checks `PageSize` before it lays out, so that `Document` can be corrected and
   saved. With no claim and under PDF/UA-1 nothing changes. Content bytes set directly on a page are
-  not read. String lengths and the number of objects are the rest of #666. The save's earlier refusals
+  not read. The save's earlier refusals
   of a long name, a long property-list string and an artifact's `BBox` now name the claim and what to
   do, and the page where the value is on one. Their exception types and `ParamName` are unchanged.
   **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.**

@@ -155,13 +155,12 @@ public sealed class FormFieldRefusalTests
         }
     }
 
-    // The file has the two constructs, and veraPDF reports nothing but the font rule for a shown text (#671).
+    // The file has the two constructs, and veraPDF reports nothing.
     [Theory]
     [MemberData(nameof(KindNumbers))]
     public void ATaggedAndDescribedFieldSaves(int number)
     {
         var kind = (Kind)number;
-        string[] fonts = IsMarkButton(kind) ? [] : ["7.21.4.1-1"];
         foreach (var (options, alt) in new[] { (Described(), (string?)null), (null, "Family name") })
         {
             var doc = One(kind, options);
@@ -171,7 +170,7 @@ public sealed class FormFieldRefusalTests
 
             var p = Scan.Parse(bytes);
             Assert.True(p.Widgets().Single().Dict!.Has("StructParent"));
-            Assert.Equal(fonts, Failed(PdfConformance.PdfUA1, bytes));
+            Assert.Empty(Failed(PdfConformance.PdfUA1, bytes));
         }
     }
 

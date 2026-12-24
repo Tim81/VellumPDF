@@ -861,7 +861,7 @@ public sealed class PdfALimitTests
         SaveMatrix.RunKernel(
             c =>
             {
-                var doc = new PdfDocument { Conformance = c, Language = "en-US" };
+                var doc = TestFormFont.WhenClaimed(new PdfDocument { Conformance = c, Language = "en-US" });
                 doc.Info.Title = "Limits";
                 OverTheLimit[input](doc);
                 return doc;
