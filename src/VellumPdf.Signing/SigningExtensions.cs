@@ -169,7 +169,10 @@ public static class SigningExtensions
     /// <exception cref="InvalidOperationException">
     /// The layout runs inside this call, so every <see cref="InvalidOperationException"/> listed on
     /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> applies, including a document
-    /// whose earlier save or signing call stopped after its layout had started.
+    /// whose earlier save or signing call stopped after its layout had started. Under a PDF/A-2
+    /// <see cref="VellumPdf.Layout.Document.Conformance"/> it is also raised for a signature's name, reason, location or
+    /// contact over 32,767 bytes as written (ISO 19005-2, 6.1.13), after the layout, so the document cannot be signed
+    /// again.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The signature page is negative or past the last page, or the reserve computed from

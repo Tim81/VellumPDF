@@ -62,16 +62,23 @@ public sealed class PdfStructElem
     /// when non-null. Used primarily for <c>Figure</c> elements (PDF/UA and PDF/A-2a).
     /// </summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The value is a text string written as UTF-16BE
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> The value is a text string written as UTF-16BE (one byte a character where <c>Save</c> says so)
     /// (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so <c>Save</c>
-    /// writes U+FFFD in its place. A well-formed value keeps its bytes.
+    /// writes U+FFFD in its place. A well-formed value keeps its characters.
     /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
     /// refuse it.</para>
     /// <para><b>A blank value does not describe a form field.</b> Under <see cref="PdfConformance.PdfUA1"/> the save throws
     /// <see cref="InvalidOperationException"/> for a widget on a page whose field has no <c>FormFieldOptions.Description</c>
     /// and whose <c>Form</c> element has an <c>AltText</c> that is <see langword="null"/>, empty or only white space
     /// (ISO 14289-1, 7.18.1). Set it and save again.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document. A value that is over the limit only as
+    /// UTF-16BE can be written one byte a character instead, as <c>Save</c> describes.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value in a tagged document over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="PdfDocument.Save(System.IO.Stream)"/>.</exception>
     public string? AltText { get; set; }
 
     /// <summary>
@@ -85,7 +92,13 @@ public sealed class PdfStructElem
     /// <c>Save</c> writes U+FFFD in its place.
     /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
     /// refuse it.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value in a tagged document over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="PdfDocument.Save(System.IO.Stream)"/>.</exception>
     public string? Language { get; set; }
 
     /// <summary>
@@ -662,11 +675,48 @@ internal sealed class PdfStructureTree
         return longest;
     }
 
+    /// <summary>Set by the save that claims PDF/A, ahead of <c>Build</c>.</summary>
+    internal bool LimitsApply { get; set; }
+
     /// <summary>
-    /// The first element, in document order, whose <see cref="PdfStructElem.BoundingBox"/> holds a
-    /// number beyond the largest real of a PDF/A claim, with that number, or null.
+    /// The first element, in document order, with a <see cref="PdfStructElem.BoundingBox"/> beyond the largest real,
+    /// and the first whose <see cref="PdfStructElem.AltText"/> or <see cref="PdfStructElem.Language"/> is written as
+    /// a string over 32,767 bytes. The box is refused first, so the walk ends at it.
     /// </summary>
-    internal (PdfStructElem Element, string Name, double Value)? BoundingBoxOverLimit()
+    internal ((PdfStructElem Element, string Name, double Value)? Box,
+        (PdfStructElem Element, string Name, long Bytes, string Form)? Text) FirstOverLimits()
+    {
+        (PdfStructElem, string, long, string)? text = null;
+        foreach (var elem in InDocumentOrder())
+        {
+            if (elem.BoundingBox is { } box)
+            {
+                foreach (var (name, value) in new[] { ("LlX", box.LlX), ("LlY", box.LlY), ("UrX", box.UrX), ("UrY", box.UrY) })
+                {
+                    if (PdfALimits.RealExceeds(value))
+                        return ((elem, name, value), text);
+                }
+            }
+
+            text ??= LongString(elem);
+        }
+
+        return (null, text);
+    }
+
+    private static (PdfStructElem, string, long, string)? LongString(PdfStructElem elem)
+    {
+        if (elem.AltText is { } alt && PdfLiteralString.BytesWithin(alt) is var altBytes && altBytes > PdfALimits.MaxStringBytes)
+            return (elem, "AltText", altBytes, PdfLiteralString.FormOf(alt, altBytes));
+
+        var language = elem.Language?.Trim();
+        return !string.IsNullOrEmpty(language) && PdfLiteralString.UnicodeBytes(language) > PdfALimits.MaxStringBytes
+            ? (elem, "Language", PdfLiteralString.UnicodeBytes(language), PdfLiteralString.InUtf16)
+            : null;
+    }
+
+    // Every element once, a parent before its children and the children in their order.
+    private IEnumerable<PdfStructElem> InDocumentOrder()
     {
         var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<PdfStructElem>();
@@ -676,21 +726,12 @@ internal sealed class PdfStructureTree
             var elem = stack.Pop();
             if (elem is null || !seen.Add(elem))
                 continue;
-            if (elem.BoundingBox is { } box)
-            {
-                foreach (var (name, value) in new[] { ("LlX", box.LlX), ("LlY", box.LlY), ("UrX", box.UrX), ("UrY", box.UrY) })
-                {
-                    if (PdfALimits.RealExceeds(value))
-                        return (elem, name, value);
-                }
-            }
+            yield return elem;
 
             // Pushed last to first, so that the first child is read first.
             foreach (var child in elem.Children.Reverse())
                 stack.Push(child);
         }
-
-        return null;
     }
 
     // IsEmpty was removed with #120: its only two callers were the Save-time gates that decided
@@ -929,7 +970,7 @@ internal sealed class PdfStructureTree
             // /Alt — alternate text for Figure (and other elements that carry it).
             // Written as a UTF-16BE string with BOM per PDF §7.9.2.
             if (elem.AltText is not null)
-                d.Set(new PdfName("Alt"), PdfLiteralString.FromUnicode(elem.AltText));
+                d.Set(new PdfName("Alt"), PdfLiteralString.FromUnicodeWithin(elem.AltText, LimitsApply));
 
             // /Lang — per-element language override (BCP 47).
             var elemLang = elem.Language?.Trim();
@@ -1030,7 +1071,7 @@ internal sealed class PdfStructureTree
             if (!seen.Add(node))
             {
                 // An element under two parents is walked once per path by Build, which would reserve its kids twice, so a
-                // second link or widget reference, or a second claim of one MCID, would be found only after the header was written.
+                // second link or widget reference, or a second claim of one MCID, would be found only by Build or later, when the document is spent.
                 if (node.HasContentKids)
                 {
                     RefuseCycleThroughContentKids();
@@ -1251,7 +1292,7 @@ internal sealed class PdfStructureTree
     }
 
     // Refuses a cycle that runs through an element with content kids, before anything is written, and returns whether the walk
-    // met any cycle. A cycle with no content kid on it or below it is left to Build, which refuses it after the header.
+    // met any cycle. A cycle with no content kid on it or below it is left to Build, which refuses it once the document is spent.
     private bool RefuseCycleThroughContentKids()
     {
         var hasCycle = false;
