@@ -53,7 +53,7 @@ a guard test keeps the two copies byte-identical.
 | PDF/A conformance: 2a, 2b, 2u | ✅ Supported | ISO 19005-2 (PDF/A-2 profiles) |
 | PDF/UA-1 accessibility tagging | ✅ Supported | ISO 14289-1 |
 | Document metadata, XMP packet, document ID | ✅ Supported | — |
-| CMYK / ICC output intents via `Document.UseCmykOutputIntent`/`SetPdfAOutputIntent` | ✅ Supported | delegates to Kernel; veraPDF-proven |
+| CMYK / ICC output intents via `Document.UseCmykOutputIntent`/`SetPdfAOutputIntent` | ✅ Supported | delegates to Kernel; pass the profile of your printing condition, because the built-in CMYK one has no colour tables |
 | Encryption via `Document.Encrypt` | ✅ Supported | ISO 32000-2 §7.6 (delegates to Kernel) |
 | Captions on tables, lists and images | ✅ Supported | — |
 | Tables of contents and indexes | ✅ Supported | — |

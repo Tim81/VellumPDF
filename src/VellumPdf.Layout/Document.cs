@@ -1825,6 +1825,9 @@ public sealed class Document : IDisposable
     /// left out of the file.</para>
     /// <para>The profile is not parsed, and <paramref name="componentCount"/> is not checked
     /// against it: any non-empty bytes are embedded as the profile.</para>
+    /// <para><b>Do not pass</b> a CMYK output profile that lacks a tag ICC.1:2010, 8.5.2 requires: AToB0 to AToB2,
+    /// BToA0 to BToA2 and gamut. Without the BToA tags a printer has nothing to convert with (ISO 32000-1,
+    /// 14.11.5), and nothing reports it.</para>
     /// <para>The identifier and <paramref name="info"/> are written as PDF text strings (ISO 32000-2,
     /// Table 401). A value made only of U+0009, U+000A, U+000D, U+0020 to U+007E, and U+00A1 to
     /// U+00FF except U+00AD is written one byte per character, unless it begins with U+00FE U+00FF
@@ -1856,18 +1859,31 @@ public sealed class Document : IDisposable
         _pdf.SetPdfAOutputIntent(iccProfile, componentCount, outputConditionIdentifier, info);
 
     /// <summary>
-    /// Convenience method: sets the PDF/A OutputIntent to the built-in generic CMYK
-    /// ICC profile (4 components). Forwarded to the underlying
+    /// Sets the PDF/A OutputIntent to the built-in CMYK ICC profile (4 components), a placeholder
+    /// that holds no colour tables. Forwarded to the underlying
     /// <see cref="PdfDocument.UseCmykOutputIntent"/>.
     ///
     /// <para>
-    /// Note: the layout engine uses DeviceRGB for text and table fills. This method is
-    /// intended for documents that combine layout content with custom CMYK kernel drawing.
+    /// Note: the layout engine uses DeviceRGB for text and table fills, which a CMYK output
+    /// intent does not cover (ISO 19005-2, 6.2.4.3).
     /// </para>
     /// </summary>
     /// <param name="outputConditionIdentifier">The OutputConditionIdentifier string written to the
     /// OutputIntent dictionary.</param>
     /// <remarks>
+    /// <para><b>The built-in profile cannot convert a colour.</b> It holds a name, a copyright text and a white
+    /// point, and none of the seven tables that ICC.1:2010, 8.5.2 requires of a CMYK output profile: AToB0 to
+    /// AToB2, BToA0 to BToA2 and gamut. A printer has nothing to convert with, because the output transformation
+    /// uses BToA (ISO 32000-1, 14.11.5). Where a page has transparency, a reader takes the output intent as the
+    /// default blending space (ISO 19005-2, 6.2.10), and that needs both AToB and BToA (ISO 32000-1, 11.3.4).
+    /// veraPDF accepts the profile all the same: its rules ask for the device class, colour space, version
+    /// and component count, not for the tables. A file that claims PDF/A with this profile does not comply
+    /// (ISO 19005-2, 6.2.3).</para>
+    /// <para><b>Do not use this method for a file that will be printed or archived.</b> Pass the profile of your
+    /// printing condition, which your print provider can name, to <see cref="SetPdfAOutputIntent"/>.
+    /// <paramref name="outputConditionIdentifier"/> does not choose a profile. <b>Do not pass</b> the name of a
+    /// printing condition, such as <c>FOGRA39</c>, here: the file would name a condition that its profile does not
+    /// describe.</para>
     /// Same identifier refusal as <see cref="SetPdfAOutputIntent"/>, and the same condition: the
     /// intent is written only when <see cref="Conformance"/> is not
     /// <see cref="PdfConformance.None"/>. The identifier is written as a text string,

@@ -3412,6 +3412,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Documentation
 
+- **The built-in CMYK profile is documented as a placeholder (#1030).** The profile of
+  `UseCmykOutputIntent` and `IccProfiles.GenericCmyk` holds a name, a copyright text and a white
+  point. It has none of the AToB, BToA and gamut tags that ICC.1:2010, 8.5.2 requires of a CMYK
+  output profile, so neither a printer nor a reader can convert a colour with it. veraPDF accepts
+  it, because its rules do not ask for those tags. The remarks of both `UseCmykOutputIntent`
+  methods and of `GenericCmyk` say so, those of both `SetPdfAOutputIntent` methods name the tags
+  that a CMYK output profile needs, the Layout capability table no longer calls the built-in
+  profile proven, and `docs/conformance-v2.4.md` lists it as a gap.
+  For a file that will be printed or archived, pass the profile of your printing condition to
+  `SetPdfAOutputIntent`. No bytes change.
+
 - **The Conformance package says which rules were checked against veraPDF's profiles, and no
   longer says they were derived from the standards' text (#675).** Two audits on 2026-11-21 (#418
   for ISO 19005-2, #428 for ISO 14289-1) found that most of the PDF/A-2 and PDF/UA-1 rules were
