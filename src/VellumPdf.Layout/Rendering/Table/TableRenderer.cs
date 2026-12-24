@@ -2544,7 +2544,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 i => runLines?.CutAfter(i) ?? stringLines?.CutAfter(i) ?? false,
                 i => runLines is null
                     ? [new LinePiece(wrappedLines[i], openStyle)]
-                    : Array.ConvertAll(runLines.Fragments[i], f => new LinePiece(f.Text, f.Style)))
+                    : Array.ConvertAll(
+                        runLines.Fragments[i],
+                        f => new LinePiece(f.Text, f.Style, links is not null && !(f.Style.MeasureString(f.Text) > 0))))
             : null;
         var lineHeight = LeadingOf(cell, cs);
         var baselineSize = cell.RunText is { HasText: true } baseline ? baseline.FontSize : cs.FontSize;
