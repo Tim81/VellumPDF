@@ -6,8 +6,9 @@ using VellumPdf.Layout.Core;
 
 namespace VellumPdf.Layout.Rendering;
 
-// The language of the words that a reference shows, a heading title or the word before a caption
-// number (#957, #1056; ISO 14289-1, 7.2).
+// The language of words shown from elsewhere: a heading title or the word before a caption number
+// in a reference, and the word before a caption or heading number (#957, #1055, #1056;
+// ISO 14289-1, 7.2).
 internal static class LabelLanguages
 {
     /// <summary>

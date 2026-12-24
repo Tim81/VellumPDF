@@ -20,7 +20,8 @@ namespace VellumPdf.Layout.Elements;
 /// unless <see cref="Heading.BookmarkTitle"/> is set. <c>{chapter}</c> in a running band keeps the
 /// title without the number. A line of a <see cref="TableOfContents"/> prints the number before the
 /// title; the heading that titles the table is numbered like any other, so set
-/// <see cref="Heading.Numbered"/> false on it.
+/// <see cref="Heading.Numbered"/> false on it. At level 0 the <see cref="Prefix"/> stands before the
+/// number in the heading, the line and the outline title.
 /// <para><b>One instance is one run.</b> The level-0 headings that set
 /// <see cref="Heading.Numbering"/> to the same instance count together, apart from those of the
 /// document's run, which set none or set <see cref="Document.HeadingNumbering"/> itself. Deeper
@@ -29,8 +30,8 @@ namespace VellumPdf.Layout.Elements;
 /// instance. With <c>Formats = [UpperAlpha, Decimal]</c> and <c>Prefix = "Appendix "</c> the headings
 /// read <c>Appendix A</c>, <c>A.1</c>, <c>Appendix B</c>. <b>Do not</b> use <see cref="Start"/> to go
 /// on from another run when this one has subsections: it is the first value of every level.</para>
-/// <para><b>These are refused when the document is saved, before any layout, so the document can
-/// be saved again once the cause is fixed:</b> a numbered heading that sets
+/// <para><b>These are refused when the document is saved, before any layout:</b> a numbered heading
+/// that sets
 /// <see cref="Heading.Numbering"/> in a document with no <see cref="Document.HeadingNumbering"/> or at
 /// a level of 1 to 5; a numbered heading whose <see cref="Heading.Level"/>
 /// is negative or 6 or more, because its number would have a part per level while the structure
@@ -44,15 +45,18 @@ namespace VellumPdf.Layout.Elements;
 /// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: levels 0
 /// to 4 are <c>H1</c> to <c>H5</c>, and every other level, negative ones included, is <c>H6</c>.
 /// All throw <see cref="InvalidOperationException"/> naming the
-/// heading. <see cref="Heading.Level"/> and <see cref="Heading.Numbering"/> are init-only: a missing
-/// <see cref="Document.HeadingNumbering"/> can be set on the same document, and a refused level means
-/// building the document again. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
+/// heading. The document is still usable after such a refusal:
+/// <see cref="Document.HeadingNumbering"/> and the claim can be changed on it. A heading's own
+/// members are init-only, so <see cref="Heading.Numbering"/> on a numbered heading at level 1 to 5
+/// means building the document again. With <see cref="Document.HeadingNumbering"/> null no number is
+/// composed, so a level below 0 or above 5 is then not refused for a number; a numbered heading that
+/// sets <see cref="Heading.Numbering"/> is refused for that. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.
 /// </para>
 /// <para>The number is drawn in the style of the heading's first run, without that run's link,
 /// whether or not the run draws text. <b>A numbered heading's style is checked before any
 /// layout</b>, for what the list above names. A document without numbering behaves as it did
-/// before this class existed, so with numbering on a numbered heading whose first run is empty
+/// before this class existed, unless a numbered heading sets <see cref="Heading.Numbering"/>, so with numbering on a numbered heading whose first run is empty
 /// can be refused for a style that the same document without numbering saves. An empty first run
 /// in a Standard 14 font under a conformance claim puts the number in that font, and the save
 /// reports the unembedded-font diagnostic it reports for any run in that font.</para>
@@ -290,7 +294,8 @@ public sealed class HeadingNumbering
     /// <see cref="Separator"/>. It is drawn after <see cref="Suffix"/>, and is also what a
     /// cross-reference puts between a number and the title it prints. A heading with no text still
     /// gets it, but white space at the end of a line is not drawn, so the text drawn for an empty
-    /// heading is the number, the suffix and this text without trailing white space; the outline
+    /// heading is the number, with <see cref="Prefix"/> before it at level 0, the suffix and this text
+    /// without trailing white space; the outline
     /// title keeps it. The class remarks say what else is refused.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>

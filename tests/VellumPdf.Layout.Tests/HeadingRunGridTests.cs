@@ -762,6 +762,23 @@ public sealed class HeadingRunGridTests
 
     private static string Refused(Document doc) => Assert.Throws<InvalidOperationException>(() => Save(doc)).Message;
 
+    // Below the top level a document numbering would not help, so the message does not offer one.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    [InlineData(6)]
+    public void RowX1_noDocumentNumbering_belowTheTopLevel_offersOnlyToDropNumbering(int level)
+    {
+        using var doc = Doc();
+        doc.HeadingNumbering = null;
+        doc.Add(H("Status", level, X()));
+        Assert.Equal(
+            $"The heading Heading 0 (level {level}, text \"Status\") sets Numbering, but the document has no HeadingNumbering, " +
+            "so none of its headings is numbered. Nothing has been laid out. Build the document without Numbering on this " +
+            "heading.",
+            Refused(doc));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
