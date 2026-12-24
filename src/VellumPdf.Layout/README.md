@@ -40,8 +40,9 @@ Quick start and examples: <https://github.com/Tim81/VellumPDF#quick-start>
 
 ## Capabilities
 
-Built from `src/VellumPdf.Layout/PublicAPI.Shipped.txt` and the test suite, not from the roadmap
-prose — a row is only marked Supported where a test or a public member proves it. See the
+Built from the public API files (`src/VellumPdf.Layout/PublicAPI.Shipped.txt` and
+`PublicAPI.Unshipped.txt`, so features not yet released are included) and the test suite, not from
+the roadmap prose — a row is only marked Supported where a test or a public member proves it. See the
 [Layout guide](https://github.com/Tim81/VellumPDF/blob/main/docs/layout-guide.md) for the narrative
 walkthrough this table summarizes.
 
@@ -64,18 +65,19 @@ walkthrough this table summarizes.
 | Document metadata, XMP packet, document ID | ✅ Supported | — |
 | CMYK / ICC output intents via `Document.UseCmykOutputIntent`/`SetPdfAOutputIntent` | ✅ Supported | delegates to Kernel; veraPDF-proven |
 | Encryption via `Document.Encrypt` | ✅ Supported | ISO 32000-2 §7.6 (delegates to Kernel) |
+| Captions on tables, lists and images | ✅ Supported | — |
+| Tables of contents and indexes | ✅ Supported | — |
 | Barcode symbols as a Layout element | ❌ Not yet (only an `IRenderer` extension seam exists) | no tracked milestone |
-| Form elements with their own labels; build-time accessibility diagnostics | ⏳ Planned | Layout C |
+| Form elements with their own labels; build-time accessibility diagnostics | ⏳ Planned | v2.5 (#300, #304) |
 | PDF/A-1 and PDF/A-4 | ⏳ Planned | v2.6 (#218, #222) |
-| PDF/UA-2 element set, captions, lists of figures and tables (#293, #295, #599) | ⏳ Planned | Layout B |
-| Tables of contents and indexes (#294) | ⏳ Planned | v2.4 |
-| Table header semantics (#296) | ⏳ Planned | v2.5 |
-| Footnotes and endnotes | ⏳ Planned | Layout B |
-| Floats and hyphenation | ⏳ Planned | Layout D |
-| Multi-column flow | ⏳ Planned | Layout F |
-| Additional chart types beyond pie | ⏳ Planned | Layout F |
-| SVG import | ⏳ Planned | Layout F (epic) |
-| Unicode bidi, right-to-left, and complex-script shaping | ⏳ Planned | Layout G (epic) |
+| PDF/UA-2 element set, lists of figures and tables | ⏳ Planned | v2.12 (#293, #599) |
+| Table header semantics | ⏳ Planned | v2.5 (#296) |
+| Footnotes and endnotes | ⏳ Planned | v2.12 (#297) |
+| Floats and hyphenation | ⏳ Planned | v2.11 (#308) |
+| Multi-column flow | ⏳ Planned | v2.15 (#316) |
+| Additional chart types beyond pie | ⏳ Planned | v2.15 (#318) |
+| SVG import | ⏳ Planned | v2.15 (#324, epic) |
+| Unicode bidi, right-to-left, and complex-script shaping | ⏳ Planned | v2.11 (#320; #323, epic) |
 <!-- capability-table:layout:end -->
 
 ## The VellumPdf family
@@ -99,10 +101,7 @@ Planned direction, tracked as [GitHub milestones](https://github.com/Tim81/Vellu
 These are scopes, not commitments — the milestones carry no due dates. 2.3.4 is the latest
 published release.
 
-Scope past 2.5 runs as **two parallel tracks**, because auditing the layout engine turned up more
-work than the PDF 2.0 conformance gap did. Both ship from the same version numbers.
-
-**Kernel and conformance**
+**The 2.x line**
 
 | Milestone | Scope |
 | --- | --- |
@@ -114,22 +113,11 @@ work than the PDF 2.0 conformance gap did. Both ship from the same version numbe
 | **2.8 — Embedded files and associated files** | File specifications and embedded file streams, on the /Names name tree that v2.4 adds (#241); the missing annotation subtypes; and §14.13 associated files. Unblocks PDF/A-4F. |
 | **2.9 — Colour and paint** | PDF functions, the full shading model, tiling and shading patterns, and the colour spaces beyond Device* and ICCBased. |
 | **2.10 — Rendering and resources** | Transparency and blend modes, the complete ExtGState, public form XObjects, inline images, optional content, the missing content-stream operators, and the page boundary boxes. |
-| **2.11 — Font completeness** | Type 1, bare CFF, simple TrueType and Type 3 fonts (the programs and encodings ISO 32000-2 §9.6–9.9 defines that the writer cannot produce); predefined CMaps and vertical writing; kerning; a real /StemV; and enforcing the fsType embedding permission the library currently parses and ignores. |
-| **2.12 — Tagged PDF 2.0 writer** | Structure namespaces, the PdfStructElem surface PDF/UA-2 needs, structure destinations, and the ISO/TS 32005 containment matrix as generated data. |
+| **2.11 — Font completeness** | Type 1, bare CFF, simple TrueType and Type 3 fonts (the programs and encodings ISO 32000-2 §9.6–9.9 defines that the writer cannot produce); predefined CMaps and vertical writing; kerning; and a real /StemV. In Layout: right-to-left text and complex scripts, hyphenation, floating images with text wrap, and text decoration. |
+| **2.12 — Tagged PDF 2.0 writer** | Structure namespaces, the PdfStructElem surface PDF/UA-2 needs, structure destinations, and the ISO/TS 32005 containment matrix as generated data. In Layout: the full PDF/UA-2 element set, footnotes and endnotes, lists of figures and tables, and elements in table cells. |
 | **2.13 — PDF/UA-2 and WTPDF** | The ua2, wt1a and wt1r rule sets, consuming the containment matrix from v2.12. |
 | **2.14 — Signature verification** | Verifying signatures, not just producing them: integrity, coverage, chain building, revocation and PAdES level detection. Independent of the editing line. |
-
-**Layout**
-
-| Milestone | Scope |
-| --- | --- |
-| **Layout A — Foundations** | The structural blockers in the layout engine: no containment model (sections with their own bands, numbering and page size) and table cells that hold strings, not elements. Plus the API shape everything later inherits, since retrofitting it gets more expensive with each issue: a unit type, named styles and renderer extensibility. Everything else in the Layout track depends on these. |
-| **Layout B — Accessibility structure** | The PDF/UA-2 element set, and the layout behaviour that makes it usable: lists of figures and tables and the full index range (#599), captions as a real containment relationship, footnotes and endnotes, automatic numbering counters, and internal links as PDF 2.0 structure destinations (#600). The table of contents, the index, leaders and internal links ship in v2.4; table header semantics in v2.5. |
-| **Layout C — Forms and semantics** | Form elements that place their own widgets and carry the labels PDF/UA-2 requires, and build-time accessibility diagnostics with a strict mode (#304), on the general diagnostics channel that v2.4 adds (#607). |
-| **Layout D — Typography** | Text decoration and scripts, optional paragraph-optimal line breaking, hyphenation and floats, per-cell borders and vertical alignment, plus inline content: images in a line of text, and convenience image loading. |
-| **Layout E — Composition** | Composite elements and document templates, fit modes, anchored elements and rotation, page backgrounds and borders, running bands that hold more than one string, and prepress bleed and printer marks. |
-| **Layout F — Advanced layout** | Multi-column flow, nested and richer tables, a chart family, streaming generation for very large documents, and the SVG import epic, which lands on the v2.9 and v2.10 graphics work. |
-| **Layout G — International text** | Unicode bidi and RTL, vertical writing and CJK line breaking, culture-aware formatting, and the complex-script shaping epic. |
+| **2.15 — Layout composition** | Layout building blocks: a unit type, a richer LayoutContext for custom renderers, composite elements and templates, multi-column flow, nested tables, a chart family, streaming generation for very large documents, and SVG import. |
 
 **Editing existing documents.** The only breaking milestone is 3.0.
 

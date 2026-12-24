@@ -74,6 +74,7 @@ internal sealed class LayoutDiagnosticSink
     private int _notdefDropped;
     private int _notdefTotal;
     private Dictionary<string, int>? _fontOrdinals;
+    private Dictionary<object, int>? _tableOrdinals;
 
     /// <summary>
     /// The claim of the document being drawn. Assigned where the document's draw context is made,
@@ -100,8 +101,20 @@ internal sealed class LayoutDiagnosticSink
     /// <summary>True when an error was reported, stored or dropped.</summary>
     internal bool HasErrors => ErrorReports > 0;
 
+    /// <summary>
+    /// The first error report the cap dropped, or null. It is not in <see cref="Snapshot"/>: the
+    /// strict refusal names it when no stored item is an error. What <see cref="AddDropped"/> counts,
+    /// past the canvas's limit of glyph 0 entries or the limit of the band token scan, has no
+    /// message and is never held here.
+    /// </summary>
+    internal LayoutDiagnostic? FirstDroppedError { get; private set; }
+
     /// <summary>The number of occurrences dropped past the cap.</summary>
     internal int Dropped => _dropped;
+
+    /// <summary>True when the current element already has an item for this code and subject.</summary>
+    internal bool Lists(LayoutDiagnosticCode code, long subject) =>
+        _byKey?.ContainsKey(new Key(code, (int)CurrentKind, CurrentIndex ?? -1, subject)) == true;
 
     internal void Report(
         LayoutDiagnosticCode code,
@@ -149,6 +162,9 @@ internal sealed class LayoutDiagnosticSink
 
         if (_byKey is { Count: >= MaxItems })
         {
+            if (isError)
+                FirstDroppedError ??= new LayoutDiagnostic(
+                    code, text ?? textFor!(subject), clause, CurrentKind, CurrentIndex, CurrentPage, count);
             _dropped = Saturate(_dropped, count);
             return;
         }
@@ -234,6 +250,15 @@ internal sealed class LayoutDiagnosticSink
         }
     }
 
+    /// <summary>A number for each table that is reported, so that two in one element keep their own item.</summary>
+    internal int TableOrdinal(object table)
+    {
+        _tableOrdinals ??= new(ReferenceEqualityComparer.Instance);
+        if (!_tableOrdinals.TryGetValue(table, out var ordinal))
+            _tableOrdinals[table] = ordinal = _tableOrdinals.Count;
+        return ordinal;
+    }
+
     private int FontOrdinal(string? resource)
     {
         _fontOrdinals ??= new(StringComparer.Ordinal);
@@ -287,6 +312,9 @@ internal sealed class LayoutDiagnosticSink
             (LayoutDiagnosticCode.MissingDocumentLanguage, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.2",
             (LayoutDiagnosticCode.LanguageNotATag, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.2",
             (LayoutDiagnosticCode.LanguageNotATag, PdfConformance.PdfA2a) => "ISO 19005-2:2011, 6.7.4",
+            (LayoutDiagnosticCode.FontEmbeddingRestricted, PdfConformance.None) => null,
+            (LayoutDiagnosticCode.FontEmbeddingRestricted, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.21.4.1",
+            (LayoutDiagnosticCode.FontEmbeddingRestricted, _) => "ISO 19005-2:2011, 6.2.11.4.1",
             (LayoutDiagnosticCode.PrivateUseWithoutActualText, PdfConformance.PdfA2a) =>
                 "ISO 19005-2:2011, 6.2.11.7.3",
             _ => null,

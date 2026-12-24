@@ -833,17 +833,30 @@ public sealed class ObjectStreamBoundsTests
         Assert.Equal("ObjectHeaderMismatch#50; Suppressed 6", Diagnostics(reader));
     }
 
+    [Fact]
+    public void Entries_that_read_different_numbers_at_one_header_are_told_apart()
+    {
+        var file = new ObjectStreamFiles();
+        var at = file.Position;
+        file.Add("19 0 obj\n77\nendobj\n");
+        file.Rows[5] = (1, at, 0);
+        file.Rows[9] = (1, at + 1, 0); // reads "9 0 obj", and ends where the header of entry 5 ends
+
+        using var reader = Open(file.Build());
+
+        Ask(reader, 5);
+        Assert.Equal("int 77", Ask(reader, 9));
+    }
+
     // ── kept: the same answers with and without what is remembered ──
 
-    private static string Everything(byte[] file, bool memos, string? password, bool reconstruct = false)
+    private static string Everything(byte[] file, bool memos, string? password)
     {
         var limits = ReaderLimits.Defaults with { DisableResolveMemos = !memos };
         PdfDocumentReader reader;
         try
         {
-            reader = reconstruct
-                ? PdfReader.Open(file, new PdfReaderOptions { AllowReconstruction = true })
-                : PdfReader.Open(file, limits, password);
+            reader = PdfReader.Open(file, limits, password);
         }
         catch (Exception e) when (e is InvalidDataException or PdfPasswordException or UnsupportedPdfFeatureException)
         {
