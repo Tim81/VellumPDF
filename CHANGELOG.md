@@ -1378,7 +1378,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as the counting runs did. Removed with no effect on output: `DocumentRenderer.PendingBookmarks`
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
-- **Saving is faster for documents with many bookmarks.** The bytes written are the same.
+- **The outline's counts are worked out in one pass**, and an entry's place among its siblings is no
+  longer searched for. Files do not change.
 
 ### Fixed
 

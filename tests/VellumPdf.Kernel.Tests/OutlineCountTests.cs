@@ -53,6 +53,13 @@ public sealed class OutlineCountTests
         }
     }
 
+    // The levels at the limits of the property's type, and a negative one.
+    [Theory]
+    [InlineData(new[] { -1, 0 })]
+    [InlineData(new[] { int.MaxValue, int.MinValue })]
+    [InlineData(new[] { int.MinValue, int.MinValue + 1 })]
+    public void Save_LevelsAtTheLimits_WritesTheCountsOfTheDefinition(int[] levels) => Check(levels, [true, true]);
+
     private static void Check(int[] levels, bool[] open)
     {
         using var doc = new PdfDocument();
