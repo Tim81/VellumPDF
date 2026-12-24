@@ -145,7 +145,19 @@ public static class CcittImageLoader
 
         if (options.DecodeMode == ImageDecodeMode.DecodeToRaster)
         {
-            var raster = DecodeCcittToRaster(ccittData, columns, rows, k, blackIs1, encodedByteAlign, endOfLine);
+            byte[] raster;
+            try
+            {
+                raster = DecodeCcittToRaster(ccittData, columns, rows, k, blackIs1, encodedByteAlign, endOfLine);
+            }
+            catch (InvalidDataException ex)
+            {
+                // The way out is this call's. TiffImageLoader takes its columns from the file.
+                throw new InvalidDataException(
+                    ex.Message + " Give the columns the data was encoded with, or leave DecodeMode at its " +
+                    "default, which passes the data through undecoded.", ex);
+            }
+
             return new PdfImageXObject(columns, rows, raster, PdfName.FlateDecode, ImageColorSpace.DeviceGray, bitsPerComponent: 1);
         }
 
@@ -584,7 +596,7 @@ public static class CcittImageLoader
             if (total > columns - column)
                 throw new InvalidDataException(string.Create(
                     System.Globalization.CultureInfo.InvariantCulture,
-                    $"CCITT T.4: the make-up codes of a {(white ? "white" : "black")} run add up to {total} pixels at column {column}, which is past the {columns} columns of the row (ITU-T T.4, 4.1.1). Give the columns the data was encoded with, or leave DecodeMode at its default, which passes the data through undecoded."));
+                    $"CCITT T.4: the make-up codes of a {(white ? "white" : "black")} run add up to {total} pixels at column {column}, which is past the {columns} columns of the row (ITU-T T.4, 4.1.1)."));
         }
     }
 

@@ -40,7 +40,8 @@ public sealed record CcittOptions
     /// </summary>
     /// <remarks>
     /// Passthrough writes it as <c>/EndOfLine</c>. <see cref="ImageDecodeMode.DecodeToRaster"/>
-    /// reads an end-of-line pattern with either value (ISO 32000-1, Table 11), with one limit. With
+    /// reads an end-of-line pattern with either value (ISO 32000-1, Table 11), with two limits. With
+    /// <see cref="EncodedByteAlign"/>, a pattern has to start or end on a byte boundary. And with
     /// <see cref="EncodedByteAlign"/> and 1,792 columns or more, padding and a code can look like a
     /// pattern that ends on a byte boundary. After a row that leaves 4 to 7 bits of its last byte
     /// unused, such a pattern is recognised only when this is <see langword="true"/> and the first

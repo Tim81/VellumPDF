@@ -125,6 +125,19 @@ public sealed class CcittFillAndLongRunTests
         Assert.Equal(expected, raster);
     }
 
+    // The same strip with EndOfLine false: the second EOL is read as the make-up code of 1,792.
+    [Fact]
+    public void A_wide_strip_with_EOLs_is_refused_without_EndOfLine()
+    {
+        var strip = Strip(
+            tag: "",
+            "00110101" + "00000001000" + "000101",
+            "00000001000" + "10011");
+
+        Assert.Throws<InvalidDataException>(() =>
+            Raster(strip, 1800, 2, new CcittOptions { K = 0, EncodedByteAlign = true }));
+    }
+
     // The first row ends one bit into a byte, so seven padding bits stand in front of the make-up
     // code of 1,792, which starts with seven zeros of its own. Together they are not an EOL.
     [Theory]
