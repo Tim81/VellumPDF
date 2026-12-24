@@ -47,11 +47,15 @@ public sealed class PdfOutlineEntry
     public required PdfPage DestPage { get; init; }
 
     /// <summary>X coordinate of the destination viewport origin (PDF user-space).</summary>
-    /// <remarks>A magnitude above 3.403 × 10^38 is written but fails PDF/A validation; see <see cref="PdfReal"/>.</remarks>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a magnitude above 3.403 × 10^38</b> with
+    /// <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no larger real
+    /// and the file would not comply. <b>Do not pass</b> one without a claim.</remarks>
     public double DestLeft { get; init; }
 
     /// <summary>Y coordinate of the destination viewport origin (PDF user-space).</summary>
-    /// <remarks>A magnitude above 3.403 × 10^38 is written but fails PDF/A validation; see <see cref="PdfReal"/>.</remarks>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a magnitude above 3.403 × 10^38</b> with
+    /// <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no larger real
+    /// and the file would not comply. <b>Do not pass</b> one without a claim.</remarks>
     public double DestTop { get; init; }
 
     /// <summary>

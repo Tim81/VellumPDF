@@ -63,8 +63,8 @@ namespace VellumPdf.Layout.Elements;
 /// and tables. Alignment, justification and hyphenation do not exist on this element. A paragraph
 /// tab stop does not apply: a tab is a number of spaces. No language is written for the
 /// block.</para>
-/// <para>In a tagged document each drawn piece, the part of the block on one page, is one <c>P</c>
-/// structure element. Nothing in the character stream separates two lines, so a reader that follows
+/// <para>In a tagged document the block is one <c>P</c> structure element, with marked content on
+/// each page it is on. Nothing in the character stream separates two lines, so a reader that follows
 /// the structure order alone sees the lines run together.</para>
 /// <para><b>Do not rely on</b> columns lining up in a proportional font, after a zero-width
 /// character that forms a cluster of its own (a combining mark at the start of a line or after a
