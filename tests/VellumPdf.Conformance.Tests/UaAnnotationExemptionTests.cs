@@ -93,13 +93,22 @@ public sealed class UaAnnotationExemptionTests
     }
 
     [Fact]
+    public void APageWhoseOnlyEntryIsNullIsReportedByNeither()
+    {
+        var bytes = Assemble("Popup", "shown", "[null]", "<< >>");
+
+        Assert.DoesNotContain("7.18.3", Preflight(bytes));
+        Assert.DoesNotContain("7.18.3", VeraPdfFailures(bytes));
+    }
+
+    [Fact]
     public void TheTabsMessageNamesThePage()
     {
         var message = Assert.Single(TabsMessages(File1("Text", "shown")));
 
         Assert.Equal(
-            "Page 1 has an /Annots entry that ISO 14289-1, 7.18.1 does not exempt (it exempts a hidden annotation, a Popup "
-            + "and one outside the crop box), and the page's /Tabs entry is not /S. PDF/UA-1 requires /Tabs /S on such a "
+            "Page 1 has an /Annots entry that is not shown to be exempt under ISO 14289-1, 7.18.1 (it exempts a hidden "
+            + "annotation, a Popup and one outside the crop box), and the page's /Tabs entry is not /S. PDF/UA-1 requires /Tabs /S on such a "
             + "page, so that the tab order follows the structure (ISO 14289-1:2014, 7.18.3). Set the page's /Tabs entry to /S.",
             message);
     }
@@ -126,6 +135,14 @@ public sealed class UaAnnotationExemptionTests
     public void ABrokenAnnotationUnderTabsSIsNotReportedForTheTabOrder()
     {
         var bytes = Build("<< /Type /Annot /Subtype }", "<< >>", Boxes + " /Tabs /S", "[5 0 R]");
+
+        Assert.Empty(TabsMessages(bytes));
+    }
+
+    [Fact]
+    public void APageWithoutAnnotsIsPassedOverWhateverItsTabsHolds()
+    {
+        var bytes = Build("<< >>", "<< /Type }", Boxes + " /Tabs 8 0 R", annots: "");
 
         Assert.Empty(TabsMessages(bytes));
     }
@@ -225,7 +242,7 @@ public sealed class UaAnnotationExemptionTests
             "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked true >> /StructTreeRoot 4 0 R "
                 + "/ViewerPreferences << /DisplayDocTitle true >> /Metadata 7 0 R" + acroForm + " >>",
             secondPage ? "<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 >>" : "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            $"<< /Type /Page /Parent 2 0 R {boxes} /Annots {annots} >>",
+            $"<< /Type /Page /Parent 2 0 R {boxes}{(annots.Length == 0 ? "" : " /Annots " + annots)} >>",
             mark ? "<< /Type /StructTreeRoot /K [6 0 R] /ParentTree << /Nums [0 6 0 R] >> >>" : "<< /Type /StructTreeRoot /K [] >>",
             annotation,
             mark ? "<< /Type /StructElem /S /Annot /P 4 0 R /Pg 3 0 R /K [ << /Type /OBJR /Obj 5 0 R >> ] >>" : "<< >>",

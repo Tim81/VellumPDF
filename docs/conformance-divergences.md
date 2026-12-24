@@ -236,6 +236,9 @@ rectangle is outside the crop box or whose subtype is Popup. veraPDF 1.30.4 appl
 tests and not the third: it reports a Popup under 7.18.1-1 and 7.18.1-2. Its test for 7.18.3-1 applies none of them: it
 reports a page without `Tabs` whose annotations are all exempt. This library reports neither.
 
+A page without `Tabs` whose `Annots` holds only a null is not reported by this library. veraPDF has not been asked about
+such a page yet; `UaAnnotationExemptionTests` asks it.
+
 Checkable: yes, both sides, with `UaAnnotationExemptionTests`. The clause side rests on the held copy.
 
 ---

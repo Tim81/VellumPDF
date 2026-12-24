@@ -33,6 +33,10 @@ internal sealed class UaTabsRule : IConformanceRule
         {
             number++;
 
+            // Looked at without resolving: a page without annotations is passed over whatever its /Tabs holds.
+            if (page.Get(PdfName.Annots) is null)
+                continue;
+
             // /Tabs is NOT an inheritable page attribute — ISO 32000-1 §7.7.3.4 / Table 31 lists only
             // Resources, MediaBox, CropBox and Rotate as inheritable. It must therefore be read from
             // the page object itself; a value set on an ancestor /Pages node does not satisfy it.
@@ -43,8 +47,8 @@ internal sealed class UaTabsRule : IConformanceRule
                 continue;
 
             context.Report(RuleId, Clause, PreflightSeverity.Error,
-                $"Page {number} has an /Annots entry that ISO 14289-1, 7.18.1 does not exempt (it exempts a hidden annotation, "
-                + "a Popup and one outside the crop box), and the page's /Tabs entry is not /S. PDF/UA-1 requires /Tabs /S "
+                $"Page {number} has an /Annots entry that is not shown to be exempt under ISO 14289-1, "
+                + "7.18.1 (it exempts a hidden annotation, a Popup and one outside the crop box), and the page's /Tabs entry is not /S. PDF/UA-1 requires /Tabs /S "
                 + "on such a page, so that the tab order follows the structure (ISO 14289-1:2014, 7.18.3). Set the page's "
                 + "/Tabs entry to /S.");
         }
