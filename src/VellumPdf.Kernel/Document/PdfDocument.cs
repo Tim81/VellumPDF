@@ -150,7 +150,14 @@ public sealed partial class PdfDocument : IDisposable
     /// PDF/A-2a additionally implies <see cref="Tagged"/> = true.
     /// </summary>
     /// <remarks>
-    /// <b>A ToUnicode value of U+FEFF, U+FFFE or U+0000 is written as another character under
+    /// <b>A level is a claim, and setting it does not validate the document.</b> The save writes the
+    /// identification whether or not the file meets the standard. It checks some rules, not all of
+    /// them: a save that succeeds is no proof of conformance. For example, text that a
+    /// <see cref="Canvas.PdfCanvas"/> shows in a Standard 14 font is saved under a PDF/A level and
+    /// under PDF/UA-1, although that font is not embedded and ISO 19005-2, 6.2.11.4.1, and ISO
+    /// 14289-1, 7.21.4.1, require embedding. To check a saved file, run <c>PdfPreflight.Validate</c>
+    /// from the VellumPdf.Conformance package, or another validator.
+    /// <para><b>A ToUnicode value of U+FEFF, U+FFFE or U+0000 is written as another character under
     /// PDF/A-2u, PDF/A-2a and PDF/UA-1.</b> ISO 19005-2, 6.2.11.7.2, and ISO 14289-1, 7.21.7, allow
     /// no such value, so a glyph that only U+FEFF reaches is named U+2060, the word joiner, and one
     /// that only U+FFFE or U+0000 reaches is named U+FFFD. The save does not refuse the text and
@@ -159,7 +166,7 @@ public sealed partial class PdfDocument : IDisposable
     /// not every character the font's cmap maps: a glyph that another such character also reaches
     /// keeps that character's entry, and when several of these three characters share a glyph it
     /// gets one entry, for the lowest, so U+0000 and U+FEFF on one glyph give U+FFFD. PDF/A-2b and
-    /// no claim keep the font's own mapping, and a Kernel caller gets no report.
+    /// no claim keep the font's own mapping, and a Kernel caller gets no report.</para>
     /// <para><b>Do not pass</b> U+FEFF, which is also a byte order mark, as text under these
     /// claims; remove it first.</para>
     /// <para><b>PDF/UA-1 is stamped whether or not the document meets it.</b> Without a title, which
