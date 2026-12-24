@@ -178,7 +178,8 @@ public sealed class PageLabelRange
     /// <see cref="RunningBand.EffectiveHeight"/> is not a finite number of at least 5e-6, the floor a
     /// run's font size has. A zoned band's runs were checked when its zones were built.
     /// The save, before any layout, throws <see cref="InvalidOperationException"/> naming the range for
-    /// a zoned band whose logos do not fit; for a band set in a Standard 14 font that can draw text
+    /// a zoned band whose logos do not fit or whose height cannot hold its
+    /// text, rule and edge gap; for a band set in a Standard 14 font that can draw text
     /// while the document claims PDF/A or PDF/UA; and for a band that has text and whose style links
     /// to a URI under a PDF/UA-1 claim. The check reads the template, so a template with any character
     /// that is not white space is refused even when the draw would write no link over it, such as a

@@ -201,7 +201,7 @@ internal static class GeneratedContents
             anchors[n] = anchor;
         }
 
-        toc.SetEntries(paragraphs, titles, anchors, generated);
+        toc.SetEntries(paragraphs, titles, anchors, generated, [.. listed.Select(l => l.Heading.Element.Level)]);
     }
 
     private static TextStyle StyleOf(TableOfContents element, int level) =>

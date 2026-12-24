@@ -42,6 +42,10 @@ internal abstract class EntryBlockRenderer : IRenderer, IPageBreakSource, ISpace
     /// <summary>The gap after the block.</summary>
     protected abstract double SpaceAfter { get; }
 
+    /// <summary>Whether an entry is kept on the page of the one after it. False for the last
+    /// entry.</summary>
+    protected virtual bool KeptWithNext(int entry) => false;
+
     /// <summary>What an entry is called in the reason an entry that no page holds is refused with.</summary>
     protected abstract string Describe(int entry);
 
@@ -77,9 +81,54 @@ internal abstract class EntryBlockRenderer : IRenderer, IPageBreakSource, ISpace
         var entries = Entries;
         var area = context.Area;
         placed = [];
+        var i = Place(start, entries.Count, context, area, placed);
+        if (i < entries.Count)
+        {
+            var kept = PageEnd(start, i, context);
+            if (kept < i) placed.RemoveRange(kept - start, i - kept);
+            i = kept;
+        }
+
+        if (placed.Count == 0)
+            return LayoutResult.Nothing(
+                $"{Describe(start)} does not fit on an empty page, and an entry is never split between pages.");
+
+        var occupied = new LayoutBox(area.X, area.Y, area.Width, placed[^1].Box.Bottom - area.Y);
+        if (i >= entries.Count) return LayoutResult.Full(occupied);
+
+        return LayoutResult.Partial(occupied, new EntryBlockPiece(placed, this), new EntryBlockPiece(this, i));
+    }
+
+    // Where a piece ends whose room ran out before entry `end`: there, or before the group the page
+    // end would divide, a group being entries each kept with the next. A group no empty page holds
+    // is placed where it falls, as a keep-with-next run is (DocumentRenderer.ResolveKeepRun). So is
+    // a group that starts the piece. For a later piece that is a page top. For the block's first
+    // piece it is the group of the table's first line (where the levels start 0, 0, 1 that line
+    // alone, and the two after it are kept): it is not kept, so that moving it never leaves the
+    // element above the block alone. A piece is therefore never emptied here. Nothing is reported.
+    private int PageEnd(int start, int end, LayoutContext context)
+    {
+        if (end == start || !KeptWithNext(end - 1)) return end;
+
+        var first = end - 1;
+        while (first > start && KeptWithNext(first - 1)) first--;
+        if (first == start) return end;
+
+        var last = end;
+        while (KeptWithNext(last)) last++;
+
+        var fresh = context.FreshPageArea ?? context.Area;
+        return Place(first, last + 1, context, fresh, []) > last ? first : end;
+    }
+
+    // Lays entries `start` up to `stop` out in `area`, adds each that fits whole to `placed`, and
+    // returns the first that did not, or `stop`.
+    private int Place(int start, int stop, LayoutContext context, LayoutBox area, List<Placed> placed)
+    {
+        var entries = Entries;
         var used = 0.0;
         var i = start;
-        for (; i < entries.Count; i++)
+        for (; i < stop; i++)
         {
             // The gap after the entry before, spent when it fits below it. One that does not fit
             // ends the piece and is dropped, as the document drops one at a page end.
@@ -106,14 +155,7 @@ internal abstract class EntryBlockRenderer : IRenderer, IPageBreakSource, ISpace
             used = box.Bottom - area.Y;
         }
 
-        if (placed.Count == 0)
-            return LayoutResult.Nothing(
-                $"{Describe(start)} does not fit on an empty page, and an entry is never split between pages.");
-
-        var occupied = new LayoutBox(area.X, area.Y, area.Width, placed[^1].Box.Bottom - area.Y);
-        if (i >= entries.Count) return LayoutResult.Full(occupied);
-
-        return LayoutResult.Partial(occupied, new EntryBlockPiece(placed, this), new EntryBlockPiece(this, i));
+        return i;
     }
 }
 

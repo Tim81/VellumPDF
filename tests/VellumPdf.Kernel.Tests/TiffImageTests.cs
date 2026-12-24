@@ -1334,7 +1334,7 @@ public sealed class TiffImageTests
     /// Minimal PackBits encoder: encodes data as a single literal run.
     /// For runs up to 128 bytes, header = count-1; for larger data, splits into 128-byte chunks.
     /// </summary>
-    private static byte[] PackBitsEncode(byte[] data)
+    internal static byte[] PackBitsEncode(byte[] data)
     {
         using var ms = new MemoryStream();
         var pos = 0;
@@ -1357,7 +1357,7 @@ public sealed class TiffImageTests
     /// triggers the KwKwK decoder path on highly repetitive input.
     /// Resets the table (emits ClearCode) when the table fills to 4096 entries.
     /// </summary>
-    private static byte[] TiffLzwEncode(byte[] input)
+    internal static byte[] TiffLzwEncode(byte[] input)
     {
         const int clearCode = 256;
         const int eoiCode = 257;
