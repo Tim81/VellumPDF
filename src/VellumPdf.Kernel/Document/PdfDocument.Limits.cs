@@ -401,8 +401,9 @@ public sealed partial class PdfDocument
     }
 
     // A link with no rectangle, or with a number that is not finite among those that are written, fails in the
-    // write with an exception of its own, so no check before the write judges it. DestLeft and DestTop are
-    // written only when `writesDestination`: no Uri, no DestName and a destination page of this document.
+    // write with an exception of its own, so the size check and the flag check leave it to the
+    // write. DestLeft and DestTop are written only when `writesDestination`: no Uri, no DestName and a
+    // destination page of this document.
     private static bool FailsWhereItIsWritten(PdfLinkAnnotation? link, bool writesDestination) =>
         link?.Rect is not { } r
         || !double.IsFinite(r.LlX) || !double.IsFinite(r.LlY) || !double.IsFinite(r.UrX) || !double.IsFinite(r.UrY)
