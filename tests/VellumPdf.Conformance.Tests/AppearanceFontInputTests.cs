@@ -344,6 +344,14 @@ public sealed class AppearanceFontInputTests
             _pages.Add(Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]{entries} >>"));
         }
 
+        public void PageInMode3(int font, string text)
+        {
+            var content = AddStream("", Encoding.ASCII.GetBytes($"BT 3 Tr /F 12 Tf 100 500 Td ({text}) Tj ET"));
+            _pages.Add(Add(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                + $"/Resources << /Font << /F {font} 0 R >> >> /Contents {content} 0 R >>"));
+        }
+
         public void PageListing(string annots)
             => _pages.Add(Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [{annots}] >>"));
 

@@ -411,7 +411,7 @@ internal static class ContentStreamUsage
         {
             return read();
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
         {
             return default;
         }

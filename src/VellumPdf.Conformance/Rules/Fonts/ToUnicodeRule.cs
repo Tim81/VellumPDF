@@ -22,7 +22,11 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// derivable from a standard encoding, and Type 0 fonts using a predefined non-Identity CMap, are
 /// mappable without a <c>/ToUnicode</c> entry and are not checked here.
 /// <para>
-/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont"/> gives: the ones a
+/// A Type 0 font whose descendant's <c>CIDSystemInfo</c> is Adobe-GB1, Adobe-CNS1, Adobe-Japan1 or
+/// Adobe-Korea1 needs no <c>/ToUnicode</c>: 6.2.11.7.2 exempts those collections.
+/// </para>
+/// <para>
+/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont(Action{PdfDictionary})"/> gives: the ones a
 /// <c>Tf</c> operator selects in page content (issue #118), and the ones a normal annotation
 /// appearance shows a glyph with (#952). Fonts present in <c>/Resources /Font</c> but never selected
 /// are not checked, and neither are fonts used only within form XObjects, Type 3 glyph procedures,
@@ -36,6 +40,10 @@ internal sealed class ToUnicodeRule : IConformanceRule
     public string Clause => "ISO 19005-2:2011, 6.2.11.7.2";
 
     private static readonly PdfName _toUnicode = new("ToUnicode");
+    private static readonly PdfName _descendantFonts = new("DescendantFonts");
+    private static readonly PdfName _cidSystemInfo = new("CIDSystemInfo");
+    private static readonly PdfName _registry = new("Registry");
+    private static readonly PdfName _ordering = new("Ordering");
 
     public void Evaluate(PreflightContext context)
     {
@@ -50,7 +58,7 @@ internal sealed class ToUnicodeRule : IConformanceRule
 
             // A valid /ToUnicode is a CMap *stream*; a missing, null, non-stream, or predefined
             // /Identity (a name, not a stream) value provides no real mapping and is rejected.
-            if (context.ResolveStream(font.Get(_toUnicode)) is null)
+            if (context.ResolveStream(font.Get(_toUnicode)) is null && !HasExemptCollection(context, font))
             {
                 var name = (font.Get(PdfName.BaseFont) as PdfName)?.Value;
                 var which = name is null ? "A Type0 font" : $"The Type0 font /{name}";
@@ -63,4 +71,21 @@ internal sealed class ToUnicodeRule : IConformanceRule
             }
         });
     }
+
+    // 6.2.11.7.2 exempts a Type 0 font whose descendant uses one of these collections.
+    private static bool HasExemptCollection(PreflightContext context, PdfDictionary font)
+        => ContentStreamUsage.OrNull(() =>
+            context.Resolve(font.Get(_descendantFonts)) is PdfArray { Count: > 0 } descendants
+            && context.Resolve(descendants[0]) is PdfDictionary cidFont
+            && context.Resolve(cidFont.Get(_cidSystemInfo)) is PdfDictionary info
+            && Text(context, info.Get(_registry)) == "Adobe"
+            && Text(context, info.Get(_ordering)) is "GB1" or "CNS1" or "Japan1" or "Korea1");
+
+    private static string? Text(PreflightContext context, PdfObject? value)
+        => context.Resolve(value) switch
+        {
+            PdfLiteralString literal => System.Text.Encoding.Latin1.GetString(literal.Bytes.Span),
+            PdfHexString hex => System.Text.Encoding.Latin1.GetString(hex.Bytes.Span),
+            _ => null,
+        };
 }

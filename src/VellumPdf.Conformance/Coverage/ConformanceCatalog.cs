@@ -240,9 +240,8 @@ public static class ConformanceCatalog
             "An Interpolate true image drawn from a form XObject, and an inline image with /I " +
             "true, pass here and fail veraPDF (#418).",
         ["6.2.11.7.2-1"] =
-            "Only Type 0 fonts using Identity-H or Identity-V that page content selects with Tf, or that a normal annotation appearance " +
-            "shows, " +
-            "are checked: a Type 3 font with glyph names outside the Adobe Glyph List and no " +
+            "Only Type 0 fonts using Identity-H or Identity-V that page content selects with Tf, or that " +
+            "a normal annotation appearance shows, are checked: a Type 3 font with glyph names outside the Adobe Glyph List and no " +
             "/ToUnicode passes here and fails veraPDF, and so does an Identity-H font with no " +
             "/ToUnicode shown inside a form XObject (#418).",
         ["6.2.11.8-1"] =

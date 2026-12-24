@@ -36,7 +36,7 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// clauses 6.2.11.2-6, 6.2.11.6-2, and 6.2.11.6-3; corrupting a composite font's descendant
 /// reproduces 6.2.11.2-2 and 6.2.11.3.2-1.
 /// <para>
-/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont"/> gives: the ones a
+/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont(Action{PdfDictionary})"/> gives: the ones a
 /// <c>Tf</c> operator selects in page content (issue #118), and the ones a normal annotation
 /// appearance shows a glyph with (#952). Fonts present in <c>/Resources /Font</c> but never selected
 /// are not checked, and neither are fonts used only within form XObjects, Type 3 glyph procedures,

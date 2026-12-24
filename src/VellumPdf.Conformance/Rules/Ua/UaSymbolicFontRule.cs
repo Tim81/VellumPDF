@@ -15,8 +15,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <c>isSymbolic == false || Encoding == null</c> (clause 7.21.6, testNumber 3). It was written
 /// from veraPDF's PDF/UA-1 profile and checked against veraPDF, before ISO 14289-1 was held. The
 /// 2026-11-21 audit against the clause text (#428) found the predicate matches the clause and the
-/// scope narrower: the clause is not limited to used fonts, and this rule skips fonts page content
-/// does not select and fonts used only in forms.
+/// scope narrower: the clause is not limited to used fonts, and this rule skips fonts that neither page
+/// content selects nor a normal appearance shows, and fonts used only in forms.
 /// <para>
 /// The rule fires only when the font's <c>/Subtype</c> is <c>TrueType</c> AND the font has a
 /// <c>/FontDescriptor</c> AND the Symbolic bit (bit 3, value 4) is set in the descriptor's
@@ -25,7 +25,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// value 32), is not flagged here — the non-symbolic encoding rules are testNumbers 2 and 4.
 /// </para>
 /// <para>
-/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont"/> gives: the ones a
+/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont(Action{PdfDictionary})"/> gives: the ones a
 /// <c>Tf</c> operator selects in page content (issue #118), and the ones a normal annotation
 /// appearance shows a glyph with (#952). Fonts present in <c>/Resources /Font</c> but never selected
 /// are not checked.

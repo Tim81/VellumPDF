@@ -27,7 +27,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// descendant (e.g. <c>CIDFontType0</c>) is also exempt.
 /// </para>
 /// <para>
-/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont"/> gives: the ones a
+/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont(Action{PdfDictionary})"/> gives: the ones a
 /// <c>Tf</c> operator selects in page content (issue #118), and the ones a normal annotation
 /// appearance shows a glyph with (#952). Fonts present in <c>/Resources /Font</c> but never selected
 /// are not checked.

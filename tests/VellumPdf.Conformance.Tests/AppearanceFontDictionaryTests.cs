@@ -9,6 +9,7 @@ using VellumPdf.Core;
 using VellumPdf.Document;
 using VellumPdf.Forms;
 using HandFile = VellumPdf.Conformance.Tests.AppearanceFontInputTests.HandFile;
+using KernelConformance = VellumPdf.Document.PdfConformance;
 
 namespace VellumPdf.Conformance.Tests;
 
@@ -61,8 +62,9 @@ public sealed class AppearanceFontDictionaryTests
         Assert.True(VeraPdfFails(bytes, rule));
     }
 
-    // Preflight judges an appearance font where a glyph is referenced. veraPDF also judges one selected
-    // for an empty string (D13); its mapping rule asks each glyph, so it has nothing to ask there.
+    // Preflight judges an appearance font where a glyph is referenced. veraPDF is expected to judge one
+    // selected for an empty string too (measured for embedding, D13); its mapping rule asks each glyph,
+    // so it should have nothing to ask there.
     [Theory]
     [MemberData(nameof(Fonts))]
     public void AFontSelectedForAnEmptyStringIsNotJudged(string font)
@@ -147,8 +149,8 @@ public sealed class AppearanceFontDictionaryTests
         Assert.EndsWith(Suffix(1, finding.Clause), finding.Message, StringComparison.Ordinal);
     }
 
-    // The rollover and down appearances are not read (#450). The expectation for veraPDF is what
-    // veraPDF 1.30.4 answers on this file.
+    // The rollover and down appearances are not read (#450). veraPDF 1.30.4 is expected, from its model
+    // of an annotation, to report the font there.
     [Theory]
     [InlineData("R")]
     [InlineData("D")]
@@ -172,24 +174,29 @@ public sealed class AppearanceFontDictionaryTests
     }
 
     // The library writes its field appearances in Standard 14 fonts and, with no claim, ZapfDingbats.
-    public static TheoryData<string, PdfConformance, PdfConformance> SavedFields
+    public static TheoryData<string, KernelConformance, PdfConformance> SavedFields
     {
         get
         {
-            var data = new TheoryData<string, PdfConformance, PdfConformance>();
+            var data = new TheoryData<string, KernelConformance, PdfConformance>();
             string[] fields =
             [
                 "text", "multiline text", "empty text", "check box on", "check box off", "radio group",
                 "combo box", "list box", "push button",
             ];
-            PdfConformance[] levels =
-                [PdfConformance.PdfA2b, PdfConformance.PdfA2u, PdfConformance.PdfA2a, PdfConformance.PdfUA1];
+            (KernelConformance Claim, PdfConformance Level)[] levels =
+            [
+                (KernelConformance.PdfA2b, PdfConformance.PdfA2B),
+                (KernelConformance.PdfA2u, PdfConformance.PdfA2U),
+                (KernelConformance.PdfA2a, PdfConformance.PdfA2A),
+                (KernelConformance.PdfUA1, PdfConformance.PdfUA1),
+            ];
             foreach (var field in fields)
             {
-                foreach (var level in levels)
+                foreach (var (claim, level) in levels)
                 {
-                    data.Add(field, level, level);
-                    data.Add(field, PdfConformance.None, level);
+                    data.Add(field, claim, level);
+                    data.Add(field, KernelConformance.None, level);
                 }
             }
 
@@ -200,12 +207,126 @@ public sealed class AppearanceFontDictionaryTests
     [Theory]
     [MemberData(nameof(SavedFields))]
     public void AFieldThisLibraryWritesGetsNoFindingForItsFontDictionaries(
-        string field, PdfConformance claim, PdfConformance validated)
+        string field, KernelConformance claim, PdfConformance validated)
     {
         var found = Found(Saved(field, claim), validated);
 
         Assert.DoesNotContain(found, a => a.Message.Contains(InAppearance, StringComparison.Ordinal));
         Assert.DoesNotContain(found, a => a.Message.StartsWith("Rule evaluation failed", StringComparison.Ordinal));
+    }
+
+    // ISO 19005-2, 6.2.11.7.2 exempts these collections from the ToUnicode entry.
+    [Theory]
+    [InlineData("GB1", false)]
+    [InlineData("CNS1", false)]
+    [InlineData("Japan1", false)]
+    [InlineData("Japan1", true)]
+    [InlineData("Korea1", false)]
+    public void ATypeZeroFontOfAnExemptCollectionNeedsNoToUnicode(string ordering, bool inAppearance)
+    {
+        var file = new HandFile();
+        var font = Type0(
+            file, "/Identity-H", CidFont(file, "DejaVuSans", Program(file), "/CIDToGIDMap /Identity", ordering: ordering));
+        if (inAppearance)
+            file.Page(annots: [file.Stamp(font, "AA")]);
+        else
+            file.Page(font, "AA");
+        var bytes = file.ToBytes();
+        var rule = Rule("Identity with no ToUnicode");
+
+        Assert.DoesNotContain(Found(bytes, rule.Level), a => a.RuleId == rule.Id);
+        Assert.False(VeraPdfFails(bytes, rule));
+    }
+
+    // 7.21.6 asks the cmap entries of a font "used for rendering" (D14).
+    [Theory]
+    [InlineData("appearance in mode 3", false, true)]
+    [InlineData("appearance", true, true)]
+    [InlineData("mode 3 first, then visible", true, true)]
+    [InlineData("page in mode 3", true, true)]
+    public void ASymbolOnlyCmapIsReportedWhereTheFontIsRendered(string input, bool reported, bool reportedByVeraPdf)
+    {
+        var file = new HandFile();
+        var font = TrueType(file, SymbolOnlyProgram(file), flags: 32, "/WinAnsiEncoding");
+        switch (input)
+        {
+            case "appearance in mode 3":
+                file.Page(annots: [file.Stamp(font, "A", mode: 3)]);
+                break;
+            case "appearance":
+                file.Page(annots: [file.Stamp(font, "A")]);
+                break;
+            case "mode 3 first, then visible":
+                file.Page(annots: [file.Stamp(font, "A", mode: 3), file.Stamp(font, "A")]);
+                break;
+            default:
+                file.PageInMode3(font, "A");
+                break;
+        }
+
+        var bytes = file.ToBytes();
+
+        Assert.Equal(reported, Found(bytes, PdfConformance.PdfUA1).Any(a => a.RuleId == "ISO14289-1:7.21.6-1"));
+        Assert.Equal(
+            reportedByVeraPdf,
+            VeraPdfFails(bytes, (PdfConformance.PdfUA1, "ISO14289-1:7.21.6-1", "7.21.6", 1)));
+    }
+
+    // Fonts with nothing wrong in them for the nine rules.
+    [Theory]
+    [InlineData("Type 0", PdfConformance.PdfA2U)]
+    [InlineData("Type 0", PdfConformance.PdfUA1)]
+    [InlineData("Type 1 subset", PdfConformance.PdfUA1)]
+    public void AConformingCompositeOrType1FontGetsNoFinding(string kind, PdfConformance level)
+    {
+        var file = new HandFile();
+        int font;
+        if (kind == "Type 0")
+        {
+            var map = file.AddStream("", Encoding.ASCII.GetBytes(
+                "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Adobe-Identity-UCS def "
+                + "/CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <4141> "
+                + "<0041> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end"));
+            var cid = CidFont(file, "DejaVuSans", Program(file), "/CIDToGIDMap /Identity");
+            font = file.Add(
+                "<< /Type /Font /Subtype /Type0 /BaseFont /DejaVuSans /Encoding /Identity-H "
+                + $"/DescendantFonts [{cid} 0 R] /ToUnicode {map} 0 R >>");
+        }
+        else
+        {
+            var (bytes, length1, length2, length3) = Type1FontAsset.ToFontFile();
+            var program = file.AddStream(
+                string.Create(
+                    CultureInfo.InvariantCulture, $"/Length1 {length1} /Length2 {length2} /Length3 {length3}"),
+                bytes);
+            var names = Type1Glyphs.TryEnumerate(bytes, length1)!;
+            font = Type1(file, program, string.Concat(names.Select(n => "/" + n)));
+        }
+
+        file.Page(annots: [file.Stamp(font, "AA")]);
+
+        Assert.DoesNotContain(Found(file.ToBytes(), level), a => a.Message.Contains(InAppearance, StringComparison.Ordinal));
+    }
+
+    // DejaVu with its cmap header cut down to one Microsoft Symbol (3,0) record.
+    private static int SymbolOnlyProgram(HandFile file)
+    {
+        using var asset = typeof(OracleCorpus).Assembly.GetManifestResourceStream("DejaVuSans.ttf")!;
+        using var copy = new MemoryStream();
+        asset.CopyTo(copy);
+        var font = copy.ToArray();
+        var tables = (font[4] << 8) | font[5];
+        for (var i = 0; i < tables; i++)
+        {
+            var record = 12 + (i * 16);
+            if (Encoding.ASCII.GetString(font, record, 4) != "cmap")
+                continue;
+            var cmap = (font[record + 8] << 24) | (font[record + 9] << 16) | (font[record + 10] << 8) | font[record + 11];
+            byte[] header = [0, 1, 0, 3, 0, 0];
+            header.CopyTo(font, cmap + 2);
+        }
+
+        return file.AddStream(string.Create(CultureInfo.InvariantCulture, $"/Length1 {font.Length}"), font);
     }
 
     private const string InAppearance = "The font is used in the appearance of an annotation";
@@ -216,8 +337,8 @@ public sealed class AppearanceFontDictionaryTests
 
     private static (PdfConformance Level, string Id, string Clause, int Test) Rule(string font) => font switch
     {
-        "no Type" => (PdfConformance.PdfA2b, "ISO19005-2:6.2.11.2-type", "6.2.11.2", 1),
-        "Identity with no ToUnicode" => (PdfConformance.PdfA2u, "ISO19005-2:6.2.11.7.2-tounicode", "6.2.11.7.2", 1),
+        "no Type" => (PdfConformance.PdfA2B, "ISO19005-2:6.2.11.2-type", "6.2.11.2", 1),
+        "Identity with no ToUnicode" => (PdfConformance.PdfA2U, "ISO19005-2:6.2.11.7.2-tounicode", "6.2.11.7.2", 1),
         "CIDSystemInfo" => (PdfConformance.PdfUA1, "ISO14289-1:7.21.3.1-1", "7.21.3.1", 1),
         "CMap name" => (PdfConformance.PdfUA1, "ISO14289-1:7.21.3.3-1", "7.21.3.3", 1),
         "no CIDToGIDMap" => (PdfConformance.PdfUA1, "ISO14289-1:7.21.3.2-1", "7.21.3.2", 1),
@@ -313,12 +434,13 @@ public sealed class AppearanceFontDictionaryTests
     }
 
     private static int CidFont(
-        HandFile file, string name, int program, string entries, string descriptorEntries = "")
+        HandFile file, string name, int program, string entries, string descriptorEntries = "",
+        string ordering = "Identity")
     {
         var descriptor = Descriptor(file, name, 4, $"/FontFile2 {program} 0 R {descriptorEntries}");
         return file.Add(
             $"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} "
-            + "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+            + $"/CIDSystemInfo << /Registry (Adobe) /Ordering ({ordering}) /Supplement 0 >> "
             + $"/FontDescriptor {descriptor} 0 R {entries} >>");
     }
 
@@ -326,7 +448,7 @@ public sealed class AppearanceFontDictionaryTests
         $"<< /Type /Font /Subtype /Type0 /BaseFont /DejaVuSans /Encoding {encoding} "
         + $"/DescendantFonts [{cidFont} 0 R] >>");
 
-    private static byte[] Saved(string field, PdfConformance claim)
+    private static byte[] Saved(string field, KernelConformance claim)
     {
         using var d = new PdfDocument { Tagged = true, Language = "en-US", Conformance = claim };
         d.Info.Title = "Field fonts";
@@ -397,8 +519,8 @@ public sealed class AppearanceFontDictionaryTests
     {
         var (profile, name) = rule.Level switch
         {
-            PdfConformance.PdfA2b => ("2b", "PDF/A-2b validation profile"),
-            PdfConformance.PdfA2u => ("2u", "PDF/A-2u validation profile"),
+            PdfConformance.PdfA2B => ("2b", "PDF/A-2b validation profile"),
+            PdfConformance.PdfA2U => ("2u", "PDF/A-2u validation profile"),
             _ => ("ua1", "PDF/UA-1 validation profile"),
         };
 

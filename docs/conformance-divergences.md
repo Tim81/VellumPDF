@@ -21,12 +21,12 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other six are not gated. D4's correction moves toward the
+per-rule comparison in #419. The other seven are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds. D13
-is a finding veraPDF gives and this library does not.
+and D14 are findings veraPDF gives and this library does not.
 
 ---
 
@@ -87,7 +87,7 @@ Checkable: the PDF/UA-1 half, yes. The PDF/A-2 half rests on the viewer.
 
 The clause scopes embedding to fonts "used for rendering", and its NOTE 2 exempts a font referenced
 solely in text rendering mode 3, which is invisible. veraPDF exempts it too. This library exempts
-it in annotation appearances and not in page content, where `FontEmbeddingRule` enumerates through `PreflightContext.EnumerateUsedFonts()`, and that
+it in annotation appearances and not in page content, where `FontEmbeddingRule` enumerates through `PreflightContext.EnumerateUsedFontEntries()`, and that
 set is populated in `ContentStreamUsage` on the `Tf` operator alone, with no reference to the
 rendering mode the same pass already tracks.
 
@@ -227,7 +227,9 @@ standard on 2026-12-22 and is not held, so the clause side is a reading, not a q
 
 ## D13 — A font selected for an empty string in an annotation appearance
 
-- Rules: `UaFontEmbeddingRule`, `FontEmbeddingRule`
+- Rules: `UaFontEmbeddingRule`, `FontEmbeddingRule`, and for appearance fonts the font dictionary
+  rules: `FontStructureRule`, `ToUnicodeRule`, `UaCMapRule`, `UaCidSetRule`, `UaCidSystemInfoRule`,
+  `UaCidToGidMapRule`, `UaSymbolicFontRule`, `UaTrueTypeCmapRule`, `UaType1CharSetRule`
 - Clauses: ISO 14289-1 7.21.4.1, ISO 19005-2 6.2.11.4.1
 - Status: not gated
 
@@ -237,7 +239,8 @@ string references no glyph. veraPDF 1.30.4 reports 7.21.4.1-1 (PDF/UA-1) and 6.2
 all the same for a text field without text, saved with no claim, whose appearance selects Helvetica
 and shows `()`. This library reports no finding for that appearance. For ISO 19005-2, which is not
 held, this rests on a reading of 6.2.11.4.1 by which a font is used where a content stream references
-one of its glyphs. The font dictionary checks that read appearances (#952) use the same test.
+one of its glyphs. The font dictionary checks that read appearances (#952) use the same test. What veraPDF does was
+measured for the two embedding rules.
 
 A file that has to pass veraPDF as well:
 
@@ -251,6 +254,24 @@ Helvetica, which is not embedded, so both tools then report the font.
 
 Checkable: the veraPDF side, yes, with `UaFieldAppearanceFontTests`. The PDF/UA-1 clause rests on
 the held copy of ISO 14289-1, and the PDF/A-2 half on a reading.
+
+---
+
+## D14 — A cmap requirement for text that is not rendered
+
+- Rule: `UaTrueTypeCmapRule` (7.21.6-1)
+- Clause: ISO 14289-1 7.21.6
+- Status: not gated
+
+The first paragraph of 7.21.6 asks for non-symbolic cmap entries in the embedded program of "all
+non-symbolic TrueType fonts used for rendering", and NOTE 2 of 7.21.4.1 says that a font used in
+rendering mode 3 only is not rendered. veraPDF 1.30.4's test for 7.21.6-1 has no condition on the
+rendering mode. For a font that only annotation appearances show, this library reports 7.21.6-1
+where one of them shows a glyph in a mode other than 3. A font that page content selects is reported
+in every mode, as before.
+
+Checkable: the veraPDF side, yes, with `AppearanceFontDictionaryTests`. The clause rests on the held
+copy of ISO 14289-1.
 
 ---
 

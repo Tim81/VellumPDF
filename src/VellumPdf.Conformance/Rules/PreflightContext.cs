@@ -15,7 +15,7 @@ namespace VellumPdf.Conformance.Rules;
 internal sealed class PreflightContext
 {
     private readonly List<PreflightAssertion> _assertions;
-    private List<(object Key, PdfDictionary Font, int Page)>? _appearanceFonts;
+    private List<(object Key, PdfDictionary Font, int Page, bool Rendered)>? _appearanceFonts;
     private int? _appearancePage;
 
     internal PreflightContext(
@@ -387,19 +387,32 @@ internal sealed class PreflightContext
     /// <see cref="ContentStreamUsage.AnalyzeAppearances"/> describes: a font is taken where the stream
     /// shows at least one glyph with it, in any rendering mode. A finding that
     /// <paramref name="check"/> reports for such a font says so and names the page. Where
-    /// <paramref name="check"/> throws on such a font, that font is skipped. Fonts used only within
-    /// form XObjects, Type 3 glyph procedures, or a rollover or down appearance are not given (#450).
+    /// <paramref name="check"/> throws on such a font, that font is skipped, except for the exceptions
+    /// <see cref="PdfPreflight"/> lets through from any rule. A font written as a reference is given
+    /// once. A font written directly in a page's resources is given for each page that selects it.
+    /// A font is named by the <c>Tf</c> operator only: the <c>/Font</c> entry of an ExtGState set with
+    /// <c>gs</c> is not followed, so glyphs shown with it count for the font the last <c>Tf</c> set.
+    /// Fonts used only within form XObjects, Type 3 glyph procedures, or a rollover or down
+    /// appearance are not given (#450).
     /// </remarks>
     public void ForEachShownFont(Action<PdfDictionary> check)
+        => ForEachShownFont((font, _) => check(font));
+
+    /// <summary>
+    /// <see cref="ForEachShownFont(Action{PdfDictionary})"/>, also saying whether the font counts as
+    /// used for rendering: a font that page content selects always does here, and a font that only
+    /// appearances show does where one of them shows a glyph with it in a rendering mode other than 3.
+    /// </summary>
+    public void ForEachShownFont(Action<PdfDictionary, bool> check)
     {
         var onPages = new HashSet<object>();
         foreach (var (entry, font) in EnumerateUsedFontEntries())
         {
             onPages.Add(ContentStreamUsage.FontKey(entry, font));
-            check(font);
+            check(font, true);
         }
 
-        foreach (var (key, font, page) in _appearanceFonts ??= ReadAppearanceFonts())
+        foreach (var (key, font, page, rendered) in _appearanceFonts ??= ReadAppearanceFonts())
         {
             if (onPages.Contains(key))
                 continue;
@@ -407,9 +420,9 @@ internal sealed class PreflightContext
             _appearancePage = page;
             try
             {
-                check(font);
+                check(font, rendered);
             }
-            catch (Exception e) when (e is not OutOfMemoryException)
+            catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
             {
                 // A damaged font object is skipped.
             }
@@ -421,10 +434,10 @@ internal sealed class PreflightContext
     }
 
     // The fonts that annotation appearances show a glyph with, each once, with the first page that does.
-    private List<(object Key, PdfDictionary Font, int Page)> ReadAppearanceFonts()
+    private List<(object Key, PdfDictionary Font, int Page, bool Rendered)> ReadAppearanceFonts()
     {
-        var found = new List<(object Key, PdfDictionary Font, int Page)>();
-        var keys = new HashSet<object>();
+        var found = new List<(object Key, PdfDictionary Font, int Page, bool Rendered)>();
+        var indexes = new Dictionary<object, int>();
         var read = new HashSet<object>();
         var pageNumber = 0;
         foreach (var page in EnumeratePages())
@@ -432,14 +445,24 @@ internal sealed class PreflightContext
             pageNumber++;
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
             {
+                var visible = ContentStreamUsage.ShownVisibly(usage, needsGlyph: true);
                 foreach (var name in ContentStreamUsage.ShownWithGlyph(usage))
                 {
                     var font = ContentStreamUsage.OrNull(() => fonts.Get(new PdfName(name)) is { } entry
                         && Resolve(entry) is PdfDictionary dictionary
                             ? Tuple.Create(ContentStreamUsage.FontKey(entry, dictionary), dictionary)
                             : null);
-                    if (font is not null && keys.Add(font.Item1))
-                        found.Add((font.Item1, font.Item2, pageNumber));
+                    if (font is null)
+                        continue;
+                    if (!indexes.TryGetValue(font.Item1, out var index))
+                    {
+                        indexes.Add(font.Item1, found.Count);
+                        found.Add((font.Item1, font.Item2, pageNumber, visible.Contains(name)));
+                    }
+                    else if (visible.Contains(name))
+                    {
+                        found[index] = found[index] with { Rendered = true };
+                    }
                 }
             }
         }
@@ -593,7 +616,8 @@ internal sealed class PreflightContext
     /// without this cut one
     /// 900,000-byte /Filter name shared by 400 pages retained 705.7 MiB (GC delta) of message text
     /// from a 990 KB file (measured in #403). 1024 characters is comfortably above the longest
-    /// message any rule composes on its own, remeasured on this branch at 408 characters in
+    /// message any rule composes on its own, remeasured on this branch at 408 characters, before the
+    /// sentence of about 150 characters that a finding on an appearance font adds, in
     /// A2aContentItemTaggingRule, whose message #418 rewrote twice; the runner-up is 385 in
     /// UaFormXObjectSemanticParentRule. It is short enough that a result list of thousands of
     /// findings stays a few megabytes.

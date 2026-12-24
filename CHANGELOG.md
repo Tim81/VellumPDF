@@ -1381,12 +1381,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **The font dictionary checks also judge fonts that only annotation appearances show (#952).** Under
-  PDF/A-2 these are the checks of 6.2.11.2, 6.2.11.3, 6.2.11.4.2, 6.2.11.6 and, under 2u and 2a,
+  PDF/A-2 these are the checks of 6.2.11.2, 6.2.11.3 (the `WMode` and `usecmap` checks of an
+  embedded CMap excepted), 6.2.11.4.2, 6.2.11.6 and, under 2u and 2a,
   the `ToUnicode` entry of a Type 0 font (6.2.11.7.2). Under PDF/UA-1 they are those of 7.21.3,
   7.21.4.2 and 7.21.6. A font is judged where the normal appearance of an annotation, hidden ones
-  included, shows at least one glyph with it, in any rendering mode. The finding names the page. A
-  damaged appearance font is skipped. Checks that read glyphs, widths and rollover or down
-  appearances are unchanged. Files with such a fault in an appearance font now fail preflight.
+  included, shows at least one glyph with it, in any rendering mode; the cmap check of 7.21.6-1
+  asks for a mode other than 3 (D14). The finding names the page. A damaged appearance font is
+  skipped. The checks of glyphs and widths still read page content only, and no check reads
+  rollover or down appearances. Files with such a fault in an appearance font now fail preflight.
+
+- **A Type 0 font of an Adobe CJK collection needs no `ToUnicode` under PDF/A (#952).** Preflight
+  reported a font with `Identity-H` or `Identity-V` and no `ToUnicode` entry under 2u and 2a also
+  where its CIDFont is Adobe-GB1, CNS1, Japan1 or Korea1, which 6.2.11.7.2 exempts. It no longer
+  does, on a page or in an appearance.
 
 - **PDF/UA-1 preflight reads the fonts of annotation appearances (#882).** A form field draws its
   text in an appearance stream, which the font embedding check (7.21.4.1) and the Unicode mapping
@@ -1394,7 +1401,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   not reported. Both now read the normal appearance of every annotation, hidden ones included, where
   the appearance stream has `/Font` resources of its own; a form drawn inside an appearance is still
   not read. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same appearances; the
-  other PDF/A font rules still read page content only. A finding for an appearance names the page,
+  glyph, width and CMap content checks still read page content only. A finding for an appearance names the page,
   and a font gives one finding. A damaged appearance is skipped. A font whose `ToUnicode` map does
   not decode gets no mapping verdict: where page content shows it, the check reads on and then
   reports that it failed, as before, and where only an appearance shows it, nothing is reported.
