@@ -14,6 +14,11 @@ public sealed class PdfPage
 {
     private readonly PdfDictionary _fontResources = new();
     private readonly List<(string ResourceName, PdfFontResource Font)> _pendingStandard14Fonts = [];
+    // The names the page's font dictionary will hold (#856), and the written form of each to the name itself.
+    private HashSet<string>? _fontNames;
+    private Dictionary<string, string>? _fontKeys;
+    // Stands for the canvas whose content the page keeps (#966). A token, so the page holds no canvas and its buffer.
+    private object? _contentCanvas;
     private readonly PdfDictionary _xObjectResources = new();
     private readonly PdfDictionary _extGStateResources = new();
     private readonly PdfDictionary _shadingResources = new();
@@ -65,6 +70,10 @@ public sealed class PdfPage
     /// <para>It discards as well where a long shown string is divided. Bytes set here are written as they are, so
     /// under a PDF/A-2 claim a string over 32,767 bytes in them is neither divided nor refused, even when they are the
     /// bytes this property returned. <b>Do not pass</b> one.</para>
+    /// <para>Setting it leaves the page's graphics states and shadings as they are, so a name such as
+    /// <c>GS1</c> or <c>Sh1</c> in bytes set here stands for the value of the canvas finished last on the
+    /// page, where that canvas used the name. <b>Do not pass</b> bytes joined from two canvases: every
+    /// canvas numbers these names from 1, so both parts are then drawn with one canvas's values.</para>
     /// </remarks>
     public byte[]? ContentBytes
     {
@@ -143,11 +152,38 @@ public sealed class PdfPage
         ContentLimits = contentLimits;
     }
 
+    // A different font name of this page that is written as the same bytes as this one, or null. The same name
+    // twice is one dictionary entry, and the later font replaces the earlier one, which leaves a valid file.
+    // Layout asks at every font selection, so a name the page already holds returns before the written form is made.
+    internal string? OtherFontNameWrittenAs(string name) =>
+        _fontNames is null || _fontNames.Contains(name) ? null : _fontKeys!.GetValueOrDefault(NameRules.WrittenForm(name));
+
+    internal void ClaimFontName(string name)
+    {
+        if ((_fontNames ??= new(StringComparer.Ordinal)).Add(name))
+            (_fontKeys ??= new(StringComparer.Ordinal)).TryAdd(NameRules.WrittenForm(name), name);
+    }
+
+    // How a refusal names this page. A page made with the public constructor belongs to no document and has no number.
+    internal string Describe()
+    {
+        for (var i = 0; Owner is not null && i < Owner.Pages.Count; i++)
+        {
+            if (ReferenceEquals(Owner.Pages[i], this))
+                return $"page {i + 1}";
+        }
+
+        return "the page";
+    }
+
     // Called by PdfCanvas.Finish() — the font dict itself is materialised as a shared
     // indirect object (once per face, document-wide) by PdfDocument.Save() before the
     // page dictionary is built; see RegisterFontRef and PendingStandard14Fonts below.
-    internal void RegisterStandard14FontUsage(string resourceName, PdfFontResource font) =>
+    internal void RegisterStandard14FontUsage(string resourceName, PdfFontResource font)
+    {
+        ClaimFontName(resourceName);
         _pendingStandard14Fonts.Add((resourceName, font));
+    }
 
     // Consumed by PdfDocument.Save() to allocate the shared font objects and wire them
     // in via RegisterFontRef.
@@ -165,9 +201,9 @@ public sealed class PdfPage
     /// Registers an inline /ExtGState entry (e.g. <c>&lt;&lt; /ca 0.5 &gt;&gt;</c>).
     /// Called by <see cref="Canvas.PdfCanvas"/> when setting alpha.
     /// </summary>
-    internal void RegisterExtGState(string resourceName, PdfDictionary stateDict)
+    internal void RegisterExtGState(string resourceName, PdfDictionary stateDict, object canvas)
     {
-        _extGStateResources.Set(new PdfName(resourceName), stateDict);
+        SetCanvasResource(_extGStateResources, resourceName, stateDict, canvas);
         _hasExtGState = true;
     }
 
@@ -175,10 +211,33 @@ public sealed class PdfPage
     /// Registers an inline /Shading entry for a gradient shading dictionary.
     /// Called by <see cref="Canvas.PdfCanvas"/> when painting a gradient.
     /// </summary>
-    internal void RegisterShading(string resourceName, PdfDictionary shadingDict)
+    internal void RegisterShading(string resourceName, PdfDictionary shadingDict, object canvas)
     {
-        _shadingResources.Set(new PdfName(resourceName), shadingDict);
+        SetCanvasResource(_shadingResources, resourceName, shadingDict, canvas);
         _hasShading = true;
+    }
+
+    // Every canvas numbers its states and shadings from 1. Once a canvas has been finished, its content is the
+    // page's, and another canvas may add a name but not replace the entry that content uses.
+    private void SetCanvasResource(PdfDictionary target, string resourceName, PdfDictionary value, object canvas)
+    {
+        var key = new PdfName(resourceName);
+        if (_contentCanvas is null || ReferenceEquals(_contentCanvas, canvas) || !target.TryGet(key, out _))
+            target.Set(key, value);
+    }
+
+    // Called by PdfCanvas.Finish(): the finished canvas's content is the page's, so its entries are the ones the
+    // names stand for, whatever was registered under them since.
+    internal void KeepResourcesOf(
+        object canvas,
+        List<(string Name, PdfDictionary Value)>? states,
+        List<(string Name, PdfDictionary Value)>? shadings)
+    {
+        _contentCanvas = canvas;
+        foreach (var (name, value) in states ?? [])
+            RegisterExtGState(name, value, canvas);
+        foreach (var (name, value) in shadings ?? [])
+            RegisterShading(name, value, canvas);
     }
 
     /// <summary>

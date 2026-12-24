@@ -443,22 +443,223 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.NotEmpty(SaveKeepingDocument(doc));
     }
 
-    [Fact]
-    public void Iso32000_2_7_3_7_FontNamesOfTwoCanvasesOnOnePageAreNotComparedToday()
+    private const string PageClashTail =
+        " A character above U+00FF is written as one Latin-1 byte, and a dictionary holds one entry per key (ISO 32000-2, 7.3.7).";
+
+    private const string FinishAdvice =
+        " Name the PdfFontResource differently. This call changed nothing.";
+
+    private static Scan.PDict ResourceBehind(byte[] pdf, string category, string written)
     {
-        // Gap #856: both names are written /F?, so the page's font dictionary holds one key twice.
+        var parsed = Scan.Parse(pdf);
+        var page = AllDictionaries(parsed).Single(d => d["Type"] is Scan.PName { Raw: "Page" });
+        var resources = (Scan.PDict)parsed.Resolve(page["Resources"])!;
+        var entries = (Scan.PDict)parsed.Resolve(resources[category])!;
+        return (Scan.PDict)parsed.Resolve(entries[written])!;
+    }
+
+    private sealed class ShowsOwnFontName(string fontName) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area);
+
+        public void Draw(DrawContext context) =>
+            context.Canvas.BeginText().SetFont(new PdfFontResource(Standard14.Helvetica, fontName), 12)
+                .ShowText("x").EndText();
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_ALayoutSaveNamesThePageAndSaysThatTheDocumentIsSpent()
+    {
+        using var doc = new LayoutDocument();
+        doc.Add(new Paragraph("Hello", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 }));
+        doc.Add(new ShowsOwnFontName(LooksLikeTT1));
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(Stream.Null));
+
+        Assert.Equal(
+            "Finish cannot add this canvas to page 1: the font resource name '\u0164T1' is written as the same bytes as "
+            + "'TT1', which the page already holds." + PageClashTail + FinishAdvice
+            + " This Document cannot be saved again, so build a new one with the corrected value.",
+            refusal.Message);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_APageThatNoDocumentWritesIsJudgedByFinishToo()
+    {
+        var page = new PdfPage(PageSize.A4);
+        CanvasShowing(page, "F\u6F22", "one").Finish();
+        var second = CanvasShowing(page, "F\u5B57", "two");
+
+        var refusal = Assert.Throws<InvalidOperationException>(second.Finish);
+
+        Assert.Equal(
+            "Finish cannot add this canvas to the page: the font resource name 'F\u5B57' is written as the same bytes as "
+            + "'F\u6F22', which the page already holds." + PageClashTail + FinishAdvice
+            + " Draw the content on a new PdfCanvas.",
+            refusal.Message);
+    }
+
+    private static PdfCanvas CanvasShowing(PdfPage page, string fontName, string text, Standard14 face = Standard14.Helvetica)
+    {
+        var canvas = new PdfCanvas(page);
+        canvas.BeginText().SetFont(new PdfFontResource(face, fontName), 12)
+            .SetTextMatrix(1, 0, 0, 1, 72, 720).ShowText(text).EndText();
+        return canvas;
+    }
+
+    private static int NameTokens(byte[] pdf, string written) =>
+        Scan.Parse(pdf).Tokens.Count(t => t.Kind == 'N' && t.Raw == written);
+
+    [Theory]
+    [MemberData(nameof(NameClaimData))]
+    public void Iso32000_2_7_3_7_FontNamesOfTwoCanvasesOnOnePageAreRefusedAtTheSecondFinish(PdfConformance claim)
+    {
+        using var doc = NewNameDocument(claim);
+        var page = doc.AddPage();
+        CanvasShowing(page, "F\u6F22", "one").Finish();
+        var second = CanvasShowing(page, "F\u5B57", "two");
+        var before = page.ContentBytes!.ToArray();
+
+        var refusal = Assert.Throws<InvalidOperationException>(second.Finish);
+
+        Assert.Equal(
+            "Finish cannot add this canvas to page 1: the font resource name 'F\u5B57' is written as the same bytes as "
+            + "'F\u6F22', which the page already holds." + PageClashTail + FinishAdvice
+            + " The document can still be saved: draw the content on a new PdfCanvas.",
+            refusal.Message);
+        Assert.Equal(before, page.ContentBytes!.ToArray());
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_ARefusedFinishLeavesThePageWithOneFontKeyAndTheDocumentSaves()
+    {
         using var doc = NewNameDocument(PdfConformance.None);
         var page = doc.AddPage();
-        foreach (var name in new[] { "F\u6F22", "F\u5B57" })
-        {
-            var canvas = new PdfCanvas(page);
-            canvas.BeginText().SetFont(new PdfFontResource(Standard14.Helvetica, name), 12)
-                .SetTextMatrix(1, 0, 0, 1, 72, 720).ShowText("Hi").EndText().Finish();
-        }
+        var first = CanvasShowing(page, "F\u6F22", "one");
+        first.SetFillAlpha(0.5);
+        first.Finish();
+        var second = CanvasShowing(page, "F\u5B57", "two");
+        second.SetFillAlpha(0.2);
+        Assert.Throws<InvalidOperationException>(second.Finish);
 
-        var tokens = Scan.Parse(SaveKeepingDocument(doc)).Tokens;
-        // Two keys in the font dictionary, and one use in the content of the canvas that finished last.
-        Assert.Equal(3, tokens.Count(t => t.Kind == 'N' && t.Raw == "F?"));
+        var pdf = SaveKeepingDocument(doc);
+        // The resource key and the use in the content.
+        Assert.Equal(2, NameTokens(pdf, "F?"));
+        Assert.Equal("0.5", ((Scan.PNum)ResourceBehind(pdf, "ExtGState", "GS1")["ca"]!).Raw);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_ARefusedFinishClaimsNoneOfItsNames()
+    {
+        using var doc = NewNameDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        CanvasShowing(page, "F\u6F22", "one").Finish();
+        var refused = CanvasShowing(page, "G\u6F22", "two");
+        refused.SetFont(new PdfFontResource(Standard14.Courier, "F\u5B57"), 10);
+        Assert.Throws<InvalidOperationException>(refused.Finish);
+
+        // "G" and U+5B57 is written like the refused canvas's first name, which the page never took.
+        CanvasShowing(page, "G\u5B57", "three").Finish();
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_ACanvasThatIsNeverFinishedClaimsNoFontName()
+    {
+        using var doc = NewNameDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        CanvasShowing(page, "F\u6F22", "abandoned");
+
+        CanvasShowing(page, "F\u5B57", "kept").Finish();
+
+        Assert.Equal(2, NameTokens(SaveKeepingDocument(doc), "F?"));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_OneFontNameOnTwoCanvasesOfAPageIsStillOneEntry()
+    {
+        using var doc = NewNameDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        CanvasShowing(page, "F\u6F22", "one").Finish();
+        // The same name for another face is a valid file, and is written as before.
+        CanvasShowing(page, "F\u6F22", "two", Standard14.Courier).Finish();
+
+        var pdf = SaveKeepingDocument(doc);
+        Assert.Equal(2, NameTokens(pdf, "F?"));
+        Assert.Equal("Courier", ((Scan.PName)ResourceBehind(pdf, "Font", "F?")["BaseFont"]!).Raw);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_FontNamesOfTwoPagesAreNotCompared()
+    {
+        using var doc = NewNameDocument(PdfConformance.None);
+        CanvasShowing(doc.AddPage(), "F\u6F22", "one").Finish();
+        CanvasShowing(doc.AddPage(), "F\u5B57", "two").Finish();
+
+        Assert.NotEmpty(SaveKeepingDocument(doc));
+    }
+
+    // U+0164 is written as 'T', so this name and the first embedded font's "TT1" are one key.
+    private const string LooksLikeTT1 = "\u0164T1";
+
+    [Fact]
+    public void Iso32000_2_7_3_7_AnEmbeddedFontBesideAFontResourceWrittenAsItsNameIsRefused()
+    {
+        Assert.Equal("TT1", Encoding.Latin1.GetString(WrittenName(LooksLikeTT1)));
+        using var doc = NewNameDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        CanvasShowing(page, LooksLikeTT1, "one").Finish();
+        var handle = doc.UseTrueTypeFont(DejaVu);
+
+        var refusal = Assert.Throws<ArgumentException>(() => doc.RegisterEmbeddedFontUsage(page, handle));
+
+        Assert.Equal("handle", refusal.ParamName);
+        Assert.Equal(
+            new ArgumentException(
+                "The embedded font cannot be added to page 1: its resource name 'TT1' is written as the same bytes as "
+                + "'\u0164T1', which the page already holds." + PageClashTail
+                + " Name the PdfFontResource that holds '\u0164T1' differently. Nothing was registered. This document "
+                + "can still be saved: draw this font on another page, or build a new document.",
+                "handle").Message,
+            refusal.Message);
+        // The resource key and the use in the content.
+        Assert.Equal(2, NameTokens(SaveKeepingDocument(doc), "TT1"));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_AFontResourceWrittenAsARegisteredEmbeddedFontIsRefusedAtFinish()
+    {
+        using var doc = NewNameDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        doc.RegisterEmbeddedFontUsage(page, doc.UseTrueTypeFont(DejaVu));
+        var canvas = CanvasShowing(page, LooksLikeTT1, "one");
+
+        Assert.Throws<InvalidOperationException>(canvas.Finish);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_AFontResourceNamedExactlyAsAnEmbeddedFontIsStillAccepted()
+    {
+        using var doc = NewNameDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        CanvasShowing(page, "TT1", "one").Finish();
+        doc.RegisterEmbeddedFontUsage(page, doc.UseTrueTypeFont(DejaVu));
+
+        // The embedded font takes the Standard-14 font's place behind the name.
+        Assert.Equal("Type0", ((Scan.PName)ResourceBehind(SaveKeepingDocument(doc), "Font", "TT1")["Subtype"]!).Raw);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_APageOfAnotherDocumentIsNotJudged()
+    {
+        using var other = NewNameDocument(PdfConformance.None);
+        var foreignPage = other.AddPage();
+        CanvasShowing(foreignPage, LooksLikeTT1, "one").Finish();
+        using var doc = NewNameDocument(PdfConformance.None);
+        doc.AddPage();
+
+        doc.RegisterEmbeddedFontUsage(foreignPage, doc.UseTrueTypeFont(DejaVu));
+
+        Assert.NotEmpty(SaveKeepingDocument(doc));
     }
 
     // ── What a refusal message holds ──

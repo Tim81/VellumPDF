@@ -91,6 +91,11 @@ public sealed class RendererContext
     /// so a null page names <c>page</c> whether or not the handle is null; otherwise
     /// <c>ParamName</c> is <c>handle</c>.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from this call (<c>ParamName</c> <c>handle</c>) when the page already holds a different font
+    /// name that is written as the same bytes as the handle's; see
+    /// <see cref="VellumPdf.Document.PdfDocument.RegisterEmbeddedFontUsage"/>.
+    /// </exception>
     public void RegisterEmbeddedFontUsage(EmbeddedFontHandle handle) =>
         _document.RegisterEmbeddedFontUsage(_page, handle);
 }

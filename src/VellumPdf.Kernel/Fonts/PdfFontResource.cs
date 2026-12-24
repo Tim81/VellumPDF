@@ -26,8 +26,10 @@ public sealed class PdfFontResource
     /// <b>A name that holds the null character is refused</b> with <see cref="ArgumentException"/>
     /// (<c>ParamName</c> <c>resourceName</c>), because a name holds no null character (ISO 32000-2, 7.3.5).
     /// <para><b>Do not pass</b> a character above U+00FF. The canvas writes it as one Latin-1 byte, so two names
-    /// that differ only there are one key, and <see cref="VellumPdf.Canvas.PdfCanvas.SetFont"/> refuses the
-    /// second; version 3.0 will refuse the character here.</para>
+    /// that differ only there are one key of a page. <see cref="VellumPdf.Canvas.PdfCanvas.SetFont"/> refuses
+    /// the second on one canvas, and <see cref="VellumPdf.Canvas.PdfCanvas.Finish"/> and
+    /// <see cref="VellumPdf.Document.PdfDocument.RegisterEmbeddedFontUsage"/> refuse it on one page; version
+    /// 3.0 will refuse the character here.</para>
     /// <para><b>Under a PDF/A-2 claim the save refuses a page that was given a name longer than 127
     /// bytes</b> with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows
     /// no longer name and the file would not comply.</para>
