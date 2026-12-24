@@ -90,10 +90,10 @@ public sealed class TableCutRowWidthTests
     private static string Refusal(IRenderer element, int limit = Limit) =>
         Assert.Throws<InvalidOperationException>(() => { Save(element, limit); }).Message;
 
-    private static string Reason(int times, double cutAt, double given) =>
+    private static string Reason(int times, double cutAt, double given, int row = 0) =>
         NotConverging + string.Create(
             CultureInfo.InvariantCulture,
-            $" Table row 0 was cut between its lines and started again from its first line {times} times, because " +
+            $" Table row {row} was cut between its lines and started again from its first line {times} times, because " +
             $"the width inside the table's margins changed after the cut: the last time, {cutAt}pt where the row " +
             $"was cut, then {given}pt. A cut row is continued only at the width it was cut at. Give the table the " +
             $"same width in every layout call after the cut, then save a new Document.");
@@ -141,6 +141,22 @@ public sealed class TableCutRowWidthTests
         ]);
 
         Assert.Equal(NotConverging, Refusal(element, limit: 20));
+    }
+
+    // Row 0 fills the first page. Row 1 starts again on each of pages 3 to 7 and ends on page 9, where
+    // row 2 is cut; page 10 has another width, so row 2 starts again once. Then the element stops
+    // advancing. The reason names the row that started again most often, not the last one that did.
+    [Fact]
+    public void TheRowThatStartedAgainMostOften_isNamed()
+    {
+        var table = new TableElement().SetColumnWidths(60);
+        foreach (var words in new[] { 5, 12, 8 })
+            table.AddRow().AddCell(string.Join(' ', Enumerable.Range(1, words).Select(i => $"w{i:000}")));
+        double[] widths = [200, 200, 180, 200, 180, 200, 180, 180, 180, 200, 200];
+
+        var message = Refusal(new Chain([new Widths(new TableRenderer(table), widths, cycle: false), new NeverAdvances()]));
+
+        Assert.Equal(Reason(5, 200, 180, row: 1), message);
     }
 
     // The count is of one element: the five restarts of the table that saves are not those of the next.
