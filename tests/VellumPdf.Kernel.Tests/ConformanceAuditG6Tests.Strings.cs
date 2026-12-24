@@ -260,26 +260,32 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_1_13_PinsTodayAFontSizeAbove3p403e38AndAValueOver32767BytesAreWritten()
+    public void Iso19005_2_6_1_13_PinsTodayAValueOver32767BytesIsWritten()
     {
-        var size = NewDocument(PdfConformance.PdfA2b);
-        size.AddTextField(size.AddPage(), "t", Box(700), "v", new FormFieldOptions { FontSize = 1e39 });
-        var sizeBytes = Save(size);
         var value = NewDocument(PdfConformance.PdfA2b);
         value.AddTextField(value.AddPage(), "t", Box(700), new string('a', 40000));
         var valueBytes = Save(value);
 
-        // The construct: the Tf operand is a 1e39 real, and /V is 40000 bytes.
-        Assert.Contains("/Helv 1000000000000000000000000000000000000000.0 Tf", Encoding.Latin1.GetString(sizeBytes), StringComparison.Ordinal);
+        // The construct: /V is 40000 bytes.
         var v = Assert.IsType<Scan.PStr>(Scan.Parse(valueBytes).Widgets().Single().Dict!["V"]);
         Assert.Equal(40000, v.Bytes.Length);
 
-        // veraPDF 2b: 6.1.13-2 (a real above 3.403e38) and 6.1.13-3 (a string over 32767 bytes), each with the font rule.
-        Assert.Equal(["6.1.13-2", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, sizeBytes));
+        // veraPDF 2b: 6.1.13-3 (a string over 32767 bytes), with the font rule.
         Assert.Equal(["6.1.13-3", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, valueBytes));
     }
 
-    [Fact(Skip = "Gap #666: a form font size above 3.403e38 and a field value over 32767 bytes are written under a PDF/A claim and fail 6.1.13 (veraPDF 6.1.13-2 and 6.1.13-3).")]
+    [Fact]
+    public void Iso19005_2_6_1_13_AFontSizeAbove3p403e38IsRefused()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.AddTextField(doc.AddPage(), "t", Box(700), "v", new FormFieldOptions { FontSize = 1e39 });
+        using var ms = new MemoryStream();
+
+        Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+        Assert.Equal(0, ms.Length);
+    }
+
+    [Fact(Skip = "Gap #666: a field value over 32767 bytes is written under a PDF/A claim and fails 6.1.13 (veraPDF 6.1.13-3).")]
     public void Iso19005_2_6_1_13_AFormFileKeepsEveryRealAndStringWithinTheLimits()
     {
         var failures = new List<string>();

@@ -343,7 +343,11 @@ public sealed class FormFieldAppearanceGeometryTests
 
             Assert.Equal(5, streams.Count);
             Assert.All(streams, s => Assert.Equal([0, 0, 200, 20], p.Nums(s.Dict!["BBox"])));
-            Assert.All(streams, s => Assert.True(Assert.Single(FontsSelected(s)).Size > 0));
+            // Under a claim the two button marks are paths and select no font (#671).
+            var withText = streams.Where(s => FontsSelected(s).Count > 0).ToList();
+            Assert.Equal(claim == PdfConformance.None ? 5 : 3, withText.Count);
+            Assert.All(withText, s => Assert.True(Assert.Single(FontsSelected(s)).Size > 0));
+            Assert.All(streams.Except(withText), s => Assert.Contains("f", Operators(s)));
         });
 
     // ── What a renderer draws ───────────────────────────────────────────────────────────────
@@ -383,8 +387,9 @@ public sealed class FormFieldAppearanceGeometryTests
         return dark;
     }
 
-    // A check box and a radio button are not here: they draw ZapfDingbats, which is not embedded,
-    // so what a renderer shows depends on the fonts of the machine.
+    // A check box and a radio button are not here: without a claim they draw ZapfDingbats, which is
+    // not embedded, so what a renderer shows depends on the fonts of the machine. FormMarkPathTests
+    // has the marks under a claim.
     [Theory]
     [MemberData(nameof(TextKinds))]
     public void SwappedCornersAndSizesAtOrBelowZero_showTheValue(Field kind)

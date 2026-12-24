@@ -55,7 +55,7 @@ public sealed partial class PdfDocumentReader
 
     private readonly record struct PlainOutcome(string? Message, Exception? Inner, int HeaderNumber, RunCost Cost);
 
-    private sealed class ObjStmEntry(byte[] body, int first, int n, Dictionary<int, int> offsetMap)
+    private sealed partial class ObjStmEntry(byte[] body, int first, int n, Dictionary<int, int> offsetMap)
     {
         internal byte[] Body { get; } = body;
         internal int First { get; } = first;
@@ -156,7 +156,7 @@ public sealed partial class PdfDocumentReader
     // Set once a plain object, a member or a container of this document has failed to parse, and
     // never cleared. From then on the four parsers that resolve objects (plain object, member, and
     // an object stream's dictionary and header) check an array or a dictionary before building it
-    // (#617); until then a file that parses is read once. Content-stream operands and the
+    // (#617); until then none of the four is set to check. Content-stream operands and the
     // cross-reference parsers are never set to check. Each Remember method sets the flag from its
     // exception filter, which runs before any caller's catch. A parser already under way when it is
     // set was made without the check; what it does after a nested failure is past its array or

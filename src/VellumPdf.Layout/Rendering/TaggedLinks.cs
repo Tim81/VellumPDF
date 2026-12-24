@@ -10,7 +10,8 @@ namespace VellumPdf.Layout.Rendering;
 // own and, between, one sequence for each stretch of a link (ISO 32000-1, 14.8.4.4.2). Marked
 // content and text objects nest properly, so each change closes the text object too.
 internal sealed class TaggedLinks(
-    DrawContext ctx, string type, string? linkLanguage, LinkOwner owner = LinkOwner.Run, (int Row, int Cell)? at = null)
+    DrawContext ctx, string type, string? linkLanguage, LinkOwner owner = LinkOwner.Run, (int Row, int Cell)? at = null,
+    PdfStructElem? continued = null)
 {
     private readonly List<(LinkSpan Span, PdfStructElem Element, List<LayoutBox> Boxes)> _links = [];
     private LinkSpan? _current;
@@ -18,7 +19,10 @@ internal sealed class TaggedLinks(
     private bool _newBox;
     private double _lineTop, _lineHeight;
 
-    public PdfStructElem Element { get; } = new(type);
+    public PdfStructElem Element { get; } = continued ?? new(type);
+
+    // The sequences of replaced runs, which nest inside the ones opened here.
+    public ActualTextSpans? Spans { get; set; }
 
     // The line that Enter is called for next, in layout space.
     public void Line(double top, double height) => (_lineTop, _lineHeight) = (top, height);
@@ -139,6 +143,7 @@ internal sealed class TaggedLinks(
     private void Close()
     {
         if (!_open) return;
+        Spans?.Close(ctx.Canvas);
         ctx.Canvas.EndText();
         ctx.Canvas.EndMarkedContent();
         _open = false;

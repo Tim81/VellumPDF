@@ -118,8 +118,8 @@ internal static class PreformattedChecks
                 throw new InvalidOperationException(
                     FormattableString.Invariant(
                         $"Preformatted element {index} holds U+{scalar:X4} at index {i} of its text (line {line}), and the document claims {ClaimName(claim)}.") +
-                    " ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and the library writes none." +
-                    " Remove the character, or set Document.Conformance to PdfA2u or None.");
+                    " ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and a Preformatted block cannot give one." +
+                    " Put the character in a TextRun of a Paragraph with ActualText set, remove it, or set Document.Conformance to PdfA2u or None.");
             }
 
             if (handle.PeekGlyphId(scalar) == 0)

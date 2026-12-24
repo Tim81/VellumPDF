@@ -253,7 +253,8 @@ public sealed class PlacementLoopGoldenTests
     public void PdfA2uDocument_pinsBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
-        Pin("B6196D1AC4485502378986914282F3667350ABA2E7A1DDD31908157493949E2C", NormalisedSha256(PdfA2uDocument(), foldToUnicodeLineEnds: true));
+        // #285: re-recorded; a paragraph or heading that a page end splits is one element.
+        Pin("3E528716D61F5A85646B33021B43A76C811F7A73D567A8365F3F4191F07541D7", NormalisedSha256(PdfA2uDocument(), foldToUnicodeLineEnds: true));
 
     [Fact]
     public void PdfA2uDocument_veraPdfReportsCompliant()

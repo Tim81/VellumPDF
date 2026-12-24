@@ -24,6 +24,34 @@ internal sealed class CellRunLines : List<string>
     /// <summary>The range of the cell's wrapped text each line holds, parallel to the list.</summary>
     internal List<(int Start, int End)>? Ranges { get; set; }
 
+    /// <summary>True when the cell these lines were wrapped from has a run with ActualText.</summary>
+    internal bool Replaces { get; init; }
+
+    private Dictionary<RunReplacement, (int First, string LastShown)>? _replacements;
+
+    /// <summary>
+    /// For each replacement the first line that shows it and the last text that does. Read once for
+    /// a wrap and kept with its lines, not with the cell, which two documents may draw at once.
+    /// </summary>
+    internal (int First, string LastShown) Shown(RunReplacement replacement)
+    {
+        if (_replacements is null)
+        {
+            _replacements = [];
+            for (var line = 0; line < Fragments.Count; line++)
+            {
+                foreach (var fragment in Fragments[line])
+                {
+                    if (fragment.Style.Replacement is not { } by) continue;
+                    var first = _replacements.TryGetValue(by, out var seen) ? seen.First : line;
+                    _replacements[by] = (first, fragment.Text);
+                }
+            }
+        }
+
+        return _replacements[replacement];
+    }
+
     internal void AddLine(CellFragment[] fragments)
     {
         Add(fragments.Length switch
@@ -71,10 +99,17 @@ internal sealed class CellRunText
         {
             if (run.Anchor is not null) (_anchored ??= []).Add((run, text.Length));
             if (run.Text.Length == 0) continue;
-            if (styles.Count == 0 || !ReferenceEquals(styles[^1], run.Style))
+            var style = run.Style;
+            if (run.ActualText is { } replacement)
+            {
+                style = style.WithReplacement(replacement);
+                Replaces = true;
+            }
+
+            if (styles.Count == 0 || !ReferenceEquals(styles[^1], style))
             {
                 starts.Add(text.Length);
-                styles.Add(run.Style);
+                styles.Add(style);
             }
             text.Append(run.Text);
         }
@@ -101,6 +136,9 @@ internal sealed class CellRunText
     /// style is the cell's, and the styles of its runs are not read.
     /// </summary>
     internal bool HasText => _styles.Length > 0;
+
+    /// <summary>True when a run with text has <see cref="TextRun.ActualText"/>.</summary>
+    internal bool Replaces { get; }
 
     /// <summary>The text of every run, joined.</summary>
     internal string Text { get; }
@@ -147,7 +185,7 @@ internal sealed class CellRunText
         var from = double.NegativeInfinity;
         var below = double.PositiveInfinity;
         var ranges = Wrap(d, HardLines(honourBreaks), maxWidth, ref from, ref below, atPlaces);
-        var lines = new CellRunLines();
+        var lines = new CellRunLines { Replaces = Replaces };
         foreach (var (start, end) in ranges)
             lines.AddLine(Fragments(d, start, end, removeControlSpaces: !honourBreaks));
         if (_anchored is not null) lines.Ranges = ranges;
@@ -196,6 +234,7 @@ internal sealed class CellRunText
             if (!honourBreaks) text = LayoutText.RemoveControlSpaces(text);
             if (text.All(LayoutText.IsWordSeparator)) return;
 
+            if (Replaces) text = AsRead(open.First, open.Last, honourBreaks);
             link.Contents = LinkDescription.Of(text, link.Target);
             links ??= new LinkSpan?[_styles.Length];
             Array.Fill(links, link, open.First, open.Last - open.First + 1);
@@ -216,6 +255,19 @@ internal sealed class CellRunText
         {
             FontReference.MeasuringWithoutRegistering = before;
         }
+    }
+
+    // The text of the runs first..last as a paragraph's link reads it, replacements included.
+    private string AsRead(int first, int last, bool honourBreaks)
+    {
+        var runs = new TextRun[last - first + 1];
+        for (var seg = first; seg <= last; seg++)
+        {
+            var text = SegmentText(seg);
+            runs[seg - first] = new TextRun(honourBreaks ? text : LayoutText.RemoveControlSpaces(text), _styles[seg]);
+        }
+
+        return ParagraphRenderer.AsDescribed(runs);
     }
 
     private string SegmentText(int seg) =>

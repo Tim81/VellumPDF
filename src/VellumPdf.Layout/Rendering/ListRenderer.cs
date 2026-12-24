@@ -866,6 +866,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
                 // The overflow for item i carries the content's OverflowRenderer.
                 var contentOverflow = (ParagraphRenderer)contentResult.OverflowRenderer!;
+
+                // Draw gives each page's part of an item an LI and an LBody of its own, so the
+                // parts of its paragraph stay elements of their own (#285, lists). Without the
+                // holder each is written as before, with an integer /K and not an array.
+                contentOverflow.Tags = null;
                 var overflowList = new ListRenderer(_list, i, contentOverflow)
                 {
                     _resumed = true,
@@ -1393,8 +1398,17 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             inWord = false;
         }
 
+        var replaced = false;
         foreach (var run in runs)
         {
+            // A run with ActualText is a piece of its own in the wrap, so it is one here.
+            if (replaced || run.ActualText is not null)
+            {
+                FlushPiece();
+                pieceStyle = null;
+            }
+
+            replaced = run.ActualText is not null;
             var text = run.Text;
             for (var i = 0; i < text.Length; i++)
             {
@@ -1479,7 +1493,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // A reference draws its label, whatever the label turns out to be.
             if (!runs[i].HoldsText) continue;
             if (runs[i].Style is not { } style || !ListLayoutRun.CanDraw(run, style)) return false;
-            if (!runs[i].IsReference && !ListLayoutRun.CanDrawText(run, style, runs[i].Text)) return false;
+            if (!runs[i].IsReference
+                && !ListLayoutRun.CanDrawText(run, style, runs[i].Text, replaced: runs[i].ActualText is not null))
+            {
+                return false;
+            }
         }
 
         return true;

@@ -29,20 +29,23 @@ public enum ImageBitDepth
 public enum ImageDecodeMode
 {
     /// <summary>
-    /// Embed the source codestream verbatim using the matching PDF-native filter
+    /// Embed the compressed source data with the matching PDF-native filter
     /// (<c>/CCITTFaxDecode</c>, <c>/JBIG2Decode</c>, <c>/JPXDecode</c>); the PDF viewer
-    /// decodes it at render time. This is the default — it is lossless and preserves the
-    /// original compression. Quality is preferred over in-process decoding. Not every loader
-    /// reads the mode; see <see cref="ImageLoadOptions.DecodeMode"/>.
+    /// decodes it at render time. Nothing is re-encoded, but a JBIG2 file is split into page and
+    /// globals streams and a bare JPEG 2000 codestream is wrapped in a JP2 container. This is the
+    /// default and is lossless. Not every loader reads the mode; see
+    /// <see cref="ImageLoadOptions.DecodeMode"/>.
     /// </summary>
     Passthrough,
 
     /// <summary>
     /// Decode the source codestream to raster pixels in-process and re-encode with
     /// <c>/FlateDecode</c>. Useful when the consumer needs a self-contained pixel image
-    /// rather than relying on the viewer's codec support. <see cref="JpxImageLoader"/> refuses it,
-    /// and <see cref="CcittImageLoader"/> and <see cref="Jbig2ImageLoader"/> refuse data they cannot
-    /// decode, with <see cref="System.NotSupportedException"/>. Not every loader reads the mode; see
+    /// rather than relying on the viewer's codec support. <see cref="JpxImageLoader"/> refuses it
+    /// with <see cref="System.NotSupportedException"/>. <see cref="CcittImageLoader"/>,
+    /// <see cref="Jbig2ImageLoader"/> and, for a Group 3 strip, <see cref="TiffImageLoader"/> throw
+    /// that for a coding they do not decode, and <see cref="System.IO.InvalidDataException"/> for
+    /// data that does not decode. Not every loader reads the mode; see
     /// <see cref="ImageLoadOptions.DecodeMode"/>.
     /// </summary>
     DecodeToRaster,
@@ -62,7 +65,7 @@ public sealed record ImageLoadOptions
     /// 16-bit images</b>: <see cref="ImageBitDepth.ReduceToEight"/> writes those at 8 bits. The CCITT,
     /// JBIG2 and JPEG 2000 loaders ignore it.
     /// <para><b>Do not pass</b> a value the enumeration does not name. A Kernel loader reads it as
-    /// <see cref="ImageBitDepth.Preserve"/>.</para>
+    /// <see cref="ImageBitDepth.Preserve"/>, and version 3.0 will refuse it.</para>
     /// </remarks>
     public ImageBitDepth BitDepth { get; init; } = ImageBitDepth.Preserve;
 
@@ -76,7 +79,7 @@ public sealed record ImageLoadOptions
     /// <see cref="PngImageLoader"/> and the other TIFF files ignore it. What each refuses under
     /// <see cref="ImageDecodeMode.DecodeToRaster"/> is on its <c>Load</c> method.
     /// <para><b>Do not pass</b> a value the enumeration does not name. A Kernel loader reads it as
-    /// <see cref="ImageDecodeMode.Passthrough"/>.</para>
+    /// <see cref="ImageDecodeMode.Passthrough"/>, and version 3.0 will refuse it.</para>
     /// </remarks>
     public ImageDecodeMode DecodeMode { get; init; } = ImageDecodeMode.Passthrough;
 

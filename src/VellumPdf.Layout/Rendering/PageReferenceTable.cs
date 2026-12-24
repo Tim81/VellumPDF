@@ -38,7 +38,13 @@ internal readonly record struct ElementSite(
 /// <summary>One page reference run and the label the pagination loop last gave it.</summary>
 internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
 {
-    private TextRun? _effective;
+    private IReadOnlyList<TextRun>? _effective;
+
+    /// <summary>
+    /// The label in pieces, for a heading reference whose title holds a run with ActualText; null
+    /// when the label is drawn as one run.
+    /// </summary>
+    internal IReadOnlyList<(string Text, string? ActualText)>? Parts { get; private set; }
 
     internal TextRun Run { get; } = run;
 
@@ -55,8 +61,9 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     /// </summary>
     internal bool IsFixed { get; private set; }
 
-    internal void SetFixed(string label)
+    internal void SetFixed(string label, IReadOnlyList<(string Text, string? ActualText)>? parts = null)
     {
+        Parts = parts;
         IsFixed = true;
         SetLabel(label);
     }
@@ -65,11 +72,13 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     internal bool OnDemand { get; init; }
 
     /// <summary>
-    /// The run a renderer lays out in place of the reference: the label, in the reference's linked
-    /// style. Replaced when the label changes, so a wrap made from it is told from one made from
-    /// the next label.
+    /// The runs a renderer lays out in place of the reference: the label, in the reference's linked
+    /// style, in one run unless <see cref="Parts"/> gives more. Replaced when the label changes, so a
+    /// wrap made from it is told from one made from the next label.
     /// </summary>
-    internal TextRun Effective => _effective ??= new TextRun(Label, Run.LinkedStyle);
+    internal IReadOnlyList<TextRun> Effective => _effective ??= Parts is null
+        ? [new TextRun(Label, Run.LinkedStyle)]
+        : [.. Parts.Select(p => new TextRun(p.Text, Run.LinkedStyle) { ActualText = p.ActualText })];
 
     internal void SetLabel(string label)
     {
@@ -158,9 +167,10 @@ internal sealed class PageReferenceTable : IPlanDependent
     }
 
     /// <summary>Gives the heading or caption reference <paramref name="run"/> its label, once, before any layout.</summary>
-    internal void SetFixedLabel(TextRun run, string label)
+    internal void SetFixedLabel(
+        TextRun run, string label, IReadOnlyList<(string Text, string? ActualText)>? parts = null)
     {
-        EntryFor(run).SetFixed(label);
+        EntryFor(run).SetFixed(label, parts);
         FixedLabelBound = Math.Max(FixedLabelBound, label.Length);
     }
 
@@ -379,7 +389,7 @@ internal sealed class PageReferenceTable : IPlanDependent
 
             var entry = EntryFor(run);
             labels.Add(entry.Label);
-            effective.Add(entry.Effective);
+            effective.AddRange(entry.Effective);
         }
 
         _cells ??= new Dictionary<Cell, CellView>(ReferenceEqualityComparer.Instance);
@@ -460,7 +470,7 @@ internal static class PageReferences
 
             var entry = table.EntryFor(runs[i]);
             reads.Add(runs[i], entry.Label);
-            result.Add(entry.Effective);
+            result.AddRange(entry.Effective);
         }
 
         return result;

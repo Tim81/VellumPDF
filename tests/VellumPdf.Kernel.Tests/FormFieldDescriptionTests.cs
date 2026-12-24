@@ -275,13 +275,13 @@ public sealed class FormFieldDescriptionTests
         return data;
     }
 
-    // What is left is the two font rules (#671). The same document without the description is refused.
+    // What is left is the font rule, for a field that shows text (#671). The same document without the description is refused.
     [Theory]
     [MemberData(nameof(KindNumbers))]
     public void UnderPdfUa1_AReferencedWidgetWithADescriptionFailsNo718Rule(int kindNumber)
     {
         var kind = (Kind)kindNumber;
-        string[] fonts = UsesZapfDingbats(kind) ? ["7.21.4.1-1", "7.21.7-1"] : ["7.21.4.1-1"];
+        string[] fonts = IsMarkButton(kind) ? [] : ["7.21.4.1-1"];
 
         var described = Referenced(Described(), kind);
         var file = Scan.Parse(described);
