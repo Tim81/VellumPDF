@@ -101,8 +101,26 @@ public sealed class CffWidthsTests
     [InlineData("7 endchar", 107)]
     [InlineData("1 2 3 4 endchar", 500)]
     [InlineData("7 1 2 3 4 endchar", 107)]
+    [InlineData("7 1 endchar", 107)]
+    [InlineData("7 1 2 endchar", 107)]
+    // Arithmetic is counted: add, sub, mul, div and drop take one operand off, abs, neg and sqrt
+    // none, and random adds one.
+    [InlineData("7 1 2 add 3 rmoveto", 107)]
+    [InlineData("1 2 add 3 rmoveto", 500)]
+    [InlineData("7 1 2 add rmoveto", 500)]
+    [InlineData("7 1 2 sub 3 rmoveto", 107)]
+    [InlineData("7 1 2 mul 3 rmoveto", 107)]
+    [InlineData("7 1 2 div 3 rmoveto", 107)]
+    [InlineData("7 1 drop 1 2 rmoveto", 107)]
+    [InlineData("7 1 abs 2 rmoveto", 107)]
+    [InlineData("7 1 neg 2 rmoveto", 107)]
+    [InlineData("7 1 sqrt 2 rmoveto", 107)]
+    [InlineData("7 1 random rmoveto", 107)]
+    [InlineData("1 random rmoveto", 500)]
+    // A charstring that ends without an operator, or inside a number.
+    [InlineData("7 1 2", 500)]
+    [InlineData("7 cut", 500)]
     [InlineData("dotsection endchar", 500)]
-    [InlineData("7 dotsection 1 2 rmoveto", 107)]
     [InlineData("-7.5 endchar", 92.5)]
     public void TheWidthIsReadByTheNumberOfOperands(string charstring, double expected)
     {
@@ -116,7 +134,12 @@ public sealed class CffWidthsTests
     [InlineData("callsubr")]
     [InlineData("7 1 callsubr")]
     [InlineData("7 1 callgsubr")]
-    [InlineData("7 1 2 add rmoveto")]
+    [InlineData("7 1 add 1 2 rmoveto")] // the width operand is a sum
+    [InlineData("7 neg endchar")]
+    [InlineData("random 1 2 rmoveto")]
+    [InlineData("add endchar")]
+    [InlineData("7 1 dup rmoveto")]
+    [InlineData("7 lone12")]
     [InlineData("7 1 2 rlineto endchar")]
     public void AWidthThatCannotBeToldIsNotJudged(string charstring)
     {
@@ -136,6 +159,55 @@ public sealed class CffWidthsTests
         Assert.Equal(expected, width);
     }
 
+    [Theory]
+    [InlineData("5E2", "1E2", "7 endchar", 107)]
+    [InlineData("5E2", "1E2", "endchar", 500)]
+    [InlineData("-5E1", "1E2", "endchar", -50)]
+    [InlineData("5E-1", "1E2", "endchar", 0.5)]
+    [InlineData("500", "100.2500000000000000000000000000000000", "7 endchar", 107.25)]
+    public void RealsWithASignAnExponentOrManyDigitsAreRead(
+        string defaultWidth, string nominalWidth, string charstring, double expected)
+    {
+        var widths = Widths(Cff(Charstring(charstring), Real(defaultWidth), Real(nominalWidth)));
+
+        Assert.True(widths.TryGetWidth(0, out var width));
+        Assert.Equal(expected, width);
+    }
+
+    [Fact]
+    public void AWidthOutsideTheIntRangeIsNoWidth()
+    {
+        var widths = Widths(Cff(Charstring("endchar"), Real("1E40"), Int(0)));
+
+        Assert.False(widths.TryGetWidth(0, out _));
+    }
+
+    // TN 5176, section 15: a Private DICT may have length 0. The Font DICT's matrix still counts.
+    [Theory]
+    [InlineData("1", "0.001", "500 endchar", 500)]
+    [InlineData(null, "0.00048828125", "1024 endchar", 500)]
+    public void AFontDictWithAnEmptyPrivateDictKeepsItsMatrix(
+        string? top, string fontDict, string charstring, double expected)
+    {
+        var widths = Widths(Cff(
+            Charstring(charstring), Int(0), Int(0), cidKeyed: true, top, fontDict, emptyPrivate: true));
+
+        Assert.True(widths.TryGetWidth(0, out var width));
+        Assert.Equal(expected, width, 6);
+    }
+
+    [Fact]
+    public void EachFontDictScalesItsOwnGlyphs()
+    {
+        var widths = Widths(Cff(
+            Charstring("endchar"), Int(1000), Int(0), cidKeyed: true, null, "0.001", secondFontDictMatrix: "0.0005"));
+
+        Assert.True(widths.TryGetWidth(0, out var first));
+        Assert.True(widths.TryGetWidth(1, out var second));
+        Assert.Equal(1000, first, 6);
+        Assert.Equal(500, second, 6);
+    }
+
     // A CID-keyed font with a FontMatrix in the Top DICT, in the Font DICT, or in both. The default
     // width is 1000 charstring units.
     [Theory]
@@ -146,6 +218,15 @@ public sealed class CffWidthsTests
     [InlineData("0.001", "1", 1000)]
     [InlineData("1", "0.001", 1000)]
     [InlineData("0.001", "0.001", 1000)]
+    [InlineData(null, null, 1000)]
+    [InlineData(null, "1", 1000)]
+    [InlineData("1", null, 1000)]
+    [InlineData("1", "1", 1000)]
+    [InlineData("1", "0.00048828125", 488.28125)]
+    [InlineData("0.0005", "0.001", 500)]
+    [InlineData("0.0005", "1", 500)]
+    [InlineData("0.001", "0.001000000047", 1000)]
+    [InlineData("0.00048828125000000000000000000000000", null, 488.28125)]
     public void TheFontMatricesOfACidKeyedFontScaleTheWidth(string? top, string? fontDict, double expected)
     {
         var widths = Widths(Cff(Charstring("endchar"), Int(1000), Int(0), cidKeyed: true, top, fontDict));
@@ -248,7 +329,18 @@ public sealed class CffWidthsTests
                 "rlineto" => [5],
                 "callsubr" => [10],
                 "dotsection" => [12, 0],
+                "abs" => [12, 9],
                 "add" => [12, 10],
+                "sub" => [12, 11],
+                "div" => [12, 12],
+                "neg" => [12, 14],
+                "drop" => [12, 18],
+                "random" => [12, 23],
+                "mul" => [12, 24],
+                "sqrt" => [12, 26],
+                "dup" => [12, 27],
+                "lone12" => [12],
+                "cut" => [28],
                 "endchar" => [14],
                 "hstemhm" => [18],
                 "hintmask" => [19, 0],
@@ -283,16 +375,32 @@ public sealed class CffWidthsTests
     // TN 5176, Table 5: a real in nibbles, ended by 0xF.
     private static byte[] Real(string text)
     {
-        var nibbles = text.Select(c => c == '.' ? 0xA : c - '0').Append(0xF).ToList();
+        var nibbles = new List<int>();
+        for (var i = 0; i < text.Length; i++)
+        {
+            var negativeExponent = text[i] == 'E' && text[i + 1] == '-';
+            nibbles.Add(text[i] switch
+            {
+                '.' => 0xA,
+                'E' => negativeExponent ? 0xC : 0xB,
+                '-' => 0xE,
+                var digit => digit - '0',
+            });
+            if (negativeExponent)
+                i++;
+        }
+
+        nibbles.Add(0xF);
         if (nibbles.Count % 2 == 1)
             nibbles.Add(0xF);
         return [30, .. nibbles.Chunk(2).Select(p => (byte)((p[0] << 4) | p[1]))];
     }
 
-    // A CFF of one glyph. Offsets are written in the five byte form, so the sizes do not move.
+    // A CFF of one glyph, or of two with a Font DICT each. Offsets are written in the five byte form, so the sizes do not move.
     private static byte[] Cff(
         byte[] charstring, byte[] defaultWidth, byte[] nominalWidth,
-        bool cidKeyed = false, string? topMatrix = null, string? fontDictMatrix = null)
+        bool cidKeyed = false, string? topMatrix = null, string? fontDictMatrix = null,
+        string? secondFontDictMatrix = null, bool emptyPrivate = false)
     {
         static byte[] Index(params byte[][] entries)
         {
@@ -319,13 +427,19 @@ public sealed class CffWidthsTests
 
         byte[] header = [1, 0, 4, 2];
         var name = Index("WidthTest"u8.ToArray());
-        byte[] privateDict = [.. defaultWidth, 20, .. nominalWidth, 21];
-        var charStrings = Index(charstring);
-        byte[] fdSelect = cidKeyed ? [0, 0] : []; // format 0: the glyph is in Font DICT 0
+        byte[] privateDict = emptyPrivate ? [] : [.. defaultWidth, 20, .. nominalWidth, 21];
+        var two = secondFontDictMatrix is not null;
+        var charStrings = two ? Index(charstring, charstring) : Index(charstring);
+        byte[] fdSelect = !cidKeyed ? [] : two ? [0, 0, 1] : [0, 0]; // format 0
 
-        byte[] FontDicts(int privateAt) => cidKeyed
-            ? Index([.. Matrix(fontDictMatrix), .. Offset(privateDict.Length), .. Offset(privateAt), 18])
-            : [];
+        byte[] FontDict(string? matrix, int privateAt) =>
+            [.. Matrix(matrix), .. Offset(privateDict.Length), .. Offset(privateAt), 18];
+
+        byte[] FontDicts(int privateAt) => !cidKeyed
+            ? []
+            : two
+                ? Index(FontDict(fontDictMatrix, privateAt), FontDict(secondFontDictMatrix, privateAt))
+                : Index(FontDict(fontDictMatrix, privateAt));
 
         byte[] Top(int charStringsAt, int privateAt, int fdArrayAt, int fdSelectAt) => cidKeyed
             ?
