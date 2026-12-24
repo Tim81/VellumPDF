@@ -1104,7 +1104,7 @@ internal sealed class PdfStructureTree
                 {
                     if (!checks.IsOwnPage(leafPage))
                         throw new InvalidOperationException(ForeignLeaf(node, leafPage) + FixableTail);
-                    ClaimMcid(claims, leafPage, node.Mcid, node, added: false);
+                    ClaimMcid(claims, leafPage, node.Mcid, node, added: false, checks.Claim);
                 }
             }
             else
@@ -1123,7 +1123,7 @@ internal sealed class PdfStructureTree
                     {
                         case StructKidKind.MarkedContent:
                             RefuseForeignPage(checks, node, kid.Page!, $"marked content (MCID {kid.Mcid})");
-                            ClaimMcid(claims, kid.Page!, kid.Mcid, node, added: true);
+                            ClaimMcid(claims, kid.Page!, kid.Mcid, node, added: true, checks.Claim);
                             break;
                         case StructKidKind.Link:
                             {
@@ -1367,15 +1367,18 @@ internal sealed class PdfStructureTree
         PdfPage page,
         int mcid,
         PdfStructElem element,
-        bool added)
+        bool added,
+        PdfConformance claim)
     {
         if (!claims.TryAdd((page, mcid), (element, added)))
         {
             var first = claims[(page, mcid)];
+            // A claim makes the file PDF 1.7, so the parent tree clause named is that edition's.
+            var clause = claim == PdfConformance.None ? "ISO 32000-2, 14.7.5.4" : "ISO 32000-1, 14.7.4.4";
             if (added || first.Added)
                 throw new InvalidOperationException(
                     $"The {element.StructType} structure element claims MCID {mcid} on a page that the {first.Element.StructType} structure element claims it on too. " +
-                    "A marked-content sequence has one parent element, and the parent tree names one. Draw all the marked content of the " +
+                    $"A marked-content sequence has one parent element, and the parent tree names one ({clause}). Draw all the marked content of the " +
                     "page on one canvas, or register elements only with the numbers of the canvas finished last." +
                     UnfixableTail);
         }

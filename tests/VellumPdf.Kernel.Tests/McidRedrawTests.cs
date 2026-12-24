@@ -27,10 +27,14 @@ public sealed class McidRedrawTests
         return mcid;
     }
 
-    [Fact]
-    public void Save_ElementsFromTwoCanvasesOfAPage_IsRefusedWithAWayOutThatTheCallerCanTake()
+    // A file with no claim is PDF 2.0 and one with a claim is PDF 1.7, and the message names the clause of its edition.
+    [Theory]
+    [InlineData(PdfConformance.None, "ISO 32000-2, 14.7.5.4")]
+    [InlineData(PdfConformance.PdfA2b, "ISO 32000-1, 14.7.4.4")]
+    public void Save_ElementsFromTwoCanvasesOfAPage_IsRefusedWithAWayOutThatTheCallerCanTake(
+        PdfConformance claim, string clause)
     {
-        using var doc = new PdfDocument { Tagged = true, Language = "en-US" };
+        using var doc = new PdfDocument { Conformance = claim, Tagged = true, Language = "en-US" };
         var page = doc.AddPage();
         foreach (var text in new[] { "first", "again" })
         {
@@ -43,8 +47,8 @@ public sealed class McidRedrawTests
 
         Assert.Equal(
             "The P structure element claims MCID 0 on a page that the P structure element claims it on too. "
-            + "A marked-content sequence has one parent element, and the parent tree names one. Draw all the marked content "
-            + "of the page on one canvas, or register elements only with the numbers of the canvas finished last. Nothing was "
+            + "A marked-content sequence has one parent element, and the parent tree names one (" + clause + "). Draw all the "
+            + "marked content of the page on one canvas, or register elements only with the numbers of the canvas finished last. Nothing was "
             + "written, and the document is unchanged. No member removes a kid from an element or an element from the "
             + "document, so build a new document.",
             refusal.Message);

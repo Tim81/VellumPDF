@@ -3339,7 +3339,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   structure elements registered from two canvases of one page can point at the wrong text. A page
   drawn again with the same sequences gets the same numbers. The members that give or take an MCID,
   `PdfPage.ContentBytes` and the Kernel guide now say so, and the refusal of a number that two elements
-  claim names these two ways out. Nothing is written differently.
+  claim names these two ways out and its clause. Nothing is written differently.
 
 - **The Conformance package says which rules were checked against veraPDF's profiles, and no
   longer says they were derived from the standards' text (#675).** Two audits on 2026-11-21 (#418
