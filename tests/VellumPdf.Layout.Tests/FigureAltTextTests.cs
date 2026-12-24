@@ -213,6 +213,31 @@ public sealed class FigureAltTextTests
         Assert.DoesNotContain("/MCID", content, StringComparison.Ordinal);
     }
 
+    // A negative drawn width or height, accepted until 3.0, puts the corners the other way round (#996).
+    // Side margins of 120 leave a width of -20.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b, -40.0, null, 0.0, "0 360 40 400")]
+    [InlineData(PdfConformance.PdfUA1, -40.0, null, 0.0, "0 360 40 400")]
+    [InlineData(PdfConformance.PdfUA1, 60.0, -40.0, 0.0, "40 360 100 400")]
+    [InlineData(PdfConformance.PdfUA1, null, null, 120.0, "140 360 160 380")]
+    public void ADecorativeImageWithANegativeExtentSavesWithTheBoxOfWhatItPaints(
+        PdfConformance claim, double? width, double? height, double sideMargins, string expected)
+    {
+        using var doc = Doc(claim);
+        doc.PageSize = new PdfRectangle(0, 0, 300, 400);
+        doc.Margins = new EdgeInsets(40);
+        doc.Add(new LayoutImage(Pixels())
+        {
+            Width = width,
+            Height = height,
+            Margins = new EdgeInsets(0, sideMargins),
+            Decorative = true,
+        });
+
+        Assert.Contains(
+            "/Artifact <</Type /Layout /BBox [" + expected + "]>> BDC\n", Content(Save(doc)), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false, PdfConformance.PdfUA1)]
     [InlineData(true, PdfConformance.PdfUA1)]

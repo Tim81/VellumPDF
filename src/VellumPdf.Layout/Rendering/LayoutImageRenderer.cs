@@ -335,9 +335,10 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         // layout artifact instead, with its box, and nothing in the structure tree (#583).
         int mcid = -1;
         var artifact = ctx.Tagged && _img.Decorative;
+        // One box for the Figure and for the artifact; ElementBox orders the corners (#996).
+        var box = ctx.Tagged ? ctx.ElementBox(left, y, left + _w, y + _h) : null;
         if (artifact)
-            ctx.Canvas.BeginArtifactMarkedContent(
-                PdfArtifactType.Layout, bbox: ctx.ElementBox(left, y, left + _w, y + _h));
+            ctx.Canvas.BeginArtifactMarkedContent(PdfArtifactType.Layout, bbox: box);
         else if (ctx.Tagged)
             mcid = ctx.Canvas.BeginMarkedContent("Figure");
 
@@ -361,7 +362,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             {
                 Mcid = mcid,
                 AltText = _img.AltText ?? "Figure",
-                BoundingBox = ctx.ElementBox(left, y, left + _w, y + _h),
+                BoundingBox = box,
             };
             // A caption makes the Figure and the Caption the two children of one Div (ISO 32000-2,
             // Table 372: a Caption is the first or last child of its parent; ISO/TS 32005 Table 5
