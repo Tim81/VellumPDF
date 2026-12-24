@@ -446,6 +446,60 @@ public sealed partial class ConformanceAuditG5Tests
     private const string PageClashTail =
         " A character above U+00FF is written as one Latin-1 byte, and a dictionary holds one entry per key (ISO 32000-2, 7.3.7).";
 
+    private const string FinishAdvice =
+        " Name the PdfFontResource differently. This call changed nothing; graphics states and shadings were registered "
+        + "on the page as they were drawn.";
+
+    private static Scan.PDict FontBehind(byte[] pdf, string written)
+    {
+        var parsed = Scan.Parse(pdf);
+        var page = AllDictionaries(parsed).Single(d => d["Type"] is Scan.PName { Raw: "Page" });
+        var resources = (Scan.PDict)parsed.Resolve(page["Resources"])!;
+        var fonts = (Scan.PDict)parsed.Resolve(resources["Font"])!;
+        return (Scan.PDict)parsed.Resolve(fonts[written])!;
+    }
+
+    private sealed class ShowsOwnFontName(string fontName) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area);
+
+        public void Draw(DrawContext context) =>
+            context.Canvas.BeginText().SetFont(new PdfFontResource(Standard14.Helvetica, fontName), 12)
+                .ShowText("x").EndText();
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_ALayoutSaveNamesThePageAndSaysThatTheDocumentIsSpent()
+    {
+        using var doc = new LayoutDocument();
+        doc.Add(new Paragraph("Hello", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 }));
+        doc.Add(new ShowsOwnFontName(LooksLikeTT1));
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(Stream.Null));
+
+        Assert.Equal(
+            "Finish cannot add this canvas to page 1: the font resource name '\u0164T1' is written as the same bytes as "
+            + "'TT1', which the page already holds." + PageClashTail + FinishAdvice
+            + " This Document cannot be saved again, so build a new one with the corrected value.",
+            refusal.Message);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_APageThatNoDocumentWritesIsJudgedByFinishToo()
+    {
+        var page = new PdfPage(PageSize.A4);
+        CanvasShowing(page, "F\u6F22", "one").Finish();
+        var second = CanvasShowing(page, "F\u5B57", "two");
+
+        var refusal = Assert.Throws<InvalidOperationException>(second.Finish);
+
+        Assert.Equal(
+            "Finish cannot add this canvas to the page: the font resource name 'F\u5B57' is written as the same bytes as "
+            + "'F\u6F22', which the page already holds." + PageClashTail + FinishAdvice
+            + " Draw the content on a new PdfCanvas.",
+            refusal.Message);
+    }
+
     private static PdfCanvas CanvasShowing(PdfPage page, string fontName, string text, Standard14 face = Standard14.Helvetica)
     {
         var canvas = new PdfCanvas(page);
@@ -470,10 +524,9 @@ public sealed partial class ConformanceAuditG5Tests
         var refusal = Assert.Throws<InvalidOperationException>(second.Finish);
 
         Assert.Equal(
-            "Finish cannot add this canvas to the page: the font resource name 'F\u5B57' is written as the same bytes as "
-            + "'F\u6F22', which the page already holds." + PageClashTail
-            + " The page is unchanged and the document can still be saved. To draw this content, use a new PdfCanvas "
-            + "and a PdfFontResource name that is written differently.",
+            "Finish cannot add this canvas to page 1: the font resource name 'F\u5B57' is written as the same bytes as "
+            + "'F\u6F22', which the page already holds." + PageClashTail + FinishAdvice
+            + " The document can still be saved: draw the content on a new PdfCanvas.",
             refusal.Message);
         Assert.Equal(before, page.ContentBytes!.ToArray());
     }
@@ -526,7 +579,9 @@ public sealed partial class ConformanceAuditG5Tests
         // The same name for another face is a valid file, and is written as before.
         CanvasShowing(page, "F\u6F22", "two", Standard14.Courier).Finish();
 
-        Assert.Equal(2, NameTokens(SaveKeepingDocument(doc), "F?"));
+        var pdf = SaveKeepingDocument(doc);
+        Assert.Equal(2, NameTokens(pdf, "F?"));
+        Assert.Equal("Courier", ((Scan.PName)FontBehind(pdf, "F?")["BaseFont"]!).Raw);
     }
 
     [Fact]
@@ -556,10 +611,10 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Equal("handle", refusal.ParamName);
         Assert.Equal(
             new ArgumentException(
-                "The embedded font cannot be added to the page: its resource name 'TT1' is written as the same bytes as "
+                "The embedded font cannot be added to page 1: its resource name 'TT1' is written as the same bytes as "
                 + "'\u0164T1', which the page already holds." + PageClashTail
-                + " Nothing was registered and the document can still be saved. Draw this font on another page, "
-                + "or give that PdfFontResource a different name in a new document.",
+                + " Name the PdfFontResource that holds '\u0164T1' differently. Nothing was registered. This document "
+                + "can still be saved: draw this font on another page, or build a new document.",
                 "handle").Message,
             refusal.Message);
         // The resource key and the use in the content.
@@ -585,7 +640,8 @@ public sealed partial class ConformanceAuditG5Tests
         CanvasShowing(page, "TT1", "one").Finish();
         doc.RegisterEmbeddedFontUsage(page, doc.UseTrueTypeFont(DejaVu));
 
-        Assert.NotEmpty(SaveKeepingDocument(doc));
+        // The embedded font takes the Standard-14 font's place behind the name.
+        Assert.Equal("Type0", ((Scan.PName)FontBehind(SaveKeepingDocument(doc), "TT1")["Subtype"]!).Raw);
     }
 
     [Fact]

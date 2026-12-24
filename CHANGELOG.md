@@ -1644,7 +1644,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   merges the font names of all its canvases and of its embedded fonts, and only the names of one
   canvas were compared, so a `PdfFontResource` named with a character above U+00FF could leave the
   page's font dictionary with one key twice (ISO 32000-2, 7.3.7). `PdfCanvas.Finish` now throws
-  `InvalidOperationException` and leaves the page as it was, and `RegisterEmbeddedFontUsage` throws
+  `InvalidOperationException` and adds nothing to the page, and `RegisterEmbeddedFontUsage` throws
   `ArgumentException`. The same name twice is accepted as before.
 
 - **A radio export value that cannot be a name is kept in `/Opt` (#740).** `AddRadioButtonGroup`

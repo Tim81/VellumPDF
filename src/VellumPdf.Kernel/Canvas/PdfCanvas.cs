@@ -1051,7 +1051,8 @@ public sealed partial class PdfCanvas
     /// the snapshot until <c>Finish</c> runs again.
     /// <para><b>A canvas with a font resource name that is written as the same bytes as a different font
     /// name the page already holds is refused</b> with <see cref="InvalidOperationException"/>, and the
-    /// page is unchanged. The page holds the names of every canvas finished on it, replaced content
+    /// call changes nothing. Graphics states and shadings are registered on the page as they are drawn,
+    /// so those of the refused canvas are already there. The page holds the names of every canvas finished on it, replaced content
     /// included, and of the embedded fonts registered for it with
     /// <see cref="Document.PdfDocument.RegisterEmbeddedFontUsage"/>. A character above U+00FF is written
     /// as one Latin-1 byte, the closest one or <c>?</c>, so two such names would be one key of the page's
@@ -1069,10 +1070,13 @@ public sealed partial class PdfCanvas
         {
             if (_page.OtherFontNameWrittenAs(used) is { } other)
             {
+                // A Layout save drives this call, and its document cannot be saved again (LimitRetryNote says so).
+                var after = _page.Owner is null ? " Draw the content on a new PdfCanvas."
+                    : _page.Owner.LimitRetryNote ?? " The document can still be saved: draw the content on a new PdfCanvas.";
                 throw new InvalidOperationException(
-                    $"Finish cannot add this canvas to the page: the font resource name {Core.NameRules.PageFontClash(used, other)} " +
-                    "The page is unchanged and the document can still be saved. To draw this content, use a new PdfCanvas " +
-                    "and a PdfFontResource name that is written differently.");
+                    $"Finish cannot add this canvas to {_page.Describe()}: the font resource name " +
+                    $"{Core.NameRules.PageFontClash(used, other)} Name the PdfFontResource differently. This call changed " +
+                    $"nothing; graphics states and shadings were registered on the page as they were drawn.{after}");
             }
         }
 

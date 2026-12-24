@@ -839,10 +839,12 @@ public sealed partial class PdfDocument : IDisposable
         {
             if (page.OtherFontNameWrittenAs(handle.ResourceName) is { } other)
             {
+                var after = LimitRetryNote
+                    ?? " This document can still be saved: draw this font on another page, or build a new document.";
                 throw new ArgumentException(
-                    $"The embedded font cannot be added to the page: its resource name {NameRules.PageFontClash(handle.ResourceName, other)} " +
-                    "Nothing was registered and the document can still be saved. Draw this font on another page, " +
-                    "or give that PdfFontResource a different name in a new document.",
+                    $"The embedded font cannot be added to {page.Describe()}: its resource name " +
+                    $"{NameRules.PageFontClash(handle.ResourceName, other)} Name the PdfFontResource that holds " +
+                    $"'{NameRules.Quote(other)}' differently. Nothing was registered.{after}",
                     nameof(handle));
             }
 
