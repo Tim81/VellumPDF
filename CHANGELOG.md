@@ -3334,11 +3334,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Documentation
 
-- **`Conformance` says that a level is a claim (#558).** The XML docs of `PdfDocument.Conformance`,
-  `Document.Conformance` and `PdfConformance.PdfUA1`, and the Kernel guide, now say that setting a
-  level does not validate the document: the identification is written whether or not the file meets
-  the standard. They name `PdfPreflight.Validate` as a way to check. The guide no longer says that
-  PDF/A-2b allows no transparency; ISO 19005-2, 6.2.10 allows it. No change to any saved file.
+- **`Conformance` says that a level is a claim (#558).** The XML docs of `PdfDocument.Conformance` and
+  `Document.Conformance`, and the Kernel guide, now say that setting a level does not validate the
+  document: the save refuses some documents that break a rule, not all, and writes the identification
+  for every document it does not refuse. They name `PdfPreflight.Validate` as a way to check.
+  `PdfConformance.PdfUA1` points to `PdfDocument.Conformance`, whose summary now names `pdfuaid` for
+  PDF/UA-1. `docs/architecture.md` no longer says that a level forces font embedding or drives
+  preflight, and the guide no longer says that PDF/A-2b allows no transparency; ISO 19005-2, 6.2.10
+  allows it. No change to any saved file.
 
 - **The Conformance package says which rules were checked against veraPDF's profiles, and no
   longer says they were derived from the standards' text (#675).** Two audits on 2026-11-21 (#418

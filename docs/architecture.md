@@ -149,8 +149,9 @@ to retrofit:
    an `/Annots` collection; the catalog can hold `/AcroForm`. Hyperlinks reuse
    the same substrate immediately.
 4. **Conformance profile** (for PDF/A). A document-level profile
-   (`None`/`PdfA2b`/`PdfA2u`/`PdfA2a`/`PdfUA1`) gates disallowed features, forces
-   font embedding, requires XMP + ICC OutputIntent, and drives preflight.
+   (`None`/`PdfA2b`/`PdfA2u`/`PdfA2a`/`PdfUA1`) writes the XMP identification and an ICC
+   OutputIntent, and makes the save check some rules. It is a claim, not a validation;
+   `VellumPdf.Conformance` validates a saved file.
 
 ## Key technical notes
 

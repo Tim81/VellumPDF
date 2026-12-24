@@ -645,9 +645,10 @@ When any PDF/A level is set the document:
 - Sets `/MarkInfo /Marked true` in the catalog.
 - Rejects `doc.Encrypt(...)` (encryption is forbidden by PDF/A).
 
-A level is a claim. The save checks some rules of the standard, not all of them, and writes the
-identification whether or not the file meets it. To check a saved file, run `PdfPreflight.Validate`
-from the `VellumPdf.Conformance` package, or another validator.
+A level is a claim. The save refuses some documents that break a rule of the standard, not all, and
+writes the identification for every document it does not refuse. To check a saved file, run
+`PdfPreflight.Validate` from the `VellumPdf.Conformance` package, or another validator. A clean
+result is no proof of conformance either.
 
 Fonts must be embedded for PDF/A compliance.  Standard-14 fonts are **not**
 embedded and will cause a preflight failure; use `doc.UseTrueTypeFont` for
