@@ -734,6 +734,35 @@ public sealed partial class PdfDocument : IDisposable
     private static string Shorten(string value) =>
         value.Length <= 40 ? value : value[..(char.IsHighSurrogate(value[39]) ? 39 : 40)] + "...";
 
+    // ISO 19005-2, 6.3.2: every annotation but a Popup has Print set and these four flags clear. A link is the
+    // only annotation whose flags a caller sets. It runs last of the checks before the write, so that a document
+    // refused for another reason keeps that exception.
+    private void RefuseLinkFlags()
+    {
+        if (!PdfALimits.Applies(Conformance))
+            return;
+
+        const PdfAnnotationFlags Judged = PdfAnnotationFlags.Print | PdfAnnotationFlags.Hidden
+            | PdfAnnotationFlags.Invisible | PdfAnnotationFlags.ToggleNoView | PdfAnnotationFlags.NoView;
+        for (var i = 0; i < _pages.Count; i++)
+        {
+            if (!_pageAnnotations.TryGetValue(_pages[i], out var links))
+                continue;
+            for (var k = 0; k < links.Count; k++)
+            {
+                var link = links[k];
+                // A null or non-finite rectangle fails where it is written, with the exception it has always had.
+                if (link.Rect is not { } r || !double.IsFinite(r.LlX) || !double.IsFinite(r.LlY)
+                    || !double.IsFinite(r.UrX) || !double.IsFinite(r.UrY) || (link.Flags & Judged) == PdfAnnotationFlags.Print)
+                    continue;
+
+                throw new InvalidOperationException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Link {k + 1} on page {i + 1} has the annotation flags {link.Flags}. The document claims {PdfALimits.ClaimName(Conformance)}, and ISO 19005-2, 6.3.2 requires the Print flag set and the Hidden, Invisible, ToggleNoView and NoView flags clear, so the saved file would not comply. A registered link cannot be changed or removed. Set Conformance to None and save this document again, or create a new document and leave Flags at its default, PdfAnnotationFlags.Print. Nothing was written."));
+            }
+        }
+    }
+
     // ISO 14289-1, 7.18.5 puts every link in a Link element, and 7.18.1 exempts a hidden annotation and one outside the
     // page box (#745). It runs after RefuseUnresolvableStructure, which collects what the tree references and answers for
     // a referenced link without Contents, and before anything is written.
@@ -1191,6 +1220,11 @@ public sealed partial class PdfDocument : IDisposable
     /// link is created, because it cannot be added later.</para>
     /// <para><b>Under a PDF/A-2 claim a <see cref="PdfLinkAnnotation.Uri"/> over 32,767 bytes as written, which is
     /// percent-encoded, is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
+    /// <para><b>Under a PDF/A-2 claim a link without <see cref="PdfAnnotationFlags.Print"/>, or with
+    /// <see cref="PdfAnnotationFlags.Hidden"/>, <see cref="PdfAnnotationFlags.Invisible"/>,
+    /// <see cref="PdfAnnotationFlags.ToggleNoView"/> or <see cref="PdfAnnotationFlags.NoView"/>, is refused by
+    /// <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c></b> with <see cref="InvalidOperationException"/>,
+    /// before anything is written (ISO 19005-2, 6.3.2), because the file would not comply.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
     /// for the URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
@@ -2345,6 +2379,8 @@ public sealed partial class PdfDocument : IDisposable
     /// reading and not the clause's text. Nothing is written. A link that has <c>Contents</c> and is registered
     /// once can be referenced and the document saved again; for the others a new document is needed.</para>
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A-2 claim, a link has annotation flags that ISO 19005-2,
+    /// 6.3.2 does not allow; see <see cref="PdfLinkAnnotation.Flags"/>. Nothing is written.</exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
     /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
     /// field on a page of another document.</exception>
@@ -2366,6 +2402,7 @@ public sealed partial class PdfDocument : IDisposable
         RefuseLimits();
         RefuseUntaggedOrUnnamedWidgets();
         RefuseUnusableFormFont();
+        RefuseLinkFlags();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure (no pages, incompatible options) leaves the document usable for a retry.
@@ -2748,6 +2785,8 @@ public sealed partial class PdfDocument : IDisposable
     /// is not looked at while the serialisation runs, and during the copy
     /// <paramref name="destination"/> receives it and decides.
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A-2 claim, a link has annotation flags that ISO 19005-2,
+    /// 6.3.2 does not allow; see <see cref="PdfLinkAnnotation.Flags"/>. Nothing is written.</exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
     /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
     /// field on a page of another document.</exception>
@@ -2911,6 +2950,8 @@ public sealed partial class PdfDocument : IDisposable
     /// contact are held to the string limit (<see cref="SignaturePlaceholderOptions"/>). A refusal for the object
     /// count spends this document. Objects the signing package adds after this call are not counted.</para>
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A-2 claim, a link has annotation flags that ISO 19005-2,
+    /// 6.3.2 does not allow; see <see cref="PdfLinkAnnotation.Flags"/>. Nothing is written.</exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
     /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
     /// field on a page of another document.</exception>
@@ -2950,6 +2991,7 @@ public sealed partial class PdfDocument : IDisposable
         {
             RefuseUntaggedOrUnnamedWidgets();
             RefuseUnusableFormFont();
+            RefuseLinkFlags();
         }
 
         // All preconditions passed — mark written only now, so a recoverable precondition

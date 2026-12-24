@@ -114,6 +114,16 @@ public sealed class PdfLinkAnnotation
     /// alone, which ISO 19005-2 §6.3.2 requires of every non-Popup annotation for PDF/A
     /// conformance. Override only for non-PDF/A output (e.g. a non-printing link).
     /// </summary>
+    /// <remarks>
+    /// <b>Under a PDF/A-2 claim the save refuses a value without <see cref="PdfAnnotationFlags.Print"/>, or with
+    /// <see cref="PdfAnnotationFlags.Hidden"/>, <see cref="PdfAnnotationFlags.Invisible"/>,
+    /// <see cref="PdfAnnotationFlags.ToggleNoView"/> or <see cref="PdfAnnotationFlags.NoView"/>,</b> with
+    /// <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.3.2 does not allow it and the file would not
+    /// comply. Without that claim every value is written as given.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from <c>Save</c>, <c>SaveAsync</c> or
+    /// <c>PrepareForSigning</c>, not from this property, under a PDF/A-2 claim, for a value named above on a link of
+    /// one of the document's pages.</exception>
     public PdfAnnotationFlags Flags { get; init; } = PdfAnnotationFlags.Print;
 
     private string? _contents;

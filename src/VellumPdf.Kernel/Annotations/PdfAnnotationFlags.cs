@@ -12,7 +12,8 @@ namespace VellumPdf.Annotations;
 /// set and <see cref="Hidden"/>, <see cref="Invisible"/> and <see cref="NoView"/> clear on every
 /// non-Popup annotation. That is why it is the default on
 /// <see cref="PdfLinkAnnotation.Flags"/> — writer output is PDF/A-conformant unless a caller
-/// deliberately changes it.
+/// deliberately changes it. Under a PDF/A-2 claim the save refuses a link whose flags break ISO 19005-2,
+/// 6.3.2, which also requires <see cref="ToggleNoView"/> to be clear.
 /// </remarks>
 [Flags]
 public enum PdfAnnotationFlags

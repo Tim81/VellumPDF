@@ -1454,6 +1454,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A link with flags that PDF/A forbids is refused at the save (#613, item U6).** ISO 19005-2, 6.3.2
+  requires the `Print` flag set and the `Hidden`, `Invisible`, `ToggleNoView` and `NoView` flags clear.
+  A `PdfLinkAnnotation` with other `Flags` saved under PDF/A-2a, 2b or 2u, and the file did not comply.
+  `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException` before anything is
+  written. Without that claim nothing changes, and PDF/UA-1 still exempts a hidden link.
+
 - **`RegisterLinkAnnotation` refuses a null annotation on a page of the document (#613, item 33).** It
   was stored, and the save then threw `NullReferenceException` after it had marked the document
   written. The call now throws `ArgumentNullException` and stores nothing, so the document can still be
