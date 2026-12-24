@@ -31,7 +31,7 @@ public static class Installation
             part of the room you use most.
             """);
         w.Bullets(
-            "Leave at least 20 cm free behind and beside the unit, and 100 cm above it. See [[caption:clearances]].",
+            "Leave at least 20 cm free behind and beside the unit, and 100 cm above it. See Table [[number:clearances]].",
             "Use a flat, dry and stable surface. A floor or a low table is better than a shelf.",
             "Keep the unit away from radiators, stoves and direct sunlight. Heat disturbs the gas sensor.",
             "Do not place it in a bathroom or any room where it can get wet.");

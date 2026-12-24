@@ -32,7 +32,7 @@ public static class Introduction
             service console. Chapter [[chapter:care]] covers care and filter changes, chapter
             [[chapter:troubleshooting]] lists what to do when something goes wrong, and chapter
             [[chapter:specifications]] gives the technical data and the warranty terms. The commands of the
-            console are listed in the command reference, on page [[page:commands]].
+            console are listed in [[appendix:commands]].
             """);
         w.Callout("NOTE", """
             Everything in this manual is invented. There is no Aerolith company, no AL-5 purifier and

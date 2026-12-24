@@ -65,6 +65,22 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         ["reading-error-codes"] = "7.2 Error codes",
     };
 
+    // The appendices count in letters, in a run of their own, and their sections follow them.
+    private static readonly Dictionary<string, string> Appendices = new()
+    {
+        ["commands"] = "Appendix A Console command reference",
+        ["glossary"] = "Appendix B Glossary",
+        ["index"] = "Appendix C Index",
+    };
+
+    private static readonly Dictionary<string, string> AppendixSections = new()
+    {
+        ["settings-commands"] = "A.1 Status and settings",
+        ["filter-commands"] = "A.2 Filters and history",
+        ["network-commands"] = "A.3 Network and system",
+        ["schedule-example"] = "A.4 Example: a weekday schedule",
+    };
+
     /// <summary>The manual built once with pinned inputs, written to a temporary file.</summary>
     public sealed class Built : IDisposable
     {
@@ -309,12 +325,21 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
 
         // A value-level check: the page a name stands for holds the heading's own line, with the number
         // the library gave it. The running header holds the title alone, beside the product name.
-        foreach (var (name, title) in Chapters.Concat(Sections))
+        foreach (var (name, title) in Chapters.Concat(Sections).Concat(Appendices).Concat(AppendixSections))
         {
             var index = PageIndexOfDestination(json, objects, dests[name]);
-            var onPage = Lines(index + 1).Count(l => l == title);
+            // The title of appendix A is too long for one line.
+            var lines = Lines(index + 1).ToArray();
+            var onPage = name == "commands"
+                ? lines.Zip(lines.Skip(1), (first, second) => $"{first} {second}").Count(l => l == title)
+                : lines.Count(l => l == title);
             Assert.True(onPage == 1, $"{name} lands on page {index + 1}, where \"{title}\" is the whole of {onPage} lines.");
         }
+
+        // The index follows the glossary on the same page: appendix C starts no page of its own.
+        Assert.Equal(
+            PageIndexOfDestination(json, objects, dests["glossary"]),
+            PageIndexOfDestination(json, objects, dests["index"]));
     }
 
     [Fact]
@@ -323,11 +348,13 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         using var json = QpdfJson();
 
         var count = 0;
+        var titles = new List<string>();
         void Walk(JsonElement nodes)
         {
             foreach (var node in nodes.EnumerateArray())
             {
                 count++;
+                titles.Add(node.GetProperty("title").GetString()!);
                 Assert.True(node.GetProperty("destpageposfrom1").ValueKind == JsonValueKind.Number,
                     $"The bookmark {node.GetProperty("title")} does not resolve to a page.");
                 Walk(node.GetProperty("kids"));
@@ -336,6 +363,10 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
 
         Walk(json.RootElement.GetProperty("outlines"));
         Assert.True(count >= 40, $"Only {count} bookmarks.");
+
+        // The other tests read white space as one space, so the no-break space that keeps the word and
+        // the letter together is checked here, in the title as the file holds it.
+        Assert.Contains("Appendix\u00A0A Console command reference", titles);
     }
 
     [Fact]
@@ -386,6 +417,10 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         Assert.Contains(Lines(chapterThree + 2), l => Regex.IsMatch(l, @"^(Aerolith AL-5 Installation|Installation Aerolith AL-5)$"));
         Assert.DoesNotContain(Lines(chapterOne + 1), l => l.Contains("Installation Aerolith", StringComparison.Ordinal)
             || l.Contains("AL-5 Installation", StringComparison.Ordinal));
+
+        // The same holds for an appendix: the header has its title without "Appendix A".
+        var appendixA = PageIndexOfDestination(json, objects, NamedDestinations(objects)["commands"]);
+        Assert.Equal("Aerolith AL-5 Console command reference", Lines(appendixA + 1).First());
     }
 
     [Fact]
@@ -456,11 +491,11 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
 
         // The language is on the elements, not only somewhere in the file: the elements that carry
         // nl-NL, by structure type, are every Dutch heading, paragraph, list item (its paragraph),
-        // table header and table cell, and the note box's paragraph. The counts are those of chapter 2;
-        // a Dutch element left untagged lowers one. Two Dutch things carry none, and the counts show
-        // it: the contents lines for the chapter and its seven sections are tagged as English
-        // paragraphs (#814), because a contents line cannot be given a language, and the two Dutch table
-        // captions are tagged as English too, because the sample does not set Caption.Language yet.
+        // table header and table cell, the note box's paragraph and the paragraphs of the two table
+        // captions. The counts are those of chapter 2; a Dutch element left untagged lowers one. One
+        // Dutch thing carries none, and the counts show it: the contents lines for the chapter and its
+        // seven sections are tagged as English paragraphs (#814), because a contents line cannot be
+        // given a language.
         using var json = QpdfJson();
         var objects = Objects(json);
         Assert.Equal("u:en-US", RootDictionary(objects).GetProperty("/Lang").GetString());
@@ -471,7 +506,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
             .GroupBy(v => v.GetProperty("/S").GetString()!)
             .ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal(
-            new Dictionary<string, int> { ["/H1"] = 1, ["/H2"] = 7, ["/P"] = 20, ["/TD"] = 20, ["/TH"] = 5 },
+            new Dictionary<string, int> { ["/H1"] = 1, ["/H2"] = 7, ["/P"] = 22, ["/TD"] = 20, ["/TH"] = 5 },
             byType);
     }
 
@@ -514,7 +549,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
             foreach (var node in nodes.EnumerateArray())
             {
                 var title = Squash(node.GetProperty("title").GetString()!);
-                if (Regex.IsMatch(title, @"^((\d+(\.\d+)?|[A-Z]\.\d+) |Appendix )"))
+                if (Regex.IsMatch(title, @"^(\d+(\.\d+)?|[A-Z]\.\d+|Appendix [A-Z]) "))
                     bookmarks.Add((title, node.GetProperty("destpageposfrom1").GetInt32()));
                 Walk(node.GetProperty("kids"));
             }
@@ -531,6 +566,8 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         var figureReferences = 0;
         var indexed = new List<string>();
         var captionReferences = new List<string>();
+        var clearanceLabels = new List<string>();
+        var appendixLetters = 0;
         var appendixReferences = 0;
         foreach (var link in links)
         {
@@ -544,16 +581,21 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
                 Assert.StartsWith(covered + " ", Sections[link.Dest!], StringComparison.Ordinal);
                 crossReferences++;
             }
-            else if (Regex.Match(covered, @"^(?:(Table|Figure) ?)?(\d*)$") is { Success: true } label
+            else if (Regex.Match(covered, @"^(?:(Table|Tabel|Figure) ?)?(\d*)$") is { Success: true } label
                 && (label.Groups[1].Success || link.Dest == "clearances"))
             {
                 // A reference to a table or a figure prints the number the library drew in front of
-                // the caption, which stands on the page the link lands on. The Dutch text prints the
-                // number alone. The label can break after its word, and is two links then.
+                // the caption, which stands on the page the link lands on. In the Dutch text the link
+                // to a Dutch table holds the word "Tabel" too, and in the English text the number alone.
+                // The label can break after its word, and is two links then.
                 if (label.Groups[2].Length > 0)
                 {
                     captionReferences.Add(link.Dest!);
-                    var kind = link.Dest == "fig-exploded-view" ? "Figure" : "Table";
+                    var kind = link.Dest switch { "fig-exploded-view" => "Figure", "clearances" => "Tabel", _ => "Table" };
+                    if (label.Groups[1].Success)
+                        Assert.Equal(kind, label.Groups[1].Value);
+                    if (link.Dest == "clearances")
+                        clearanceLabels.Add(covered);
                     Assert.Contains(Lines(target + 1),
                         l => l.StartsWith($"{kind} {label.Groups[2].Value}. ", StringComparison.Ordinal));
                 }
@@ -564,6 +606,12 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
                 // The number of a chapter in the text ("chapter 4") links to that chapter. The front
                 // matter's page numbers are never taken for it: they stand before the first chapter.
                 chapterReferences++;
+            }
+            else if (link.Page >= chapterOne && Regex.IsMatch(covered, @"^[A-Z]$"))
+            {
+                // The letter of an appendix in the text ("appendix A") links to that appendix.
+                Assert.StartsWith($"Appendix {covered} ", Appendices[link.Dest!], StringComparison.Ordinal);
+                appendixLetters++;
             }
             else if (Regex.IsMatch(covered, @"^(\d+|[ivxlc]+)$"))
             {
@@ -606,6 +654,11 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         // Every numbered bookmark has one contents entry with the same text that links to the same page,
         // and no entry lacks a bookmark.
         Assert.Equal(bookmarks.Order(), contents.Order());
+        // The appendices and their sections stand last among them, with the letters of their headings.
+        Assert.Equal(
+            ["Appendix A Console command reference", "A.1 Status and settings", "A.2 Filters and history",
+                "A.3 Network and system", "A.4 Example: a weekday schedule", "Appendix B Glossary", "Appendix C Index"],
+            bookmarks.Select(b => b.Title).SkipWhile(b => char.IsDigit(b[0])));
         Assert.True(contents.Count >= 40, $"Only {contents.Count} contents entries.");
         // Every contents entry prints a page number, and each cross-reference prints one after
         // its section number: a page number that is typed and not a reference is not a link, so it
@@ -622,10 +675,12 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         // The other page numbers in the text are those of the figure and of the command reference.
         Assert.Equal(1, figureReferences);
         Assert.Equal(2, appendixReferences);
+        Assert.Equal(2, appendixLetters);
         Assert.Equal(
             ["cleaning-performance", "clearances", "clearances", "error-codes", "fig-exploded-view",
                 "fig-exploded-view", "firmware-files", "legend", "tech-data"],
             captionReferences.Order(StringComparer.Ordinal));
+        Assert.Equal(["2", "Tabel 2"], clearanceLabels.Order(StringComparer.Ordinal));
         Assert.Equal(contents.Count + crossReferences + indexed.Count + figureReferences + appendixReferences, pageNumbers);
     }
 
@@ -647,6 +702,11 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
 
         // The Dutch chapter's own reference is written in Dutch.
         Assert.Contains("paragraaf 4.5, pagina", all, StringComparison.Ordinal);
+
+        // The two references to the command reference print its letter and its page.
+        var commands = LabelOf(json, PageIndexOfDestination(json, objects, dests["commands"]));
+        Assert.Equal([$"appendix A, page {commands}", $"appendix A, page {commands}"],
+            Regex.Matches(all, @"appendix [A-Z], page \w+").Select(m => m.Value));
     }
 
     [Fact]
@@ -941,12 +1001,16 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
     [Fact]
     public void EveryCaption_readsInOrder_andStaysNextToWhatItNames()
     {
-        // Seventeen tables and one figure, numbered in document order. The library numbers them with
-        // one label for the document, so the two Dutch tables say Table as well.
+        // Seventeen tables and one figure, numbered in document order. The two Dutch tables, 2 and 3,
+        // have a word of their own and stay in the one count.
         var all = Text();
-        var numbers = Regex.Matches(all, @"^\s*Table\s(\d+)\. [A-Z]", RegexOptions.Multiline)
-            .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToArray();
-        Assert.Equal(Enumerable.Range(1, 17), numbers);
+        var labels = Regex.Matches(all, @"^\s*(Table|Tabel)\s(\d+)\. [A-Z]", RegexOptions.Multiline)
+            .Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}").ToArray();
+        Assert.Equal(Enumerable.Range(1, 17).Select(n => $"{(n is 2 or 3 ? "Tabel" : "Table")} {n}"), labels);
+        Assert.Contains("Tabel 2. Minimale afstanden", Squash(all), StringComparison.Ordinal);
+        Assert.Contains("Tabel 3. Symbolen op het apparaat", Squash(all), StringComparison.Ordinal);
+        Assert.Contains("Tabel 2 geeft de minimale afstanden.", Squash(all), StringComparison.Ordinal);
+        Assert.Contains("See Table 2.", Squash(all), StringComparison.Ordinal);
         Assert.Contains("Table 1. Legend to Figure 1", Squash(all), StringComparison.Ordinal);
         Assert.Contains("Figure 1. Exploded view of the AL-5", Squash(all), StringComparison.Ordinal);
 
@@ -1003,6 +1067,28 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         Assert.Equal(1, figureCaptions);
         Assert.Equal(17, CountStructure(objects, "/Table"));
         Assert.Equal(18, CountStructure(objects, "/Caption"));
+
+        // The two Dutch captions are those of tables 2 and 3: read in the order of the tag tree, the
+        // paragraph in the caption of these two declares nl-NL, and no other does.
+        var captionLanguages = new List<string?>();
+        ReadCaptionLanguages(RootDictionary(objects).GetProperty("/StructTreeRoot").GetString()!);
+        Assert.Equal(Enumerable.Range(1, 17).Select(n => n is 2 or 3 ? "u:nl-NL" : null), captionLanguages);
+
+        void ReadCaptionLanguages(string reference)
+        {
+            var element = Value(objects, reference);
+            if (element.TryGetProperty("/S", out var elementType) && elementType.GetString() == "/Table")
+            {
+                var paragraph = Assert.Single(Kids(Value(objects, Kids(element)[0])));
+                Assert.Equal("/P", Kind(paragraph));
+                captionLanguages.Add(Value(objects, paragraph).TryGetProperty("/Lang", out var language)
+                    ? language.GetString()
+                    : null);
+            }
+
+            foreach (var kid in Kids(element))
+                ReadCaptionLanguages(kid);
+        }
     }
 
     private static int CountStructure(JsonElement objects, string type) => objects.EnumerateObject()
