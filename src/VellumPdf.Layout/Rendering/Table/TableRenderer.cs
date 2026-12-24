@@ -2206,7 +2206,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 continue;
             if (CutHeaderOver(row, dataStartRow, headerRows) is var header && header >= 0)
                 return (header, true, authored?.Contains(row) == true);
-            if (shared.OverflowingSpan(_table.Rows, headerRows.Count) is var origin && origin >= 0
+            if (shared.OverflowingSpan(_table.Rows, headerRows.Count, _table.RowStamp) is var origin && origin >= 0
                 && origin < dataStartRow && row >= dataStartRow && _continuation)
             {
                 return (origin, false, false);

@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text;
 using System.Text.RegularExpressions;
 using VellumPdf.Canvas;
 using VellumPdf.Core;
@@ -93,6 +94,39 @@ public sealed class TableSplitTagsTests
         Assert.DoesNotContain("TR(TD(P),TD)", rows);
     }
 
+    // One empty TD for a stretch of columns, with a ColSpan for its width: under a cut header span,
+    // and at the end of a short row.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AStretchOfTwoColumns_isOneEmptyCell(bool underACutHeader)
+    {
+        var table = NewTable(60, 60, 60);
+        if (underACutHeader)
+        {
+            table.AddHeaderRow().AddCell(new Cell("h") { RowSpan = 5, ColSpan = 2 }).AddCell("v");
+            for (var i = 0; i < 4; i++)
+                table.AddRow().AddCell("x");
+        }
+
+        for (var i = 0; i < 12; i++)
+        {
+            var row = table.AddRow().AddCell("a");
+            if (underACutHeader || i != 9) row.AddCell("b").AddCell("c");
+        }
+
+        var pdf = Save(table);
+
+        var empty = Regex.Matches(Encoding.Latin1.GetString(pdf), @"(?m)^\d+ 0 obj\n<<(.*?)>>\nendobj", RegexOptions.Singleline)
+            .Select(m => m.Groups[1].Value)
+            .Where(d => Regex.IsMatch(d, @"/S /TD\b") && !d.Contains("/K ", StringComparison.Ordinal))
+            .ToList();
+        var rows = CaptionSupport.Subtrees(pdf, "TR");
+        Assert.NotEmpty(empty);
+        Assert.Equal(underACutHeader ? rows.Count(r => r == "TR(TD,TD(P))") : 1, empty.Count);
+        Assert.All(empty, d => Assert.Contains("/ColSpan 2", d, StringComparison.Ordinal));
+    }
+
     // A row short by itself, under no header span, is filled at its end.
     [Fact]
     public void ARowShortByItself_isFilledAtItsEnd()
@@ -130,9 +164,9 @@ public sealed class TableSplitTagsTests
         var table = new TableElement { DefaultCellStyle = Style };
         table.AddRow().AddCell(Lines(20));
         var box = new LayoutBox(0, 0, 200, 60);
-        var first = new TableRenderer(table).Layout(new LayoutContext(box));
+        var first = new TableRenderer(table).Layout(new LayoutContext(box) { FreshPageArea = box });
         var narrower = new LayoutBox(0, 0, 150, 60);
-        var second = first.OverflowRenderer!.Layout(new LayoutContext(narrower));
+        var second = first.OverflowRenderer!.Layout(new LayoutContext(narrower) { FreshPageArea = narrower });
         using var pdf = new PdfDocument { Tagged = true };
         foreach (var (piece, area) in new[] { (first.SplitRenderer!, box), (second.SplitRenderer ?? first.OverflowRenderer!, narrower) })
         {
@@ -148,7 +182,27 @@ public sealed class TableSplitTagsTests
         Assert.Equal(["Table(TR(TD(P)),TR(TD(P)))"], CaptionSupport.Subtrees(ms.ToArray(), "Table"));
     }
 
-    // A table keeps nothing of a document it was saved to, a failed save included.
+    // Draws the first piece and throws where the second is drawn.
+    private sealed class FailsAtTheSecondPiece(IRenderer inner, bool first = true) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            var result = inner.Layout(context);
+            return result.Status != LayoutResult.Outcome.Partial
+                ? result
+                : LayoutResult.Partial(result.OccupiedArea!.Value, result.SplitRenderer!,
+                    new FailsAtTheSecondPiece(result.OverflowRenderer!, first: false));
+        }
+
+        public void Draw(DrawContext context)
+        {
+            if (!first) throw new InvalidOperationException("the second piece");
+            inner.Draw(context);
+        }
+    }
+
+    // A table keeps nothing of a document it was saved to, a save that stopped between two of its
+    // pieces included.
     [Fact]
     public void ATableSavedAgain_hasTheSameTree()
     {
@@ -159,10 +213,17 @@ public sealed class TableSplitTagsTests
         for (var i = 0; i < 8; i++)
             table.AddRow().AddCell("a").AddCell("b");
         var first = CaptionSupport.Subtrees(Save(table), "Table");
-        using (var failing = new Document { Tagged = true, Language = "en-US" })
+        using (var failing = new Document
         {
-            failing.Add(table);
-            Assert.ThrowsAny<Exception>(() => failing.Save(new MemoryStream([], writable: false)));
+            PageSize = new PdfRectangle(0, 0, 300, 100),
+            Margins = new EdgeInsets(10),
+            Tagged = true,
+            Language = "en-US",
+        })
+        {
+            failing.Add((IRenderer)new FailsAtTheSecondPiece(new TableRenderer(table)));
+            var thrown = Assert.Throws<InvalidOperationException>(() => failing.Save(new MemoryStream()));
+            Assert.Equal("the second piece", thrown.Message);
         }
 
         Assert.Equal(first, CaptionSupport.Subtrees(Save(table), "Table"));
@@ -186,9 +247,10 @@ public sealed class TableSplitTagsTests
 
     // What was read of the rows under a cut span is read again when they change between two pages.
     [Theory]
-    [InlineData("later cell")]
-    [InlineData("column widths")]
-    public void ATableChangedBetweenPages_savesTagged(string what)
+    [InlineData("later cell", "TR(TD(P),TD(P))")]
+    [InlineData("earlier cell", "TR(TD(P),TD)")]
+    [InlineData("column widths", "TR(TD,TD(P))")]
+    public void ATableChangedBetweenPages_savesTagged(string what, string lastRow)
     {
         var table = NewTable(100, 100);
         table.AddHeaderRow().AddCell(new Cell("h") { RowSpan = 50 }).AddCell("v");
@@ -199,6 +261,9 @@ public sealed class TableSplitTagsTests
         {
             if (++changes != 2) return;
             if (what == "later cell") table.Rows[^1].AddCell("y");
+            // A second cell in a row under the span, which then fits no free column: the rows under
+            // the span are read again and tagged as drawn.
+            else if (what == "earlier cell") table.Rows[1].AddCell("y");
             else table.SetColumnWidths(90, 90);
         };
         using var doc = new Document
@@ -215,6 +280,8 @@ public sealed class TableSplitTagsTests
 
         Assert.True(changes >= 2);
         Assert.Single(CaptionSupport.Subtrees(ms.ToArray(), "Table"));
+        // The last row is tagged from the table as it was when its page was laid out.
+        Assert.Equal(lastRow, CaptionSupport.Subtrees(ms.ToArray(), "TR")[^1]);
     }
 
     // The two pieces of a six-row table in a box that holds some of them, drawn by hand onto pages of
@@ -272,7 +339,7 @@ public sealed class TableSplitTagsTests
         var table = new TableElement { DefaultCellStyle = Style };
         table.AddRow().AddCell(Lines(20));
         var box = new LayoutBox(0, 0, 200, 60);
-        var result = new TableRenderer(table).Layout(new LayoutContext(box));
+        var result = new TableRenderer(table).Layout(new LayoutContext(box) { FreshPageArea = box });
         var wider = new LayoutBox(0, 0, 150, 1000);
         var rest = result.OverflowRenderer!;
         Assert.Equal(LayoutResult.Outcome.Full, rest.Layout(new LayoutContext(wider)).Status);

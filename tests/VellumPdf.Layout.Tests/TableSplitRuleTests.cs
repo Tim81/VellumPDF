@@ -15,7 +15,9 @@ using VellumPdf.Layout.Rendering.Table;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// The rule for the tree of a split table (#285), over small generated tables cut after each row.
+/// The rule for the tree of a split table (#285), over small generated tables on two pages, cut after
+/// each row, and on three, cut after each pair of rows. No row is cut between its lines here; that is
+/// for <c>TableSplitTagsTests</c>.
 /// The one Table is regular where each page's part is regular as drawn. Where the author's table is
 /// regular, the one Table is too, and each of its cells stands in the author's column. Each
 /// marked-content sequence of each page is in the tree once, and the ParentTree leads back to the
@@ -80,8 +82,8 @@ public sealed class TableSplitRuleTests
         }
     }
 
-    // The two pages of the table, the first holding about `cut` rows, or null where it does not split.
-    private static byte[]? Save(List<List<Spec>> spec, int columns, int headerRows, int cut, double rowHeight)
+    // The pages of the table, a new one after each row in `cuts`, or null where it does not split there.
+    private static byte[]? Save(List<List<Spec>> spec, int columns, int headerRows, int[] cuts, double rowHeight)
     {
         var table = new TableElement { DefaultCellStyle = Style }
             .SetColumnWidths([.. Enumerable.Repeat(40.0, columns)]);
@@ -99,14 +101,24 @@ public sealed class TableSplitRuleTests
             }
         }
 
-        var box = new LayoutBox(0, 0, 200, cut * rowHeight + 0.5);
-        var result = new TableRenderer(table).Layout(new LayoutContext(box));
-        if (result.Status != LayoutResult.Outcome.Partial) return null;
-        var rest = new LayoutBox(0, 0, 200, 1000);
-        if (result.OverflowRenderer!.Layout(new LayoutContext(rest)).Status != LayoutResult.Outcome.Full) return null;
+        var pieces = new List<(IRenderer Piece, LayoutBox Area)>();
+        IRenderer rest = new TableRenderer(table);
+        for (var page = 0; page < cuts.Length; page++)
+        {
+            var held = page == 0 ? cuts[0] : headerRows + cuts[page] - cuts[page - 1];
+            var box = new LayoutBox(0, 0, 200, held * rowHeight + 0.5);
+            var result = rest.Layout(new LayoutContext(box));
+            if (result.Status != LayoutResult.Outcome.Partial) return null;
+            pieces.Add((result.SplitRenderer!, box));
+            rest = result.OverflowRenderer!;
+        }
+
+        var last = new LayoutBox(0, 0, 200, 1000);
+        if (rest.Layout(new LayoutContext(last)).Status != LayoutResult.Outcome.Full) return null;
+        pieces.Add((rest, last));
 
         using var pdf = new PdfDocument { Tagged = true };
-        foreach (var (piece, area) in new[] { (result.SplitRenderer!, box), (result.OverflowRenderer!, rest) })
+        foreach (var (piece, area) in pieces)
         {
             var page = pdf.AddPage(new PdfRectangle(0, 0, 200, 1000));
             var canvas = new PdfCanvas(page);
@@ -128,10 +140,12 @@ public sealed class TableSplitRuleTests
             .OccupiedArea!.Value.Height;
         var random = new Random(285);
         var (regular, disturbed, disturbedRegularAsDrawn) = (0, 0, 0);
+        // Those of the two with a row on a later page that a header cell's RowSpan reaches.
+        var (regularUnderSpan, disturbedUnderSpan) = (0, 0);
 
-        // 600 tables of 2 or 3 columns and 3 to 5 rows, every second one disturbed, each cut after
+        // 1200 tables of 2 or 3 columns and 3 to 5 rows, every second one disturbed, each cut after
         // every row where it can be.
-        for (var n = 0; n < 600; n++)
+        for (var n = 0; n < 1200; n++)
         {
             var columns = 2 + random.Next(2);
             var headerRows = 1 + random.Next(2);
@@ -139,40 +153,55 @@ public sealed class TableSplitRuleTests
             var asAuthored = n % 2 == 0;
             if (!asAuthored) Disturb(random, spec);
             var width = spec.Max(r => r.Sum(c => c.ColSpan));
-            for (var cut = headerRows + 1; cut < spec.Count; cut++)
+            var spanEnd = spec.Take(headerRows).SelectMany((row, h) => row.Select(c => h + c.RowSpan)).DefaultIfEmpty(0).Max();
+            var header = Enumerable.Range(0, headerRows).ToList();
+            var after = Enumerable.Range(headerRows + 1, Math.Max(0, spec.Count - headerRows - 1)).ToList();
+            var breaks = after.Select(cut => new[] { cut })
+                .Concat(after.SelectMany(cut => after.Where(next => next > cut).Select(next => new[] { cut, next })));
+            foreach (var cuts in breaks)
             {
                 // No page ends inside a data cell's RowSpan.
-                if (Enumerable.Range(headerRows, cut - headerRows).Any(r => spec[r].Any(c => r + c.RowSpan > cut)))
+                if (cuts.Any(cut => Enumerable.Range(headerRows, cut - headerRows)
+                    .Any(r => spec[r].Any(c => r + c.RowSpan > cut))))
                     continue;
-                if (Save(spec, columns, headerRows, cut, rowHeight) is not { } pdf) continue;
-                var name = $"table {n} cut after {cut}: " + string.Join(
+                if (Save(spec, columns, headerRows, cuts, rowHeight) is not { } pdf) continue;
+                var name = $"table {n} cut after {string.Join(" and ", cuts)}: " + string.Join(
                     " / ", spec.Select(r => string.Join(' ', r.Select(c => $"{c.RowSpan}*{c.ColSpan}"))));
-                var tree = Read(pdf, name);
+                var tree = Read(pdf, cuts.Length + 1, name);
                 CheckMarkedContent(tree, name);
 
-                var header = Enumerable.Range(0, headerRows).ToList();
-                var first = AsDrawn(spec, width, Enumerable.Range(0, cut).ToList());
-                var second = AsDrawn(spec, width, [.. header, .. Enumerable.Range(cut, spec.Count - cut)]);
+                List<List<int>> pages = [[.. Enumerable.Range(0, cuts[0])]];
+                for (var i = 0; i < cuts.Length; i++)
+                {
+                    var end = i + 1 < cuts.Length ? cuts[i + 1] : spec.Count;
+                    pages.Add([.. header, .. Enumerable.Range(cuts[i], end - cuts[i])]);
+                }
+
+                var drawn = pages.Select(page => AsDrawn(spec, width, page)).ToList();
+                var underSpan = cuts[0] < spanEnd;
                 if (asAuthored)
                 {
                     regular++;
+                    if (underSpan) regularUnderSpan++;
                     Assert.True(Grid(tree, spec.SelectMany(r => r).ToDictionary(c => c.Id, c => c.Column), name), name);
                     continue;
                 }
 
                 disturbed++;
-                // The model stands for these pages only where the page ended where it was asked to.
-                if (!tree.CellsOnPage(0).SetEquals(first.Ids) || !tree.CellsOnPage(1).SetEquals(second.Ids))
-                    continue;
-                if (!first.Regular || !second.Regular) continue;
+                // The model stands for these pages only where each ended where it was asked to.
+                if (drawn.Where((page, i) => !tree.CellsOnPage(i).SetEquals(page.Ids)).Any()) continue;
+                if (!drawn.All(page => page.Regular)) continue;
                 disturbedRegularAsDrawn++;
+                if (underSpan) disturbedUnderSpan++;
                 Assert.True(Grid(tree, null, name), name);
             }
         }
 
         Assert.True(
-            regular > 100 && disturbed > 100 && disturbedRegularAsDrawn > 5,
-            $"{regular} author tables split, {disturbed} disturbed ones, {disturbedRegularAsDrawn} regular as drawn");
+            regular > 200 && disturbed > 200 && disturbedRegularAsDrawn > 50
+            && regularUnderSpan > 20 && disturbedUnderSpan > 0,
+            $"{regular} author tables split ({regularUnderSpan} under a cut header span), {disturbed} disturbed " +
+            $"ones, {disturbedRegularAsDrawn} regular as drawn ({disturbedUnderSpan} under a cut header span)");
     }
 
     // One page as the table draws it: a cell takes the first column that no RowSpan drawn above on
@@ -215,23 +244,26 @@ public sealed class TableSplitRuleTests
         // Read as a TR grid, where a RowSpan counts the rows that have a TR.
         var withTr = rows.Select(r => r.Row).ToHashSet();
         var grid = rows.Select(r => r.Cells
-            .Select(c => (c.ColSpan, RowSpan: Enumerable.Range(r.Row, c.RowSpan).Count(withTr.Contains), Column: (int?)null))
+            .Select(c => (c.ColSpan, RowSpan: Enumerable.Range(r.Row, c.RowSpan).Count(withTr.Contains), Column: (int?)null, Empty: false))
             .ToList()).ToList();
         return (IsRegular(grid), ids);
     }
 
     // A cell takes the first free column of its row. True where no two cells share a place, every
-    // row fills the same columns from the first one on, and each cell with a column stands in it.
-    private static bool IsRegular(List<List<(int ColSpan, int RowSpan, int? Column)>> rows)
+    // row fills the same columns from the first one on, each cell with a column stands in it, and
+    // no empty cell stands next to another: one has the width of its whole stretch.
+    private static bool IsRegular(List<List<(int ColSpan, int RowSpan, int? Column, bool Empty)>> rows)
     {
         var until = new List<int>();
         int? width = null;
         for (var index = 0; index < rows.Count; index++)
         {
-            var column = 0;
-            foreach (var (across, down, stands) in rows[index])
+            var (column, emptyEnd) = (0, -1);
+            foreach (var (across, down, stands, empty) in rows[index])
             {
                 while (column < until.Count && until[column] > index) column++;
+                if (empty && column == emptyEnd) return false;
+                emptyEnd = empty ? column + across : -1;
                 if (stands is { } expected && expected != column) return false;
                 for (var k = 0; k < across; k++, column++)
                 {
@@ -279,7 +311,7 @@ public sealed class TableSplitRuleTests
                 ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
     }
 
-    private static Tree Read(byte[] pdf, string name)
+    private static Tree Read(byte[] pdf, int pageCount, string name)
     {
         var objects = Regex.Matches(Encoding.Latin1.GetString(pdf), @"(?m)^(\d+) 0 obj\n(.*?)\nendobj", RegexOptions.Singleline)
             .ToDictionary(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), m => m.Groups[2].Value);
@@ -288,7 +320,7 @@ public sealed class TableSplitRuleTests
         var numbers = Regex.Matches(pageList, @"(\d+) 0 R")
             .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
         var contents = PreformattedSupport.PageContents(pdf);
-        Assert.True(numbers.Count == 2 && contents.Count == 2, name);
+        Assert.True(numbers.Count == pageCount && contents.Count == pageCount, name);
         return new Tree(
             objects,
             [.. numbers.Select((number, i) => (number, contents[i], Tree.Number(objects[number], "StructParents")))],
@@ -306,7 +338,8 @@ public sealed class TableSplitRuleTests
             var id = tree.Id(cell);
             if (id is not null) identified++;
             return (Tree.Number(attributes, "ColSpan") ?? 1, Tree.Number(attributes, "RowSpan") ?? 1,
-                columnOf is not null && id is { } known ? columnOf[known] : (int?)null);
+                columnOf is not null && id is { } known ? columnOf[known] : (int?)null,
+                tree.Kids(cell).Length == 0);
         }).ToList()).ToList();
         Assert.True(identified > 0, name);
         return IsRegular(rows);

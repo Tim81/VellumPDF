@@ -684,7 +684,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `LayoutDiagnosticCode.IrregularTable` (303) names a `Table` element that
   veraPDF 1.30.4 refuses under its rule 7.2-15, 7.2-42 or 7.2-43: a cell that overlaps another, or
   rows that fill different numbers of columns. It also names a page break inside the `RowSpan` of a
-  header cell, which leaves the cells below drawn under the wrong column (#877). The message names the row and the rule and says what to change. The text of
+  header cell, which leaves the cells below drawn under the wrong column (#877). The message names the row and says what to change, and names the rule where the validator refuses
+  the file. The text of
   ISO 14289-1 has no rule for this, so the item is a warning with no `Clause`, `StrictDiagnostics`
   saves the file, and the bytes are unchanged. A `Table` element gets one item, for its first fault. A structure tree you build yourself is not checked.
 - **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
@@ -1392,7 +1393,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     rows that the empty cells fill. A page end inside a header cell's `RowSpan` is still reported,
     with a message of its own: the cells there are still drawn under the wrong column (#877). The
     structure tree keeps them in the column their author gave them, with an empty `TD` in the column
-    the header cell holds, when every cell of the rows the span reaches fits the columns free there.
+    the header cell holds, when every cell of the rows the span reaches, and of the rows a data
+    cell's `RowSpan` joins to them, fits the columns free there.
 - **A paragraph, heading, preformatted block or list that splits over pages is one structure element
   (#285).** A tagged file held one `P`, `Hn` or `L` for each page it was on, so a reader of the
   structure saw several paragraphs or lists where there is one. A split list is one `L`, and an item

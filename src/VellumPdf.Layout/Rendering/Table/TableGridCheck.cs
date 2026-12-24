@@ -138,7 +138,7 @@ internal sealed class TableGridCheck
             $"{(wider ? "7.2-42" : "7.2-43")}. Give every row cells for the same number of columns, an empty " +
             $"cell where it has nothing to say."));
 
-    // One item for each table and page: an element of a caller's renderer can hold several tables.
+    // The key holds the page and the table: an element of a caller's renderer can hold several tables.
     private static void Add(LayoutDiagnosticSink sink, object table, string message) =>
         sink.Report(
             LayoutDiagnosticCode.IrregularTable,

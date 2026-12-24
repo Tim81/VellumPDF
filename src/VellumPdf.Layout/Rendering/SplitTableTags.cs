@@ -20,21 +20,23 @@ internal sealed class SplitTableTags
 
     private Dictionary<int, AuthorRow>? _authorRows;
 
-    private int? _overflowingSpan;
+    private ((int Version, int Rows, long SharedCells) Stamp, int Row)? _overflowingSpan;
 
-    // The first data row with a cell whose RowSpan ends past int.MaxValue, or -1. Read once.
-    internal int OverflowingSpan(IReadOnlyList<Row> rows, int headerRows)
+    // The first data row with a cell whose RowSpan ends past int.MaxValue, or -1. Read once for each
+    // state of the table.
+    internal int OverflowingSpan(
+        IReadOnlyList<Row> rows, int headerRows, (int Version, int Rows, long SharedCells) stamp)
     {
-        if (_overflowingSpan is not { } found)
+        if (_overflowingSpan is not { } read || read.Stamp != stamp)
         {
-            found = -1;
+            var found = -1;
             for (var r = headerRows; r < rows.Count && found < 0; r++)
                 foreach (var cell in rows[r].Cells)
                     if ((long)r + cell.RowSpan > int.MaxValue) found = r;
-            _overflowingSpan = found;
+            _overflowingSpan = read = (stamp, found);
         }
 
-        return found;
+        return read.Row;
     }
 
     // What _authorRows was read from. A renderer of the caller's can change the rows or the columns
@@ -129,3 +131,14 @@ internal sealed class SplitTableTags
 // Of a row of the author's table: how many cells it has, and each stretch of columns that the row
 // writes an empty TD for, with the number of cells that stand before it.
 internal sealed record AuthorRow(int Cells, IReadOnlyList<(int Before, int Width)> Gaps);
+
+// The TR of a cut row, and for each of its cells the TH or TD and the paragraph, which is null
+// while no page has drawn a line of the cell.
+internal sealed class CutRowElements(int row, PdfStructElem tr)
+{
+    internal int Row { get; } = row;
+
+    internal PdfStructElem Tr { get; } = tr;
+
+    internal Dictionary<int, (PdfStructElem Cell, PdfStructElem? Paragraph)> Cells { get; } = [];
+}

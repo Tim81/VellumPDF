@@ -44,7 +44,7 @@ public sealed class IrregularTableReportTests
         "Lower the ColSpan, or move the cell.";
 
     private const string FilledCutHeader =
-        "Page 2: a page break cut the RowSpan of a header cell in table row 0. The data rows it still covers " +
+        "Page 2: a page break cut the RowSpan of a header cell in table row 0. The rows it still covers " +
         "on this page are laid out without it, so any cell to its right is drawn moved left, out of " +
         "its column. The structure tree keeps each cell in its column. End the RowSpan on the page it starts on, or remove it, " +
         "and give each row it no longer covers a cell for its column.";
@@ -84,6 +84,16 @@ public sealed class IrregularTableReportTests
     private static string[] CutHeaderRows =>
         ["H5*1 1*1", "1*1", "1*1", "1*1", "1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1"];
 
+    // A data cell whose RowSpan ends past int.MaxValue leaves its rows free to be cut.
+    private const string FilledCutCell =
+        "Page 2: a page break cut the RowSpan of a cell in table row 1. The rows it still covers " +
+        "on this page are laid out without it, so any cell to its right is drawn moved left, out of " +
+        "its column. End the RowSpan on the page it starts on, or remove it, " +
+        "and give each row it no longer covers a cell for its column.";
+
+    private static string[] OverflowingSpanRows =>
+        ["H1*1 1*1", "2147483647*1 1*1", "1*1", "1*1", "1*1", "1*1", "1*1", "1*1"];
+
     public static TheoryData<string, double, string[], string?, int> Tables => new()
     {
         { "regular", 400, ["1*1 1*1", "2*1 1*1", "1*1", "1*2"], null, 0 },
@@ -105,6 +115,7 @@ public sealed class IrregularTableReportTests
         { "cut header in the last column", 80, Cut("H1*1 1*1 5*1", "1*1 1*1"), FilledCutHeader, 2 },
         { "cut header two columns wide", 80, Cut("H5*2 1*1", "1*1"), FilledCutHeader, 2 },
         { "two cut headers side by side", 80, Cut("H5*1 5*1 1*1", "1*1"), FilledCutHeader, 2 },
+        { "cut span of a data cell past int.MaxValue", 80, OverflowingSpanRows, FilledCutCell, 2 },
     };
 
     [Theory]
@@ -194,19 +205,26 @@ public sealed class IrregularTableReportTests
         return [.. document.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.IrregularTable)];
     }
 
-    // Rows that are short on their own pages, or behind a cut header span, in a table that splits.
+    // The two-column row under the span does not fit the author's grid, so the rows under the span are
+    // tagged as drawn: full, so nothing is filled and nothing reported, and the short row is below them.
     [Theory]
     [InlineData(5, 6, 96)]
     [InlineData(5, 6, 108)]
     [InlineData(4, 4, 78)]
     [InlineData(4, 4, 90)]
-    [InlineData(5, 0, 80)]
-    public void AShortRowOfASplitTable_isFilled(int span, int shortRow, double height)
+    public void AShortRowBelowARangeTaggedAsDrawn_isNotReported(int span, int shortRow, double height)
     {
-        var rows = shortRow == 0 ? CutHeaderRows : ShortBelowTheSpan(span, shortRow);
+        var rows = ShortBelowTheSpan(span, shortRow);
 
-        Assert.Contains("a page break cut the RowSpan", Assert.Single(Reports(height, rows)).Message, StringComparison.Ordinal);
+        Assert.Empty(Reports(height, rows));
         Assert.Empty(FailedRules(height, rows));
+    }
+
+    [Fact]
+    public void ARowOfASplitTableUnderACutHeader_isFilled()
+    {
+        Assert.Contains("a page break cut the RowSpan", Assert.Single(Reports(80, CutHeaderRows)).Message, StringComparison.Ordinal);
+        Assert.Empty(FailedRules(80, CutHeaderRows));
     }
 
     // Row 0's span ends at row 4, which does not fit the author's grid; row 5 is under row 1's.
@@ -219,6 +237,8 @@ public sealed class IrregularTableReportTests
         var report = Assert.Single(Reports(96, rows));
 
         Assert.Contains("header cell in table row 1.", report.Message, StringComparison.Ordinal);
+        // Row 0's range does not fit the author's grid, so its rows are tagged as drawn.
+        Assert.DoesNotContain("The structure tree keeps", report.Message, StringComparison.Ordinal);
         Assert.Empty(FailedRules(96, rows));
     }
 

@@ -498,7 +498,7 @@ public sealed partial class ConformanceAuditG3Tests
         var tables = structure.OfType("Table").ToList();
 
         // One Table over all its pages (#285). Every cell of every page is a TH with Scope, so an
-        // all-header table has no TD (the cut slice of a row #516 splits is the only TD there can be).
+        // all-header table has no TD, the cells of a row #516 cuts included.
         Assert.Single(tables);
         Assert.Equal(40, tables.Sum(t => t.Children.Count));
         Assert.All(tables.SelectMany(t => t.Children).SelectMany(r => r.Children), c => Assert.Equal("TH", c.Type));

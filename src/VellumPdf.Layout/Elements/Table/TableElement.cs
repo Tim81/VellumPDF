@@ -30,8 +30,8 @@ namespace VellumPdf.Layout.Elements.Table;
 /// every slice is drawn as a whole cell with its background, border and padding, and the
 /// repeated header rows are drawn above each slice. A tagged table is one <c>Table</c> over its
 /// pages, and a cut row one <c>TR</c> with one <c>TH</c> or <c>TD</c> for each cell. A piece that a
-/// renderer of yours draws twice, out of order or into another document starts a <c>Table</c> of
-/// its own. In a table that splits, a row with a cell of its own has an empty <c>TD</c> for the
+/// renderer of yours draws twice, out of order, back on an earlier page of the split or into another
+/// document starts a <c>Table</c> of its own. In a table that splits, a row with a cell of its own has an empty <c>TD</c> for the
 /// columns that no cell and no span covers, one for each stretch of them. A <c>Table</c> that lies
 /// on one page carries the bounding box of what is drawn there, and none under a transform from
 /// <c>PdfCanvas.Concat</c>; one that continues on another page carries none; see
