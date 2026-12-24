@@ -647,6 +647,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var spans = _replaces ? new ActualTextSpans() : null;
         if (links is not null) links.Spans = spans;
 
+        // The words cut over lines of this piece, each in one Span sequence, in a tagged file.
+        var words = ctx.Tagged ? FindBrokenWords(links is not null) : null;
+        if (links is not null) links.Words = words;
+
         // Tagged PDF: BDC must open BEFORE BeginText so the BDC…EMC actually encloses BT…ET.
         int mcid = -1;
         if (links is null)
@@ -665,6 +669,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         {
             var fragments = _lines![lineIdx];
             if (fragments.Length == 0) continue;
+            words?.StartLine(lineIdx);
 
             isLastLine = lineIdx == _lines.Count - 1;
 
@@ -793,7 +798,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             {
                 // Embedded fonts: Tw does not work with 2-byte CID encoding.
                 // Position each word-token explicitly with Tm.
-                var extents = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, wordEndAt, ref currentFont, ref currentColor, links, spans);
+                var extents = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, wordEndAt, ref currentFont, ref currentColor, links, spans, words);
                 if (links is null)
                     RegisterLineLinks(ctx, fragments, extents, lineLayoutTop, leading);
                 else
@@ -827,6 +832,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
                         if (spans is not null) EnterSpan(ctx, canvas, spans, frag.Style);
+                        words?.Open(canvas);
                         TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length,
                             new TextEmitter.LineOrigin(curX, linePdfY));
                     }
@@ -858,6 +864,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 if (spaceCount > 0)
                     canvas.SetWordSpacing(0);
             }
+
+            words?.EndLine(canvas);
         }
 
         spans?.Close(canvas);
@@ -968,7 +976,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         ref TextEmitter.SelectedFont? currentFont,
         ref ColorRgb? currentColor,
         TaggedLinks? links,
-        ActualTextSpans? actualText)
+        ActualTextSpans? actualText,
+        BrokenWords? words)
     {
         // Tokenise fragments into word-tokens; inter-token gaps get extra spacing.
         // A "word gap" is any transition between tokens where the left token ends without
@@ -1033,6 +1042,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 SwitchColor(canvas, style, ref currentColor);
                 canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
                 if (actualText is not null) EnterSpan(ctx, canvas, actualText, style);
+                words?.Open(canvas);
                 TextEmitter.Show(ctx, canvas, style, shown, ref currentFont, shown.Length > text.Length);
             }
 
@@ -1066,6 +1076,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var space = replacement.LastShown.EndsWith(' ')
             || (ctx.Tagged && replacement.ClosesLine && _lineEnds![replacement.LastLine] != LineEnd.Forced);
         spans.Enter(canvas, replacement, replacement.FirstLine >= _startLine, space);
+    }
+
+    private BrokenWords? FindBrokenWords(bool taggedLinks)
+    {
+        var lines = _lines!;
+        var ends = _lineEnds!;
+        return BrokenWords.Find(
+            _startLine, _endLine,
+            line => ends[line] == LineEnd.Forced,
+            line => Array.ConvertAll(
+                lines[line], f => new LinePiece(f.Text, f.Style, taggedLinks && !(f.Width > 0))));
     }
 
     // Records on each replacement the lines that show its run; false when no line holds one.

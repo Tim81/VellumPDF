@@ -24,6 +24,9 @@ internal sealed class TaggedLinks(
     // The sequences of replaced runs, which nest inside the ones opened here.
     public ActualTextSpans? Spans { get; set; }
 
+    // The words cut over lines, whose sequence can be open when a link is refused.
+    public BrokenWords? Words { get; set; }
+
     // The line that Enter is called for next, in layout space.
     public void Line(double top, double height) => (_lineTop, _lineHeight) = (top, height);
 
@@ -90,6 +93,7 @@ internal sealed class TaggedLinks(
             }
 
             // Closed first, so that the refusal leaves no marked content or text object open.
+            Words?.Close(ctx.Canvas);
             Close();
             throw Undescribed(span);
         }

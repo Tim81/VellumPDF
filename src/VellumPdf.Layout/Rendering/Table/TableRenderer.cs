@@ -2381,26 +2381,29 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         return !font.IsEmbedded || font.Embedded.Covers(' ');
     }
 
-    // The value of a replaced run ends in a space when the last string of the run does: the run's
-    // own, one the line's end adds, or one taken from the run after it. A replaced run keeps its
-    // leading space, which its value stands for, so under PDF/A-2a ISO 19005-2, 6.7.3.2 stays open
-    // for the word before it.
+    // Whether the string of a run cell's fragment shows the space that opens the fragment at next.
+    // A run with ActualText keeps its space: its value stands for it, so under PDF/A-2a ISO
+    // 19005-2, 6.7.3.2 stays open for the word before it (#938).
+    private static bool TakesSpaceOf(
+        DrawContext ctx, string text, TextStyle style, CellFragment[] fragments, int next) =>
+        next >= 0 && fragments[next].Style.Replacement is null && TakesNextSpace(ctx, text, style, fragments[next].Text);
+
+    // Whether the value of a replaced run ends in a space: its last string does, the run after it
+    // gives its space to that string, or a line ends there that no word was cut at. The value
+    // needs no glyph for it.
     private static bool ReplacedValueEndsInSpace(
-        DrawContext ctx, CellRunLines runLines, RunReplacement by, int lastLine, string lastShown)
+        DrawContext ctx, CellRunLines runLines, RunReplacement replacement, int lastLine)
     {
-        if (lastShown.EndsWith(' ')) return true;
+        var line = runLines.Fragments[lastLine];
+        var last = Array.FindLastIndex(
+            line, f => ReferenceEquals(f.Style.Replacement, replacement) && f.Text.Length > 0);
+        if (last < 0) return false;
+        var text = line[last].Text;
+        if (text.EndsWith(' ')) return true;
         if (!ctx.Tagged) return false;
 
-        var line = runLines.Fragments[lastLine];
-        var last = Array.FindLastIndex(line, f => ReferenceEquals(f.Style.Replacement, by) && f.Text.Length > 0);
-        if (last < 0) return false;
-
-        var text = line[last].Text;
         var next = Array.FindIndex(line, last + 1, f => f.Text.Length > 0);
-        var adds = next < 0
-            ? last == line.Length - 1 && !runLines.CutAfter(lastLine)
-            : line[next].Style.Replacement is null && TakesNextSpace(ctx, text, line[last].Style, line[next].Text);
-        return adds && ParagraphRenderer.WithWordSpace(text, line[last].Style).Length > text.Length;
+        return next < 0 ? !runLines.CutAfter(lastLine) : TakesSpaceOf(ctx, text, line[last].Style, line, next);
     }
 
     private void DrawCell(DrawContext ctx, Cell cell, Row row, int colIdx,
@@ -2533,6 +2536,18 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // Asked of the lines, so that a reference's label with ActualText counts too.
         var spans = runLines is { Replaces: true } ? new ActualTextSpans() : null;
         links?.Nest(spans);
+        // A cell read unbroken is cut with its control characters in the text, and a line of them
+        // alone is then left out, so its words are not rebuilt from its lines.
+        var words = ctx.Tagged && !(holdsControlSpace && !HonoursBreaks(rowIndex, cellIndex))
+            ? BrokenWords.Find(
+                firstLine, firstLine + lineCount,
+                i => runLines?.CutAfter(i) ?? stringLines?.CutAfter(i) ?? false,
+                i => runLines is null
+                    ? [new LinePiece(wrappedLines[i], openStyle)]
+                    : Array.ConvertAll(
+                        runLines.Fragments[i],
+                        f => new LinePiece(f.Text, f.Style, links is not null && !(f.Style.MeasureString(f.Text) > 0))))
+            : null;
         var lineHeight = LeadingOf(cell, cs);
         var baselineSize = cell.RunText is { HasText: true } baseline ? baseline.FontSize : cs.FontSize;
         for (var lineIdx = 0; lineIdx < lineCount; lineIdx++)
@@ -2585,6 +2600,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 _ => 0
             };
 
+            words?.StartLine(at);
             var baselineY = innerBox.Y + baselineSize + lineIdx * lineHeight;
             var pdfTextY = ctx.ToPdfY(baselineY);
             // With tagged links a line with nothing to show opens no sequence, so it writes no
@@ -2597,8 +2613,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 links?.Show(line, openStyle, 0, innerBox.X + txOffset, lineW, innerBox.Y + lineIdx * lineHeight, lineHeight);
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
                 var shownLine = endsWord ? ParagraphRenderer.WithWordSpace(line, openStyle) : line;
-                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length,
-                    new TextEmitter.LineOrigin(innerBox.X + txOffset, pdfTextY));
+                var origin = new TextEmitter.LineOrigin(innerBox.X + txOffset, pdfTextY);
+                words?.Open(canvas);
+                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length, origin);
+                words?.EndLine(canvas);
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
@@ -2632,8 +2650,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 links?.Show(fragment.Text, fragment.Style, fragment.Segment, x, fragmentW, lineTop, lineHeight);
 
                 var next = Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0);
-                var takes = next >= 0 && fragments[next].Style.Replacement is null
-                    && TakesNextSpace(ctx, text, fragment.Style, fragments[next].Text);
+                var takes = TakesSpaceOf(ctx, text, fragment.Style, fragments, next);
                 if (takes) spaceTaken = next;
 
                 // A fragment that was one space has nothing left to show.
@@ -2654,9 +2671,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     {
                         if (fragment.Style.Replacement is { } replacement)
                         {
-                            var (firstShown, lastLine, lastShown) = runLines!.Shown(replacement);
+                            var (firstShown, lastShown) = runLines!.Shown(replacement);
                             spans.Enter(canvas, replacement, firstShown >= firstLine,
-                                ReplacedValueEndsInSpace(ctx, runLines, replacement, lastLine, lastShown));
+                                ReplacedValueEndsInSpace(ctx, runLines, replacement, lastShown));
                         }
                         else
                         {
@@ -2664,8 +2681,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                         }
                     }
 
-                    TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > text.Length,
-                        new TextEmitter.LineOrigin(textX, pdfTextY));
+                    var origin = new TextEmitter.LineOrigin(textX, pdfTextY);
+                    words?.Open(canvas);
+                    TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > text.Length, origin);
                 }
 
                 if (!tags && (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null))
@@ -2688,6 +2706,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
                 x += fragmentW;
             }
+
+            words?.EndLine(canvas);
         }
 
         spans?.Close(canvas);
