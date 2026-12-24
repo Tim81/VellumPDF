@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Runtime.ExceptionServices;
 using System.Text;
 using VellumPdf.Conformance.Rules.Fonts;
 using VellumPdf.Core;
@@ -46,7 +47,11 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///   SKIPPED — veraPDF derives their Unicode from the CID system / embedded CMap, which is not
 ///   modelled here; under-detecting is preferred over a false positive.</item>
 ///   <item>A simple font with NO <c>/Encoding</c> entry is skipped: its built-in program encoding may
-///   still let veraPDF derive Unicode, which cannot be reproduced confidently here.</item>
+///   still let veraPDF derive Unicode, which cannot be reproduced confidently here. ZapfDingbats with
+///   no font descriptor is the exception, as its built-in glyph names are known.</item>
+///   <item>Page content and the normal appearance stream of each annotation are read, hidden
+///   annotations included. An appearance with no <c>/Font</c> resources of its own, or one that is
+///   damaged, is skipped.</item>
 ///   <item>A used code whose encoding leaves the glyph-name slot undefined (null) or maps it to
 ///   <c>.notdef</c> is skipped (no confident glyph name → cannot positively conclude "no Unicode").</item>
 ///   <item>On any decode/parse failure the code is skipped (no finding).</item>
@@ -55,7 +60,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </para>
 /// <para>Its behaviour was checked against veraPDF's PDF/UA-1 profile, and ISO 14289-1 was not
 /// held when it was written. The 2026-11-21 audit against the clause text (#428) found it
-/// narrower: only Type 1 and TrueType fonts with an <c>/Encoding</c> are examined, and it
+/// narrower: only Type 1 and TrueType fonts with an <c>/Encoding</c> are examined (and, since
+/// #882, ZapfDingbats with no font descriptor), and it
 /// models veraPDF's derived-Unicode approach, not the four exemptions the text lists.</para>
 /// <para>
 /// A font shown only inside a form XObject is not examined, and veraPDF 1.30.2 and 1.30.4
@@ -73,93 +79,171 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        var reported = false; // fire at most once per document
+        var reported = false;
+        var pagesDone = false; // page content has given its finding
+        ExceptionDispatchInfo? damaged = null;
+        var appearancesRead = new HashSet<object>();
+        var models = new Dictionary<object, (SimpleFontModel? Model, ExceptionDispatchInfo? Damaged)>();
+        var pageNumber = 0;
 
         foreach (var page in context.EnumeratePages())
         {
-            if (reported) break;
+            pageNumber++;
 
-            if (context.ResolveInherited(page, PdfName.Resources) is not PdfDictionary resources)
-                continue;
-            if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontResources)
-                continue;
-
-            var usage = ContentStreamUsage.Analyze(context, page);
-            if (usage.TextShows.Count == 0)
-                continue;
-
-            // Build, for each in-scope simple font actually used on this page, the data needed to
-            // decide per code whether a Unicode value is available.
-            var models = new Dictionary<string, SimpleFontModel>(StringComparer.Ordinal);
-            foreach (var entry in fontResources.Entries)
+            if (context.ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
+                && context.Resolve(resources.Get(PdfName.Font)) is PdfDictionary pageFonts)
             {
-                var name = entry.Key.Value;
-                if (!usage.UsedFonts.Contains(name))
-                    continue;
-                if (TryBuildModel(context, entry.Value) is { } model)
-                    models[name] = model;
+                pagesDone = Check(context, pageFonts, ContentStreamUsage.Analyze(context, page), models,
+                    appearancePage: null, report: !reported, ref damaged);
+                reported |= pagesDone;
             }
-            if (models.Count == 0)
+
+            // An appearance finding does not end the walk: page content is read until it has a
+            // finding of its own, so that a failure there is still met.
+            if (pagesDone)
+                break;
+
+            if (reported)
                 continue;
 
-            foreach (var show in usage.TextShows)
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
+                reported = Check(context, fonts, usage, models, pageNumber, report: true, ref damaged);
                 if (reported) break;
-                if (show.FontResourceName is null)
-                    continue;
-                if (!models.TryGetValue(show.FontResourceName, out var model))
-                    continue;
-
-                foreach (var b in show.Bytes)
-                {
-                    var code = b; // simple font: one byte == one character code
-                    if (model.HasUnicode(code))
-                        continue;
-                    if (!model.CanConcludeMissing(code))
-                        continue; // no confident glyph name for this code → skip (FP-safe)
-
-                    context.Report(
-                        RuleId,
-                        Clause,
-                        PreflightSeverity.Error,
-                        $"A character code (0x{code:X2}) used to render text with a simple font has no "
-                        + "Unicode value: its glyph name is not in the Adobe Glyph List and the font has "
-                        + "no /ToUnicode entry that maps the code. PDF/UA-1 §7.21.7 requires every used "
-                        + "character code to map to a Unicode value.");
-                    reported = true;
-                    break;
-                }
             }
         }
+
+        // A /ToUnicode map of page content that does not decode fails the rule, after the rest was read.
+        damaged?.Throw();
+    }
+
+    // True when a code shown by one content stream has no Unicode value. It is reported when asked.
+    private bool Check(
+        PreflightContext context, PdfDictionary fontResources, ContentUsage usage,
+        Dictionary<object, (SimpleFontModel? Model, ExceptionDispatchInfo? Damaged)> models,
+        int? appearancePage, bool report, ref ExceptionDispatchInfo? damaged)
+    {
+        if (usage.TextShows.Count == 0)
+            return false;
+
+        // Build, for each in-scope simple font actually used in this stream, the data needed to
+        // decide per code whether a Unicode value is available.
+        var byName = new Dictionary<string, SimpleFontModel>(StringComparer.Ordinal);
+        foreach (var entry in fontResources.Entries)
+        {
+            var name = entry.Key.Value;
+            if (!usage.UsedFonts.Contains(name))
+                continue;
+            try
+            {
+                if (context.Resolve(entry.Value) is not PdfDictionary font)
+                    continue;
+                var key = ContentStreamUsage.FontKey(entry.Value, font);
+                if (!models.TryGetValue(key, out var built))
+                    models[key] = built = TryBuildModel(context, font);
+                if (appearancePage is null)
+                    damaged ??= built.Damaged;
+                if (built.Model is not null)
+                    byName[name] = built.Model;
+            }
+            catch (Exception e) when (appearancePage is not null && e is not OutOfMemoryException)
+            {
+                // A damaged font object in an appearance is skipped.
+            }
+        }
+        if (byName.Count == 0)
+            return false;
+
+        foreach (var show in usage.TextShows)
+        {
+            if (show.FontResourceName is null)
+                continue;
+            if (!byName.TryGetValue(show.FontResourceName, out var model))
+                continue;
+
+            foreach (var b in show.Bytes)
+            {
+                var code = b; // simple font: one byte == one character code
+                if (model.HasUnicode(code))
+                    continue;
+                if (!model.CanConcludeMissing(code))
+                    continue; // no confident glyph name for this code → skip (FP-safe)
+
+                if (!report)
+                    return true;
+
+                var where = appearancePage is null
+                    ? ""
+                    : $" in the appearance of an annotation on page {appearancePage}";
+                var fix = appearancePage is null
+                    ? ""
+                    : " Add a /ToUnicode entry for the code to that font, or remove the PDF/UA-1 claim.";
+                context.Report(
+                    RuleId,
+                    Clause,
+                    PreflightSeverity.Error,
+                    $"A character code (0x{code:X2}) used to render text with a simple font{where} has no "
+                    + "Unicode value: its glyph name is not in the Adobe Glyph List and the font has "
+                    + "no /ToUnicode entry that maps the code. PDF/UA-1 §7.21.7 requires every used "
+                    + "character code to map to a Unicode value." + fix);
+                return true;
+            }
+        }
+        return false;
     }
 
     // Builds a model for an in-scope simple font, or null when the font is out of scope / not
     // confidently analysable (composite font, no /Encoding, unreadable ToUnicode structure, …).
-    private static SimpleFontModel? TryBuildModel(PreflightContext context, PdfObject? fontRef)
+    private static (SimpleFontModel? Model, ExceptionDispatchInfo? Damaged) TryBuildModel(
+        PreflightContext context, PdfDictionary font)
     {
-        if (context.Resolve(fontRef) is not PdfDictionary font)
-            return null;
-
         // Simple fonts only. Type0 (composite) is skipped — Unicode derivation for CIDs is not modelled.
         var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
         if (subtype is not ("Type1" or "TrueType"))
-            return null;
+            return default;
 
         // Resolve the /Encoding to a 256-slot glyph-name map. No /Encoding (or an unresolvable one)
         // → skip: the program's built-in encoding may still yield Unicode via veraPDF, unmodelled here.
-        var glyphNames = SimpleFontEncoding.Resolve(context, context.Resolve(font.Get(_encoding)));
+        var glyphNames = SimpleFontEncoding.Resolve(context, context.Resolve(font.Get(_encoding)))
+            ?? BuiltInZapfDingbats(context, font);
         if (glyphNames is null)
-            return null;
+            return default;
 
         // Parse the /ToUnicode CMap if present (only the set of mapped codes is needed here).
         HashSet<int>? mappedCodes = null;
-        if (context.ResolveStream(font.Get(_toUnicode)) is { } toUnicodeStream
-            && context.DecodeStream(toUnicodeStream) is { } toUnicodeBytes)
+        if (context.ResolveStream(font.Get(_toUnicode)) is { } toUnicodeStream)
         {
-            mappedCodes = ParseToUnicodeMappedCodes(toUnicodeBytes);
+            // A map that does not decode may hold any code, so the font is not judged.
+            try
+            {
+                if (context.DecodeStream(toUnicodeStream) is { } toUnicodeBytes)
+                    mappedCodes = ParseToUnicodeMappedCodes(toUnicodeBytes);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                return (null, ExceptionDispatchInfo.Capture(e));
+            }
         }
 
-        return new SimpleFontModel(glyphNames, mappedCodes);
+        return (new SimpleFontModel(glyphNames, mappedCodes), null);
+    }
+
+    // ZapfDingbats with no /Encoding and no font program is shown with its built-in encoding, whose
+    // glyph names (a1, a2, ...) are in neither the Adobe Glyph List nor the Symbol set, so no code
+    // but the space meets a condition of 7.21.7. Codes the encoding leaves undefined stay unnamed.
+    private static string?[]? BuiltInZapfDingbats(PreflightContext context, PdfDictionary font)
+    {
+        if (font.Get(_encoding) is not null
+            || (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value != "ZapfDingbats"
+            || context.Resolve(font.Get(new PdfName("FontDescriptor"))) is PdfDictionary)
+            return null;
+
+        var names = new string?[256];
+        names[0x20] = "space";
+        foreach (var (first, last) in new[] { (0x21, 0x7E), (0x80, 0x8D), (0xA1, 0xEF), (0xF1, 0xFE) })
+            for (var code = first; code <= last; code++)
+                names[code] = "a1"; // any of its names: only that it is not in the list matters
+        return names;
     }
 
     // Parses a ToUnicode CMap and returns the set of source codes it maps (values are irrelevant for

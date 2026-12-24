@@ -383,11 +383,18 @@ internal sealed class PreflightContext
     /// </summary>
     /// <remarks>
     /// Limitation: fonts referenced only from form XObjects, Type 3 glyph procedures, or annotation
-    /// appearance streams are not detected here at all, which is tracked as issue #450 and inherited
-    /// by every rule that calls this. Fonts used <em>only</em> in those contexts are therefore
-    /// under-detected rather than over-rejected, which is the conservative direction.
+    /// appearance streams are not returned here, which is tracked as issue #450. A rule that reads
+    /// appearances does so itself, with <see cref="ContentStreamUsage.AnalyzeAppearances"/>. For a
+    /// rule that does not, fonts used <em>only</em> in those contexts are under-detected rather than
+    /// over-rejected, which is the conservative direction.
     /// </remarks>
     public IEnumerable<PdfDictionary> EnumerateUsedFonts()
+        => EnumerateUsedFontEntries().Select(f => f.Font);
+
+    /// <summary>
+    /// <see cref="EnumerateUsedFonts"/> with the resource entry that names each font.
+    /// </summary>
+    public IEnumerable<(PdfObject Entry, PdfDictionary Font)> EnumerateUsedFontEntries()
     {
         var seen = new HashSet<int>();
         foreach (var page in EnumeratePages())
@@ -404,7 +411,7 @@ internal sealed class PreflightContext
                 if (entry.Value is PdfIndirectReference r && !seen.Add(r.ObjectNumber))
                     continue;
                 if (Resolve(entry.Value) is PdfDictionary font)
-                    yield return font;
+                    yield return (entry.Value, font);
             }
         }
     }

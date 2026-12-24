@@ -1383,6 +1383,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **PDF/UA-1 preflight reads the fonts of annotation appearances (#882).** A form field draws its
+  text in an appearance stream, which the font embedding check (7.21.4.1) and the Unicode mapping
+  check (7.21.7) did not read, so a file with fields in an unembedded Helvetica or ZapfDingbats was
+  not reported. Both now read the normal appearance of every annotation, hidden ones included, where
+  the appearance stream has `/Font` resources of its own; a form drawn inside an appearance is still
+  not read. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same appearances; the
+  other PDF/A font rules still read page content only. A finding for an appearance names the page,
+  and a font gives one finding. A damaged appearance is skipped. A font whose `ToUnicode` map does
+  not decode gets no mapping verdict: where page content shows it, the check reads on and then
+  reports that it failed, as before, and where only an appearance shows it, nothing is reported.
+  ZapfDingbats with no `Encoding` and no font
+  descriptor now has no Unicode values without a `ToUnicode` entry, in page content as in an
+  appearance. Files with an unembedded font in an appearance, or with such a ZapfDingbats font, now
+  fail preflight. A font that an appearance selects for an empty string gives no finding; veraPDF
+  1.30.4 reports it (D13 in `docs/conformance-divergences.md`).
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

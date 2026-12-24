@@ -406,7 +406,8 @@ public static class ConformanceCatalog
             "/WMode differs between its stream dictionary and its program, in a font shown " +
             "inside a form XObject, passes here and fails veraPDF (#418).",
         ["6.2.11.4.1-1"] =
-            "Only fonts that page content selects with Tf are checked: a non-embedded Helvetica " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a non-embedded Helvetica " +
             "shown only inside a form XObject passes here and fails veraPDF (#418).",
         ["6.2.11.4.1-2"] =
             "Only fonts that page content selects with Tf are checked: a code beyond the glyph " +
@@ -702,11 +703,12 @@ public static class ConformanceCatalog
         // Partial: the 2026-11-21 audit (#428) found a construct that veraPDF refuses and the rule
         // accepts, or a font form or content stream the rule skips. Each note names it.
         ["7.21.4.1-1"] =
-            "Type 0 fonts are skipped and only fonts that page content selects with Tf are " +
-            "examined: a visible non-embedded CIDFontType2 passes here and fails veraPDF, and so " +
+            "Type 0 fonts are skipped and only fonts in page content or a normal annotation " +
+            "appearance are examined: a visible non-embedded CIDFontType2 passes here and fails veraPDF, and so " +
             "does a non-embedded simple font shown only inside a form XObject (#428).",
         ["7.21.7-1"] =
-            "Type 0, Type 3 and MMType1 fonts and fonts with no /Encoding are skipped: a visible " +
+            "Type 0, Type 3 and MMType1 fonts are skipped, and fonts with no /Encoding except " +
+            "ZapfDingbats with no font descriptor: a visible " +
             "non-embedded CIDFontType2 with no /ToUnicode passes here and fails veraPDF. A " +
             "simple font with a glyph name outside the Adobe Glyph List and no /ToUnicode, shown " +
             "inside a form XObject, passes here and fails veraPDF too (#428).",

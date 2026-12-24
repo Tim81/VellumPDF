@@ -332,7 +332,119 @@ internal static class ContentStreamUsage
     /// <summary>Scans <paramref name="page"/>'s content streams for graphics-state, colour,
     /// XObject-drawing, rendering-intent, selected-colour-space, selected-font, shading usage,
     /// per-show text rendering mode, and marked-content sequences with their inline properties.</summary>
-    public static ContentUsage Analyze(PreflightContext context, PdfDictionary page)
+    public static ContentUsage Analyze(PreflightContext context, PdfDictionary page) =>
+        // The named-Properties MCID map resolves /Resources /Properties /Name → /MCID for the
+        // named-reference BDC form (ISO 32000-1 §8.7.3.3). The XObject map says which resource names
+        // are images, since only an image Do creates a content item (§7.1-3).
+        Scan(
+            GetContentBytes(context, page),
+            BuildNamedPropertiesMcids(context, page),
+            BuildXObjectImageSet(context, page));
+
+    /// <summary>
+    /// The font resources and the usage of each normal appearance stream of the page's annotations.
+    /// A stream with no <c>/Font</c> resources, and a damaged one, is left out. Hidden annotations are included: ISO
+    /// 14289-1 7.21.4.1 counts a font as used when a content stream references one of its glyphs.
+    /// </summary>
+    /// <param name="context">The file under validation.</param>
+    /// <param name="page">The page whose annotations are read.</param>
+    /// <param name="seen">
+    /// The references already read, each with its generation, and the <c>/N</c> dictionaries.
+    /// </param>
+    public static IEnumerable<(PdfDictionary Fonts, ContentUsage Usage)> AnalyzeAppearances(
+        PreflightContext context, PdfDictionary page, HashSet<object> seen)
+    {
+        if (OrNull(() => context.Resolve(page.Get(_annots)) as PdfArray) is not { } annots)
+            yield break;
+
+        for (var i = 0; i < annots.Count; i++)
+        {
+            foreach (var state in OrNull(() => AppearanceStates(context, annots[i], seen)) ?? [])
+            {
+                if (OrNull(() => ReadAppearance(context, state, seen)) is { } read)
+                    yield return (read.Fonts, Scan(read.Bytes, [], []));
+            }
+        }
+    }
+
+    // The /N streams of one annotation: /N itself, or one stream per appearance state.
+    private static List<PdfObject>? AppearanceStates(
+        PreflightContext context, PdfObject entry, HashSet<object> seen)
+    {
+        if (!IsNew(seen, entry)
+            || context.Resolve(entry) is not PdfDictionary annot
+            || context.Resolve(annot.Get(_ap)) is not PdfDictionary ap
+            || ap.Get(_n) is not { } normal)
+            return null;
+
+        if (context.ResolveStream(normal) is not null)
+            return [normal];
+
+        return context.Resolve(normal) is PdfDictionary byState && seen.Add(byState)
+            ? [.. byState.Entries.Select(e => e.Value)]
+            : null;
+    }
+
+    private static (PdfDictionary Fonts, byte[] Bytes)? ReadAppearance(
+        PreflightContext context, PdfObject state, HashSet<object> seen)
+    {
+        if (!IsNew(seen, state)
+            || context.ResolveStream(state) is not { } stream
+            || context.Resolve(stream.Dictionary.Get(_resources)) is not PdfDictionary resources
+            || context.Resolve(resources.Get(_font)) is not PdfDictionary fonts
+            || context.DecodeStream(stream) is not { Length: > 0 } bytes)
+            return null;
+
+        return (fonts, bytes);
+    }
+
+    // True for a direct object, and for a reference that was not seen before.
+    private static bool IsNew(HashSet<object> seen, PdfObject entry)
+        => entry is not PdfIndirectReference r || seen.Add((r.ObjectNumber, r.Generation));
+
+    /// <summary>
+    /// What <paramref name="read"/> returns, or null where a damaged object stops it.
+    /// </summary>
+    public static T? OrNull<T>(Func<T?> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return default;
+        }
+    }
+
+    /// <summary>
+    /// The font resource names that one content stream shows in a rendering mode other than 3.
+    /// </summary>
+    /// <param name="usage">The usage of the stream.</param>
+    /// <param name="needsGlyph">Whether a show of an empty string is left out.</param>
+    public static HashSet<string> ShownVisibly(ContentUsage usage, bool needsGlyph)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var show in usage.TextShows)
+        {
+            // A mode of -1 is unknown, and does not count.
+            if (show is { FontResourceName: { Length: > 0 } name, RenderingMode: >= 0 and not 3 }
+                && (!needsGlyph || show.Bytes.Length > 0))
+                names.Add(name);
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// What tells one font from another: the object number where the resource entry is a reference,
+    /// and the dictionary itself where the font is written directly.
+    /// </summary>
+    public static object FontKey(PdfObject entry, PdfDictionary font)
+        => entry is PdfIndirectReference r ? r.ObjectNumber : font;
+
+    private static ContentUsage Scan(
+        byte[]? content, Dictionary<string, int> namedPropertiesMcids, HashSet<string> xObjectIsImage)
     {
         var applied = new HashSet<string>(StringComparer.Ordinal);
         var drawnXObjects = new HashSet<string>(StringComparer.Ordinal);
@@ -367,15 +479,6 @@ internal static class ContentStreamUsage
         // Each entry is the sequence descriptor for the currently-open MC region.
         var mcStack = new Stack<MarkedContentSequence>();
 
-        // Pre-build the named-Properties MCID map for this page (ISO 32000-1 §8.7.3.3).
-        // Resolves /Resources /Properties /Name → /MCID for the named-reference BDC form.
-        var namedPropertiesMcids = BuildNamedPropertiesMcids(context, page);
-
-        // Pre-build the XObject subtype map: XObject resource name → true when /Subtype == /Image.
-        // Used by the Do-operator content-item check (§7.1-3): only image Do ops create content items.
-        var xObjectIsImage = BuildXObjectImageSet(context, page);
-
-        var content = GetContentBytes(context, page);
         if (content is { Length: > 0 })
         {
             try
