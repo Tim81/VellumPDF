@@ -665,7 +665,8 @@ public static class TiffImageLoader
             if (predictor == 2)
             {
                 if (stripData is not null)
-                    ApplyHorizontalPredictor(stripData, stripRowCount, width, samplesPerPixel, bytesPerSample);
+                    ApplyHorizontalPredictor(
+                        stripData, stripRowCount, width, samplesPerPixel, bytesPerSample, littleEndian: tiff[0] == 'I');
             }
             else if (predictor != 1)
                 throw new NotSupportedException(
@@ -739,7 +740,8 @@ public static class TiffImageLoader
                 if (predictor == 2)
                 {
                     if (stripData is not null)
-                        ApplyHorizontalPredictor(stripData, stripRowCount, width, 1, bytesPerSample);
+                        ApplyHorizontalPredictor(
+                            stripData, stripRowCount, width, 1, bytesPerSample, littleEndian: tiff[0] == 'I');
                 }
                 else if (predictor != 1)
                     throw new NotSupportedException(
@@ -981,11 +983,15 @@ public static class TiffImageLoader
     /// <summary>
     /// Applies the TIFF horizontal differencing predictor to decode a strip.
     /// Works for both 8-bit (bytesPerSample=1) and 16-bit (bytesPerSample=2) samples.
-    /// Differencing is applied per sample (not per byte) for 16-bit.
+    /// Differencing is applied per sample (not per byte) for 16-bit: the sum is of sample values
+    /// (TIFF 6.0, section 14), read and written back in the file's byte order (section 2).
     /// </summary>
     private static void ApplyHorizontalPredictor(
-        byte[] data, int rows, int width, int samplesPerPixel, int bytesPerSample)
+        byte[] data, int rows, int width, int samplesPerPixel, int bytesPerSample, bool littleEndian)
     {
+        // Where the two bytes of a 16-bit sample sit in the strip.
+        var high = littleEndian ? 1 : 0;
+        var low = 1 - high;
         var sampleStride = samplesPerPixel * bytesPerSample;
         var rowBytes = width * sampleStride;
 
@@ -1001,13 +1007,12 @@ public static class TiffImageLoader
                 }
                 else
                 {
-                    // 16-bit: samples are big-endian after normalization.
-                    // Reconstruct as unsigned, add, store back big-endian.
-                    int cur = (data[rowBase + x] << 8) | data[rowBase + x + 1];
-                    int prev = (data[rowBase + x - sampleStride] << 8) | data[rowBase + x - sampleStride + 1];
+                    var at = rowBase + x;
+                    int cur = (data[at + high] << 8) | data[at + low];
+                    int prev = (data[at - sampleStride + high] << 8) | data[at - sampleStride + low];
                     int sum = (cur + prev) & 0xFFFF;
-                    data[rowBase + x] = (byte)(sum >> 8);
-                    data[rowBase + x + 1] = (byte)sum;
+                    data[at + high] = (byte)(sum >> 8);
+                    data[at + low] = (byte)sum;
                 }
             }
         }
