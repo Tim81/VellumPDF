@@ -223,6 +223,9 @@ internal sealed class ContentUsage
         UsedPropertiesNames = usedPropertiesNames;
     }
 
+    /// <summary>True when the scan stopped before the end of the content.</summary>
+    public bool Truncated { get; init; }
+
     /// <summary>The ExtGState resource names actually applied by a <c>gs</c> operator.</summary>
     public HashSet<string> AppliedExtGStates { get; }
 
@@ -326,6 +329,9 @@ internal static class ContentStreamUsage
     private static readonly PdfName _properties = new("Properties");
     private static readonly PdfName _mcidKey = new("MCID");
     private static readonly PdfName _xObject = new("XObject");
+    private static readonly PdfName _extGState = new("ExtGState");
+    private static readonly PdfName _pattern = new("Pattern");
+    private static readonly PdfName _softMask = new("SMask");
     private static readonly PdfName _subtype = new("Subtype");
     private static readonly PdfName _imageSubtype = new("Image");
 
@@ -453,6 +459,49 @@ internal static class ContentStreamUsage
     }
 
     /// <summary>
+    /// Whether the scan of a page's content tells how every glyph of its fonts is painted. It does not
+    /// where the content cannot be read to the end, or where the page draws a form, has a pattern,
+    /// selects a Type 3 font, or applies an ExtGState that sets a font or a soft mask: each can show
+    /// text that the scan does not read, or reads with another font.
+    /// </summary>
+    public static bool TellsHowTextIsPainted(PreflightContext context, PdfDictionary page, ContentUsage usage)
+        => OrNull(() =>
+        {
+            if (usage.Truncated)
+                return false;
+
+            var images = BuildXObjectImageSet(context, page);
+            if (!usage.DrawnXObjects.All(images.Contains))
+                return false;
+
+            if (context.ResolveInherited(page, _resources) is not PdfDictionary resources)
+                return true;
+
+            if (context.Resolve(resources.Get(_pattern)) is PdfDictionary patterns && patterns.Entries.Any())
+                return false;
+
+            var states = context.Resolve(resources.Get(_extGState)) as PdfDictionary;
+            foreach (var name in usage.AppliedExtGStates)
+            {
+                if (states is not null
+                    && context.Resolve(states.Get(new PdfName(name))) is PdfDictionary state
+                    && (state.Get(_font) is not null || context.Resolve(state.Get(_softMask)) is PdfDictionary))
+                    return false;
+            }
+
+            var fonts = context.Resolve(resources.Get(_font)) as PdfDictionary;
+            foreach (var name in usage.UsedFonts)
+            {
+                if (fonts is not null
+                    && context.Resolve(fonts.Get(new PdfName(name))) is PdfDictionary font
+                    && context.Resolve(font.Get(_subtype)) is PdfName { Value: "Type3" })
+                    return false;
+            }
+
+            return true;
+        });
+
+    /// <summary>
     /// What tells one font from another: the object number where the resource entry is a reference,
     /// and the dictionary itself where the font is written directly.
     /// </summary>
@@ -474,6 +523,7 @@ internal static class ContentStreamUsage
         var usesDeviceRgb = false;
         var usesDeviceCmyk = false;
         var usesDeviceGray = false;
+        var truncated = false;
         var textShows = new List<TextShow>();
         var markedContentSequences = new List<MarkedContentSequence>();
         var textShowContexts = new List<TextShowMcContext>();
@@ -914,6 +964,7 @@ internal static class ContentStreamUsage
             catch
             {
                 // Malformed content — keep whatever was collected before the failure.
+                truncated = true;
             }
         }
 
@@ -921,7 +972,8 @@ internal static class ContentStreamUsage
             drawnXObjects, renderingIntents,
             selectedColorSpaces, usedFonts, paintedShadings, textShows,
             markedContentSequences, textShowContexts, simpleContentItems,
-            usedPatterns, usedPropertiesNames);
+            usedPatterns, usedPropertiesNames)
+        { Truncated = truncated };
     }
 
     // Build a TextShowMcContext from the current MC stack state.

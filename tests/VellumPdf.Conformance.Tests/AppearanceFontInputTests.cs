@@ -344,12 +344,15 @@ public sealed class AppearanceFontInputTests
             _pages.Add(Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]{entries} >>"));
         }
 
-        public void PageInMode3(int font, string text)
+        public void PageShowing(int font, string operators, int[]? annots = null, int? form = null)
         {
-            var content = AddStream("", Encoding.ASCII.GetBytes($"BT 3 Tr /F 12 Tf 100 500 Td ({text}) Tj ET"));
+            var draw = form is null ? "" : " /X Do";
+            var content = AddStream("", Encoding.ASCII.GetBytes($"BT /F 12 Tf 100 500 Td {operators} ET{draw}"));
+            var xObjects = form is null ? "" : $" /XObject << /X {form} 0 R >>";
+            var listed = annots is null ? "" : $" /Annots [{string.Join(' ', annots.Select(a => $"{a} 0 R"))}]";
             _pages.Add(Add(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                + $"/Resources << /Font << /F {font} 0 R >> >> /Contents {content} 0 R >>"));
+                + $"/Resources << /Font << /F {font} 0 R >>{xObjects} >> /Contents {content} 0 R{listed} >>"));
         }
 
         public void PageListing(string annots)

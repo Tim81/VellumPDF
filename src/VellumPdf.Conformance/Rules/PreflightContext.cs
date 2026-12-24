@@ -15,7 +15,9 @@ namespace VellumPdf.Conformance.Rules;
 internal sealed class PreflightContext
 {
     private readonly List<PreflightAssertion> _assertions;
-    private List<(object Key, PdfDictionary Font, int Page, bool Rendered)>? _appearanceFonts;
+    private List<(object Key, PdfDictionary Font, int Page)>? _appearanceFonts;
+    private HashSet<object>? _renderedFonts;
+    private bool _paintingUnknown;
     private int? _appearancePage;
 
     internal PreflightContext(
@@ -399,20 +401,22 @@ internal sealed class PreflightContext
         => ForEachShownFont((font, _) => check(font));
 
     /// <summary>
-    /// <see cref="ForEachShownFont(Action{PdfDictionary})"/>, also saying whether the font counts as
-    /// used for rendering: a font that page content selects always does here, and a font that only
-    /// appearances show does where one of them shows a glyph with it in a rendering mode other than 3.
+    /// <see cref="ForEachShownFont(Action{PdfDictionary})"/>, with a function that says whether the font
+    /// is used for rendering: page content or a normal appearance shows a glyph with it in a rendering
+    /// mode other than 3, or in a mode that could not be read. It also says so for every font where
+    /// <see cref="ContentStreamUsage.TellsHowTextIsPainted"/> is false for some page.
     /// </summary>
-    public void ForEachShownFont(Action<PdfDictionary, bool> check)
+    public void ForEachShownFont(Action<PdfDictionary, Func<bool>> check)
     {
         var onPages = new HashSet<object>();
         foreach (var (entry, font) in EnumerateUsedFontEntries())
         {
-            onPages.Add(ContentStreamUsage.FontKey(entry, font));
-            check(font, true);
+            var key = ContentStreamUsage.FontKey(entry, font);
+            onPages.Add(key);
+            check(font, () => IsUsedForRendering(key));
         }
 
-        foreach (var (key, font, page, rendered) in _appearanceFonts ??= ReadAppearanceFonts())
+        foreach (var (key, font, page) in _appearanceFonts ??= ReadAppearanceFonts())
         {
             if (onPages.Contains(key))
                 continue;
@@ -420,7 +424,7 @@ internal sealed class PreflightContext
             _appearancePage = page;
             try
             {
-                check(font, rendered);
+                check(font, () => IsUsedForRendering(key));
             }
             catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
             {
@@ -434,10 +438,57 @@ internal sealed class PreflightContext
     }
 
     // The fonts that annotation appearances show a glyph with, each once, with the first page that does.
-    private List<(object Key, PdfDictionary Font, int Page, bool Rendered)> ReadAppearanceFonts()
+    private bool IsUsedForRendering(object key)
     {
-        var found = new List<(object Key, PdfDictionary Font, int Page, bool Rendered)>();
-        var indexes = new Dictionary<object, int>();
+        _renderedFonts ??= ReadRenderedFonts();
+        return _paintingUnknown || _renderedFonts.Contains(key);
+    }
+
+    // The fonts that page content or an appearance shows a glyph with, in a mode other than 3.
+    private HashSet<object> ReadRenderedFonts()
+    {
+        var rendered = new HashSet<object>();
+        var read = new HashSet<object>();
+        foreach (var page in EnumeratePages())
+        {
+            if (ContentStreamUsage.OrNull(() => ContentStreamUsage.Analyze(this, page)) is not { } onPage
+                || !ContentStreamUsage.TellsHowTextIsPainted(this, page, onPage))
+            {
+                _paintingUnknown = true;
+                return rendered;
+            }
+
+            if (ContentStreamUsage.OrNull(() => ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
+                    ? Resolve(resources.Get(PdfName.Font)) as PdfDictionary
+                    : null) is { } pageFonts)
+                AddRendered(rendered, pageFonts, onPage);
+
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+                AddRendered(rendered, fonts, usage);
+        }
+
+        return rendered;
+    }
+
+    private void AddRendered(HashSet<object> rendered, PdfDictionary fonts, ContentUsage usage)
+    {
+        foreach (var show in usage.TextShows)
+        {
+            // A mode of -1 is unknown, and counts: the finding stays where the mode is not certain.
+            if (show is { FontResourceName: { Length: > 0 } name, RenderingMode: not 3 }
+                && show.Bytes.Length > 0
+                && ContentStreamUsage.OrNull(() => fonts.Get(new PdfName(name)) is { } entry
+                    && Resolve(entry) is PdfDictionary font
+                        ? ContentStreamUsage.FontKey(entry, font)
+                        : null) is { } key)
+                rendered.Add(key);
+        }
+    }
+
+    private List<(object Key, PdfDictionary Font, int Page)> ReadAppearanceFonts()
+    {
+        var found = new List<(object Key, PdfDictionary Font, int Page)>();
+        var keys = new HashSet<object>();
         var read = new HashSet<object>();
         var pageNumber = 0;
         foreach (var page in EnumeratePages())
@@ -445,24 +496,14 @@ internal sealed class PreflightContext
             pageNumber++;
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
             {
-                var visible = ContentStreamUsage.ShownVisibly(usage, needsGlyph: true);
                 foreach (var name in ContentStreamUsage.ShownWithGlyph(usage))
                 {
                     var font = ContentStreamUsage.OrNull(() => fonts.Get(new PdfName(name)) is { } entry
                         && Resolve(entry) is PdfDictionary dictionary
                             ? Tuple.Create(ContentStreamUsage.FontKey(entry, dictionary), dictionary)
                             : null);
-                    if (font is null)
-                        continue;
-                    if (!indexes.TryGetValue(font.Item1, out var index))
-                    {
-                        indexes.Add(font.Item1, found.Count);
-                        found.Add((font.Item1, font.Item2, pageNumber, visible.Contains(name)));
-                    }
-                    else if (visible.Contains(name))
-                    {
-                        found[index] = found[index] with { Rendered = true };
-                    }
+                    if (font is not null && keys.Add(font.Item1))
+                        found.Add((font.Item1, font.Item2, pageNumber));
                 }
             }
         }

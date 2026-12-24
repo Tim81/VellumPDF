@@ -1385,10 +1385,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   embedded CMap excepted), 6.2.11.4.2, 6.2.11.6 and, under 2u and 2a,
   the `ToUnicode` entry of a Type 0 font (6.2.11.7.2). Under PDF/UA-1 they are those of 7.21.3,
   7.21.4.2 and 7.21.6. A font is judged where the normal appearance of an annotation, hidden ones
-  included, shows at least one glyph with it, in any rendering mode; the cmap check of 7.21.6-1
-  asks for a mode other than 3 (D14). The finding names the page. A damaged appearance font is
+  included, shows at least one glyph with it, in any rendering mode. The finding names the page. A damaged appearance font is
   skipped. The checks of glyphs and widths still read page content only, and no check reads
   rollover or down appearances. Files with such a fault in an appearance font now fail preflight.
+
+- **The PDF/UA-1 cmap check of 7.21.6-1 is asked of fonts used for rendering (#952).** A
+  non-symbolic TrueType font with no non-symbolic cmap entry, whose glyphs are shown in rendering
+  mode 3 only, such as a hidden OCR text layer, is no longer reported, on a page or in an appearance
+  (D14). The finding stays where a page draws a form, has a pattern, uses a Type 3 font or applies an
+  ExtGState with a font or soft mask, since preflight does not read the mode there.
 
 - **A Type 0 font of an Adobe CJK collection needs no `ToUnicode` under PDF/A (#952).** Preflight
   reported a font with `Identity-H` or `Identity-V` and no `ToUnicode` entry under 2u and 2a also

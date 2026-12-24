@@ -266,9 +266,12 @@ the held copy of ISO 14289-1, and the PDF/A-2 half on a reading.
 The first paragraph of 7.21.6 asks for non-symbolic cmap entries in the embedded program of "all
 non-symbolic TrueType fonts used for rendering", and NOTE 2 of 7.21.4.1 says that a font used in
 rendering mode 3 only is not rendered. veraPDF 1.30.4's test for 7.21.6-1 has no condition on the
-rendering mode. For a font that only annotation appearances show, this library reports 7.21.6-1
-where one of them shows a glyph in a mode other than 3. A font that page content selects is reported
-in every mode, as before.
+rendering mode. This library reports 7.21.6-1 where page content or a normal annotation appearance
+shows a glyph with the font in a mode other than 3, or in a mode it cannot read. It also reports it,
+for every such font, where a page draws a form, has a pattern, selects a Type 3 font, applies an
+ExtGState with a font or a soft mask, or has content that cannot be read to the end, because text
+can be painted there that it does not read. A font that is selected and shows nothing is not
+reported.
 
 Checkable: the veraPDF side, yes, with `AppearanceFontDictionaryTests`. The clause rests on the held
 copy of ISO 14289-1.

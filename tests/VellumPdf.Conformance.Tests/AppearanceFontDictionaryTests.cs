@@ -243,7 +243,10 @@ public sealed class AppearanceFontDictionaryTests
     [InlineData("appearance in mode 3", false, true)]
     [InlineData("appearance", true, true)]
     [InlineData("mode 3 first, then visible", true, true)]
-    [InlineData("page in mode 3", true, true)]
+    [InlineData("page in mode 3", false, true)]
+    [InlineData("page in mode 3 and mode 0", true, true)]
+    [InlineData("page in mode 3, visible in an appearance", true, true)]
+    [InlineData("page in mode 3 with a form", true, true)]
     public void ASymbolOnlyCmapIsReportedWhereTheFontIsRendered(string input, bool reported, bool reportedByVeraPdf)
     {
         var file = new HandFile();
@@ -259,8 +262,18 @@ public sealed class AppearanceFontDictionaryTests
             case "mode 3 first, then visible":
                 file.Page(annots: [file.Stamp(font, "A", mode: 3), file.Stamp(font, "A")]);
                 break;
+            case "page in mode 3":
+                file.PageShowing(font, "3 Tr (A) Tj");
+                break;
+            case "page in mode 3 and mode 0":
+                file.PageShowing(font, "3 Tr (A) Tj 0 Tr (A) Tj");
+                break;
+            case "page in mode 3, visible in an appearance":
+                file.PageShowing(font, "3 Tr (A) Tj", annots: [file.Stamp(font, "A")]);
+                break;
             default:
-                file.PageInMode3(font, "A");
+                var form = file.Form("<< >>", "", 0);
+                file.PageShowing(font, "3 Tr (A) Tj", form: form);
                 break;
         }
 

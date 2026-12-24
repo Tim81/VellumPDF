@@ -57,9 +57,10 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <para>
 /// Only fonts that page content selects with <c>Tf</c>, or that a normal annotation appearance shows a
 /// glyph with (#952), are evaluated. 7.21.6 asks the cmap entries of 7.21.6-1 for a font "used for
-/// rendering": for a font that only appearances show, it is judged where one of them shows a glyph in
-/// a rendering mode other than 3. A page font is judged in every mode. veraPDF's profile has no
-/// condition on the mode (D14).
+/// rendering", so it is judged where page content or an appearance shows a glyph with the font in a
+/// rendering mode other than 3, and wherever that cannot be told
+/// (<see cref="ContentStreamUsage.TellsHowTextIsPainted"/>). veraPDF's profile has no condition on the
+/// mode (D14).
 /// </para>
 /// <para>
 /// A font shown only inside a form XObject is not examined, and veraPDF 1.30.2 and 1.30.4
@@ -94,7 +95,7 @@ internal sealed class UaTrueTypeCmapRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        context.ForEachShownFont((font, rendered) =>
+        context.ForEachShownFont((font, isRendered) =>
         {
             if ((context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value != "TrueType")
                 return;
@@ -126,10 +127,10 @@ internal sealed class UaTrueTypeCmapRule : IConformanceRule
                 // Non-symbolic: §7.21.6-1 and §7.21.6-2.
 
                 // §7.21.6-1: embedded program's cmap must provide non-symbolic subtables.
-                if (rendered && EmbeddedProgram(context, font) is { } prog1)
+                if (EmbeddedProgram(context, font) is { } prog1)
                 {
                     var needsMoreThanOne = prog1.HasSymbolCmap;
-                    if (needsMoreThanOne ? prog1.CmapSubtableCount <= 1 : prog1.CmapSubtableCount <= 0)
+                    if ((needsMoreThanOne ? prog1.CmapSubtableCount <= 1 : prog1.CmapSubtableCount <= 0) && isRendered())
                     {
                         var name1 = (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value;
                         context.Report(
