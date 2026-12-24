@@ -96,6 +96,8 @@ public sealed partial class WordSpaceTests
         var bytes = Save(doc);
 
         Assert.Equal([Span(tagged ? "X " : "X"), Span(string.Empty)], Replacements(bytes));
+        // Both pages are marked content of the one P (#285).
+        if (tagged) Assert.Single(Regex.Matches(Encoding.Latin1.GetString(bytes), @"/S /P\b"));
     }
 
     [Theory]

@@ -147,7 +147,7 @@ public sealed class RunsHeadingListItemGoldenTests
     [Fact]
     public void Lists_pinTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("4C54181117EFD98E3EF9513B686863CA0C9F6A45697E114E31C8D8D51140EE86", Hash(Lists()));
+        Pin("541765B4CD3153E7739595C28F76B65E73792674DAE77FB52BA6BE593A7358A1", Hash(Lists()));
 
     // Includes the same font program change as EmbeddedHeadings_pinTheBytes above.
     [Fact]

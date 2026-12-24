@@ -146,13 +146,15 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.True(pages.Count > 1, "the construct: the list splits");
         Assert.Empty(structure.OfType("Lbl"));
         var items = structure.OfType("LI").ToList();
-        Assert.True(items.Count > 4, "the construct: the first item continues in an LI of its own");
+        Assert.Equal(4, items.Count);
         Assert.All(items, i => Assert.Equal(["LBody"], i.Children.Select(c => c.Type)));
         // One artifact per item, none for the piece that continues it.
         var paint = style == ListStyle.UnorderedCircle ? "RG\n[^Q]*\nS" : "rg\n[^Q]*\nf";
         Assert.Equal(4, pages.Sum(c => Regex.Matches(c, $@"/Artifact BMC\nq\n[^Q]* {paint}\nQ\nEMC\n").Count));
-        // Every sequence with an MCID is the text of an LBody.
-        Assert.Equal(items.Count, pages.Sum(c => Regex.Matches(c, "/MCID ").Count));
+        // Every sequence with an MCID is the text of an LBody, and the first item's stands on two pages.
+        var sequences = structure.All.Sum(e => e.Kids.Count(k => k.Kind is "MCID" or "MCR"));
+        Assert.True(sequences > items.Count, "the construct: the first item continues");
+        Assert.Equal(sequences, pages.Sum(c => Regex.Matches(c, "/MCID ").Count));
         Assert.All(pages, c => Assert.DoesNotContain("/ActualText", c, StringComparison.Ordinal));
         Assert.DoesNotContain("/ActualText", Encoding.Latin1.GetString(pdf.Bytes), StringComparison.Ordinal);
     }

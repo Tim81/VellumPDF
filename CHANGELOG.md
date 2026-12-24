@@ -435,8 +435,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
   draws two levels as 2.3 does and reports the items below them (see below). With it set, a list
   that the document lays out with the new layout draws every level of `ListItem.Children` to
-  `ListItem.MaxNestingDepth` (100), each as one `LI` of its own under the `L` of the list (a list
-  split over pages has one `L` per page, as before), in the order the list reads. An ordered list
+  `ListItem.MaxNestingDepth` (100), each as one `LI` of its own under the `L` of the list, which is
+  one `L` also when split over pages (#285), in the order the list reads. An ordered list
   marks each level with its own style and restarts at 1 under each parent. An unordered list
   cycles bullet, white bullet and black small square, so level 4 is a bullet again. The marker of
   level n starts n - 1 indents in and its text n indents in, or at the marker's right edge when
@@ -1450,13 +1450,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   32000-1, 14.9.2.3). A file from any producer no longer gets these findings for such a sequence,
   and `IsCompliant` can turn from `false` to `true` (#602).
 
-- **A paragraph, heading or preformatted block that splits over pages is one structure element
-  (#285).** A tagged file held one `P` or `Hn` for each page the text was on, so a reader of the
-  structure saw several paragraphs where there is one. The element now holds the marked content of
-  every page the text is on, and stands where its first part was drawn. A paragraph of a note block
-  that splits is one `P` of the block's `Div`. A tagged file in which one of these splits has
-  different bytes; an untagged file, and a tagged file in which none splits, is unchanged. A list
-  and a table that split are still tagged for each page.
+- **A paragraph, heading, preformatted block or list that splits over pages is one structure element
+  (#285).** A tagged file held one `P`, `Hn` or `L` for each page it was on, so a reader of the
+  structure saw several paragraphs or lists where there is one. A split list is one `L`, and an item
+  that the page end cuts is one `LI` with one `LBody` and one `P`. The element now holds the marked
+  content of every page the text is on, and stands where its first part was drawn. A paragraph of a
+  note block that splits is one `P` of the block's `Div`. A tagged file in which one of these splits
+  has a different structure tree, and so different bytes. Its pages are drawn as before. An
+  untagged file, and a tagged file in which none splits, is unchanged. A table that splits is still
+  tagged for each page.
 
 - **Under a PDF/A or PDF/UA-1 claim, check boxes, radio buttons and empty fields meet the font
   rules (#671).** The check mark and the radio dot are drawn as paths, so the form holds no
@@ -1562,8 +1564,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
   `ListStyle.OrderedDecimal`, `OrderedAlpha` or `OrderedRoman` list now has
   `/A << /O /List /ListNumbering /Decimal >>` (`/LowerAlpha` and `/LowerRoman` for the other two),
-  on every page piece of a list that splits. `LowerAlpha` stands for the alphabet of the `/Lang` in
-  effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to z. An unordered list, and a
+  once on a list that splits over pages, which is one `L` (#285). `LowerAlpha` stands for the
+  alphabet of the `/Lang` in effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to
+  z. An unordered list, and a
   save under any other claim or none, writes the same bytes as before. In the PDF 1.7 files of
   PDF/A-2a, 2b and 2u the attribute is optional (ISO 32000-1, 14.8.5.5). A file with no claim is
   PDF 2.0, where ISO 32000-2, 14.8.5.5 takes an ordered list without it in a tagged file as

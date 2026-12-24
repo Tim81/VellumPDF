@@ -25,8 +25,7 @@ namespace VellumPdf.Layout.Rendering;
 /// back on an earlier page of the split. A tagged save throws
 /// <see cref="InvalidOperationException"/> where a second canvas drew tagged content on one page,
 /// because each canvas counts its marked content from 0, and where a page is not one of the
-/// document's (see <see cref="DrawContext"/>). A list item's paragraph is tagged for each
-/// page.</para>
+/// document's (see <see cref="DrawContext"/>).</para>
 /// </remarks>
 public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource
 {
@@ -543,7 +542,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // among them (#285). Null for a paragraph that was not split.
     internal SplitTags? Tags { get; set; }
 
-    internal int PieceNumber { get; init; }
+    internal int PieceNumber { get; set; }
 
     /// <summary>
     /// How each wrapped line ended, once <see cref="Layout"/> has run; null before.
