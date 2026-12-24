@@ -42,7 +42,8 @@ public sealed class RangeBandByteIdentityTests
     // A refusal can also name an error the channel dropped, which reads differently as a whole; the
     // test fails by name if a document of this corpus ever gives one.
     // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
-    private const string CorpusDigest = "B5CA82C39DC3D2350F8618E4FEDE8776808AD9AC2D681907585936C21B7FBD25";
+    // #285: re-recorded; a paragraph or heading that a page end splits is one element.
+    private const string CorpusDigest = "E0D2C3DA1C8BFE3B3C7A3FD0C3C5499597BB69289BCE1369CE4FF9DFD09F5EAE";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()
