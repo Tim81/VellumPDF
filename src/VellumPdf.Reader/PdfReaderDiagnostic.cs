@@ -487,7 +487,8 @@ public enum PdfReaderDiagnosticCode
     /// <c>EI</c> could be confirmed (#402 round 3; see <c>ContentInterpreter.ProbeOnce</c>): a
     /// filter this interpreter never applies to inline image data (<c>JBIG2Decode</c>,
     /// <c>JPXDecode</c>, or <c>Crypt</c>: §8.9.7 itself excludes all three from inline-image use),
-    /// a missing <c>ID</c> or <c>EI</c> operator, a missing, non-integer, or non-positive <c>/W</c>
+    /// a missing <c>ID</c> or <c>EI</c> operator, an <c>ID</c> that data follows without white space
+    /// where neither <c>ASCIIHexDecode</c> nor <c>ASCII85Decode</c> is one of the filters, a missing, non-integer, or non-positive <c>/W</c>
     /// or <c>/H</c>, a missing <c>/BPC</c> or one whose value is not 1, 2, 4, or 8 (or, from PDF
     /// 1.5, 16) where the image's shape requires one to compute the data length (Table 87 types
     /// <c>/W</c> and <c>/H</c> as integer and restricts <c>/BPC</c>'s own value to that fixed set;

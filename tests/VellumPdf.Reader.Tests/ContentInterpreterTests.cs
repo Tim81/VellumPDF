@@ -1698,6 +1698,9 @@ public sealed class ContentInterpreterTests
     [InlineData("/F [/AHx /Fl]", "41424344>")]
     [InlineData("/Filter [/FlateDecode /ASCII85Decode]", "87cURD]i,~>")]
     [InlineData("/F /AHx /L 9", "41424344>")]
+    [InlineData("/F [null /A85]", "87cURD]i,~>")]
+    [InlineData("/F /A85", "<87cURD]i,~>")] // the data starts with a delimiter
+    [InlineData("/F /A85", "EIabc~>")] // the data starts with the letters of the end operator
     public void DataDirectlyAfterId_withAsciiHexOrAscii85_isRead(string keys, string data)
     {
         AssertImageThenOperators($"BI {keys} ID{data}\nEI\nQ\n1 w\n", data);
@@ -1714,11 +1717,24 @@ public sealed class ContentInterpreterTests
     [Theory]
     [InlineData("/W 2 /H 1 /CS /G /BPC 8")]
     [InlineData("/W 2 /H 1 /CS /G /BPC 8 /F /Fl")]
+    [InlineData("/W 2 /H 1 /CS /G /BPC 8 /F /AHx /F /Fl")] // the last entry of a key counts
     public void DataDirectlyAfterId_withAnotherFilterOrNone_isStillMalformed(string keys)
     {
         var (reader, _, visitor) = Run(BuildPageDoc($"BI {keys} IDAB\nEI\nQ\n"));
 
         Assert.Contains(reader.Diagnostics, d => d.Code == PdfReaderDiagnosticCode.InlineImageMalformed);
+        Assert.Empty(visitor.InlineImages);
+    }
+
+    [Fact]
+    public void DataDirectlyAfterId_toTheEndOfTheStream_reportsTheMissingEi()
+    {
+        var (reader, _, visitor) = Run(BuildPageDoc("BI /F /AHx ID41424344"));
+
+        Assert.Contains(
+            reader.Diagnostics,
+            d => d.Code == PdfReaderDiagnosticCode.InlineImageMalformed
+                && d.Message.Contains("'EI'", StringComparison.Ordinal));
         Assert.Empty(visitor.InlineImages);
     }
 
@@ -3548,7 +3564,8 @@ public sealed class ContentInterpreterTests
 
     private static readonly byte[] FuzzContent = Encoding.ASCII.GetBytes(
         "q\n2 0 0 2 10 20 cm\nBT\n/F1 12 Tf\n(Hi) Tj\n[(A) -10 (B)] TJ\nET\n"
-        + "/G1 gs\n/X1 Do\nBI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI\nQ\n");
+        + "/G1 gs\n/X1 Do\nBI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI\n"
+        + "BI /F /AHx ID00> EI\nQ\n");
 
     private static byte[] BuildFuzzDoc(byte[] content) => BuildPdf(
         1,

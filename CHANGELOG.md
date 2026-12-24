@@ -1383,10 +1383,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **`VellumPdf.Reader` reads inline image data that follows `ID` directly.** ISO 32000-1, 8.9.7
-  allows that where `ASCIIHexDecode` or `ASCII85Decode` is one of the image's filters. Such an image
-  was reported as `InlineImageMalformed` and not delivered, and the rest of its content stream was
-  not interpreted, so text and images after it were missing from the extraction.
+- **`VellumPdf.Reader` reads inline image data that follows `ID` directly (#1007).** ISO 32000-1,
+  8.9.7 allows that where `ASCIIHexDecode` or `ASCII85Decode` is one of the image's filters. Unless
+  its data began with a delimiter character, such as `<`, such an image was reported as
+  `InlineImageMalformed` and not delivered, and the rest of its content stream was not interpreted,
+  so text and images after it were missing from the extraction.
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page

@@ -1994,7 +1994,7 @@ internal sealed class ContentInterpreter
 
                 // §8.9.7: with ASCIIHexDecode or ASCII85Decode as one of the filters, the data may
                 // follow 'ID' directly, and the lexer reads 'ID' and the first data bytes as one
-                // keyword.
+                // keyword, unless the first is a delimiter.
                 if (CollectFilterNames(dict).Any(IsAsciiHexOrAscii85))
                 {
                     lexer.Seek(lexer.Position - keyTok.Raw.Length + 2);
