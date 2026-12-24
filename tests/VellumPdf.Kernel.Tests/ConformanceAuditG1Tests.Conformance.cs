@@ -174,8 +174,7 @@ public sealed partial class ConformanceAuditG1Tests
             NameTreeWriter.Write([new KeyValuePair<byte[], PdfObject>(new byte[32_768], PdfNull.Instance)], registry));
     }
 
-    // Not yet true: a URI and a bookmark title of any length are written (#666).
-    [Fact(Skip = "#666: a URI or a bookmark title over 32,767 bytes is written and breaks ISO 19005-2, 6.1.13 (veraPDF 6.1.13-3)")]
+    [Fact]
     public void Iso19005_2_6_1_13_AUriOrABookmarkTitleLongerThan32767BytesIsRefusedOrNotWritten()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfA2b);

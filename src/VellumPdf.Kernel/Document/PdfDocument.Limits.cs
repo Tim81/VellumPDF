@@ -112,12 +112,12 @@ public sealed partial class PdfDocument
 
         RefuseString(
             PdfLiteralString.TextStringBytes(_outputIntentIdentifier), "The output condition identifier",
-            "Pass a shorter identifier to SetOutputIntent", retry: null);
+            "Pass a shorter identifier to SetPdfAOutputIntent", retry: null);
         if (_outputIntentInfo is { } info)
         {
             RefuseString(
                 PdfLiteralString.TextStringBytes(info), "The output intent info",
-                "Pass a shorter info to SetOutputIntent", retry: null);
+                "Pass a shorter info to SetPdfAOutputIntent", retry: null);
         }
 
         for (var i = 0; i < _outlineEntries.Count; i++)

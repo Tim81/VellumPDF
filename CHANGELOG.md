@@ -1606,6 +1606,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   values (ISO 32000-2, 12.7.5.2.3). If
   the selected value has left the list by the save, such a group is written with no button on.
 
+- **A PDF/A-2 save keeps every string within 32,767 bytes and refuses more than 8,388,607 indirect
+  objects (#666).** ISO 19005-2, 6.1.13 sets both limits, and until now a claimed file could break
+  them. Under `PdfA2b`, `PdfA2u` and `PdfA2a`:
+  - A shown string over the limit is written as several `Tj` operators, which draw the same.
+  - A document information entry, outline title or `AltText` of Latin text that is over the limit
+    only as UTF-16 is written one byte a character.
+  - The save throws `InvalidOperationException` before it writes anything for any other document
+    information entry, language, output intent string, outline title, link URI (as
+    percent-encoded), form field name, value, choice, caption or export value, structure element
+    `AltText` or `Language`, or signature name, reason, location or contact over the limit.
+  - More than 8,388,607 indirect objects are refused too. The document cannot be saved again after
+    that refusal.
+
+  Files without a claim, PDF/UA-1 files and claimed files within the limits keep their bytes.
+
 - **A PDF/A-2 save refuses a real, a page size, a `q` nesting depth or a resource name over a limit
   (#666).** ISO 19005-2, 6.1.13 limits them, and a file over a limit does not comply with its claim.
   Under `PdfA2b`, `PdfA2u` and `PdfA2a` the save now throws `InvalidOperationException`, before it
