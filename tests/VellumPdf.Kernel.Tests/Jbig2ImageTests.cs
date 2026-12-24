@@ -2054,6 +2054,42 @@ public sealed class Jbig2ImageTests
     public void Load_DecodeToRaster_ComposesThePage(int pageFlags, int combination, int first, int second)
         => Assert.Equal([(byte)first, (byte)second], ComposedRaster((byte)pageFlags, (byte)combination));
 
+    /// <summary>
+    /// A page 24 wide and one 10x1 region at x = 3 whose pixels 2 to 6 are black, so the page's pixels 5 to 9: white
+    /// 0 to 2, black 2 to 7 (horizontal mode), then V0. The bytes are the stored ones, 0 for black.
+    /// </summary>
+    [Theory]
+    [InlineData(0x40, 0, 0xF8, 0x3F, 0xFF)]    // OR on white
+    [InlineData(0x40, 1, 0xFF, 0xFF, 0xFF)]    // AND on white
+    [InlineData(0x40, 2, 0xF8, 0x3F, 0xFF)]    // XOR on white
+    [InlineData(0x40, 3, 0xE7, 0xC7, 0xFF)]    // XNOR on white
+    [InlineData(0x40, 4, 0xF8, 0x3F, 0xFF)]    // REPLACE on white
+    [InlineData(0x44, 0, 0x00, 0x00, 0x00)]    // OR on black
+    [InlineData(0x44, 1, 0x18, 0x38, 0x00)]    // AND on black
+    [InlineData(0x44, 2, 0x07, 0xC0, 0x00)]    // XOR on black
+    [InlineData(0x44, 3, 0x18, 0x38, 0x00)]    // XNOR on black
+    [InlineData(0x44, 4, 0x18, 0x38, 0x00)]    // REPLACE on black
+    public void Load_DecodeToRaster_ComposesARegionOffTheByteBoundaries(
+        int pageFlags, int combination, int first, int second, int third)
+    {
+        var pageInfo = BuildPageInfoSegmentData(24, 1);
+        pageInfo[16] = (byte)pageFlags;
+        var mmr = PackMsbFirst((0b001, 3), (0b0111, 4), (0b0011, 4), (0b1, 1));
+        var region = new byte[18 + mmr.Length];
+        WriteInt32(region, 0, 10);
+        WriteInt32(region, 4, 1);
+        WriteInt32(region, 8, 3);
+        region[16] = (byte)combination;
+        region[17] = 0x01;
+        mmr.CopyTo(region, 18);
+
+        var img = Jbig2ImageLoader.Load(
+            Embedded([BuildSegment(0, 48, 1, pageInfo), BuildSegment(1, 38, 1, region)]),
+            new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        Assert.Equal([(byte)first, (byte)second, (byte)third], CcittImageTests.DecompressFlateStream(img.BuildStream()));
+    }
+
     [Fact]
     public void Load_DecodeToRaster_DoesNotDrawAnIntermediateRegion()
         => Assert.Equal([0xFF, 0xFF], ComposedRaster(pageFlags: 0x20, combination: 0, type: 36));
@@ -2428,7 +2464,6 @@ public sealed class Jbig2ImageTests
             { "reserved operator", Built(P(0x40), Seg(1, 39, 1, GenericData(flags: 5)), Eop(2)), "region segment 1 has the reserved combination operator 5 (7.4.1.5)" },
             { "reserved generic flag", Built(P(), Seg(1, 39, 1, GenericData(generic: 0x21)), Eop(2)), "generic region segment 1 sets a reserved flag bit (7.4.6.2)" },
             { "MMR with a template", Built(P(), Seg(1, 39, 1, GenericData(generic: 0x03)), Eop(2)), "generic region segment 1 uses MMR with a template (7.4.6.2)" },
-            { "12-pixel template not declared", Built(P(), Seg(1, 39, 1, GenericData(generic: 0x10)), Eop(2)), "generic region segment 1 uses a 12-pixel template and the file header says none does (D.4.2)" },
             { "refinement on a page without any", Built(P(0x20), Seg(1, 36, 1, GenericData()), Seg(2, 42, 1, RegionData(), [1]), Eop(3)), "segment 2 refines a page that says it has no refinements (7.4.8.5)" },
             { "intermediate on a page without buffers", Built(P(), Seg(1, 36, 1, GenericData()), Eop(2)), "segment 1 needs a buffer on a page that says it needs none (7.4.8.5)" },
             { "operator override", Built(P(), Seg(1, 39, 1, GenericData(flags: 2)), Eop(2)), "region segment 1 overrides an operator its page does not let it override (7.4.8.5)" },
@@ -2551,7 +2586,8 @@ public sealed class Jbig2ImageTests
 
         {
             byte[] p = P(), region = Seg(1, 39, 1, GenericData(generic: 0x10));
-            Add("a declared 12-pixel template", 0x05, [p, region], [], p, region, Eop(2));
+            // codeStreamTest1_TT7 of the T.88 conformance data does this: D.4.2 bit 2 is not checked.
+            Add("a 12-pixel template the header does not declare", 0x01, [p, region], [], p, region, Eop(2));
         }
 
         return data;

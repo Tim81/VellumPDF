@@ -21,7 +21,7 @@ namespace VellumPdf.Images;
 ///
 /// <para><b>A file of Annex D that breaks a rule below is refused with <see cref="InvalidDataException"/></b> in both
 /// <see cref="ImageDecodeMode"/>s, unless its bytes after the ID string read as segments. Checked: the reserved bits of
-/// the file header flags, the page count, and bit 2 for 12-pixel templates (D.4.2, D.4.3); an end of file segment in
+/// the file header flags and the page count (D.4.2, D.4.3); an end of file segment in
 /// random access, with no data after the last segment (D.2); increasing segment numbers (D.1, D.2); segment types
 /// (7.3); referred-to counts, retain bits and earlier, existing segments (7.2.4, 7.2.5); which type refers to which,
 /// how many, and across which pages (7.3.1, 7.3.2); that only an extension segment referring to it alone refers to a
@@ -30,10 +30,12 @@ namespace VellumPdf.Images;
 /// information segment, first and once on each page, 19 bytes, and what its flags allow (7.4.8); stripes (7.4.8.6,
 /// 7.4.10); end of page and end of file (7.4.9, 7.4.11); where profiles segments stand (7.4.12); and a page 1.</para>
 ///
-/// <para><b>Not checked</b> in such a file: the coded data of any segment; the profiles a profiles segment lists
-/// (7.4.12); what stands between a deferred non-retain segment and its extension segments; that the first page in the
-/// file is page 1; and that a count of four or fewer referred-to segments uses the one-byte field (7.2.4). Input
-/// without the ID string is checked against none of the rules above.</para>
+/// <para><b>Not checked</b> in such a file: the coded data of any segment; bit 2 of the file header flags, which has to
+/// be set where a generic region uses a template with 12 adaptive pixels (D.4.2), because a file of the T.88
+/// conformance data leaves it clear; the profiles a profiles segment lists (7.4.12); what stands between a deferred
+/// non-retain segment and its extension segments; that the first page in the file is page 1; and that a count of four
+/// or fewer referred-to segments uses the one-byte field (7.2.4). Input without the ID string is checked against none
+/// of the rules above.</para>
 ///
 /// <para><b>Also refused in such a file:</b> colour, because a 1-bit <c>/DeviceGray</c> image cannot hold it; a segment
 /// of unknown length, whose end this loader does not look for; an unknown page height; a segment or page number above

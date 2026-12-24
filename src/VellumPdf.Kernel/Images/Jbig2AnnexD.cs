@@ -67,7 +67,6 @@ internal static class Jbig2AnnexD
             throw Broken($"the file header flags 0x{flags:X2} set a reserved bit (D.4.2)");
         if ((flags & 0x08) != 0)
             throw Colour("the file header says a region is coloured (D.4.2)");
-        var twelvePixelTemplates = (flags & 0x04) != 0;
 
         var sequential = (flags & 0x01) != 0;
         long pageCount = -1;
@@ -104,7 +103,7 @@ internal static class Jbig2AnnexD
                 throw Broken("data follows the last segment (D.2)");
         }
 
-        Check(file, segments, pageCount, twelvePixelTemplates);
+        Check(file, segments, pageCount);
         return InEmbeddedOrder(file, segments);
     }
 
@@ -191,7 +190,7 @@ internal static class Jbig2AnnexD
         return segment;
     }
 
-    private static void Check(ReadOnlySpan<byte> file, List<Segment> segments, long pageCount, bool twelvePixelTemplates)
+    private static void Check(ReadOnlySpan<byte> file, List<Segment> segments, long pageCount)
     {
         var byNumber = new Dictionary<uint, Segment>();
         var released = new HashSet<uint>();
@@ -260,7 +259,7 @@ internal static class Jbig2AnnexD
                     refinedRegion = file.Slice(target.DataStart, target.DataLength);
                 }
 
-                CheckRegion(segment, data, refinedRegion, page, twelvePixelTemplates);
+                CheckRegion(segment, data, refinedRegion, page);
             }
             else if (segment.Type == EndOfPage)
             {
@@ -396,8 +395,7 @@ internal static class Jbig2AnnexD
     }
 
     // 7.4.1, 7.4.6.2, 7.4.7.5, 7.4.8.5 and 7.4.10.
-    private static void CheckRegion(
-        Segment segment, ReadOnlySpan<byte> data, ReadOnlySpan<byte> refined, Page page, bool twelvePixelTemplates)
+    private static void CheckRegion(Segment segment, ReadOnlySpan<byte> data, ReadOnlySpan<byte> refined, Page page)
     {
         var generic = segment.Type is 36 or 38 or 39;
         if (data.Length < (generic ? 18 : 17))
@@ -414,15 +412,9 @@ internal static class Jbig2AnnexD
         if (generic && (data[17] & 0xE0) != 0)
             throw Broken($"generic region segment {segment.Number} sets a reserved flag bit (7.4.6.2)");
 
-        // Bit 0 is MMR, bits 1 and 2 the template, bit 4 EXTTEMPLATE.
+        // Bit 0 is MMR, bits 1 and 2 the template.
         if (generic && (data[17] & 0x01) != 0 && (data[17] & 0x06) != 0)
             throw Broken($"generic region segment {segment.Number} uses MMR with a template (7.4.6.2)");
-        if (generic && (data[17] & 0x17) == 0x10 && !twelvePixelTemplates)
-        {
-            throw Broken(
-                $"generic region segment {segment.Number} uses a 12-pixel template and the file header says none " +
-                "does (D.4.2)");
-        }
 
         var refinement = IsRefinement(segment.Type);
         if (refinement && segment.Referred.Length == 0 && combination != 4)
