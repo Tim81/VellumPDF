@@ -9,7 +9,7 @@ namespace VellumPdf.Conformance.Rules.Structure;
 /// ISO 19005-2 §6.9 (Optional content). Each optional content configuration dictionary — the value
 /// of the catalog's <c>/OCProperties</c> <c>/D</c> key and every element of the <c>/Configs</c>
 /// array — shall contain a non-empty <c>/Name</c> string (§6.9-1), and those names shall be unique
-/// across all configuration dictionaries (§6.9-2); a configuration dictionary that carries an
+/// across all configuration dictionaries, compared as the text they stand for (§6.9-2); a configuration dictionary that carries an
 /// <c>/Order</c> array shall reference, in that array, every optional content group in the file
 /// (§6.9-3); and a configuration dictionary shall not contain the <c>/AS</c> (automatic state) key
 /// (§6.9-4).
@@ -85,10 +85,27 @@ internal sealed class OptionalContentRule : IConformanceRule
             {
                 context.Report(
                     "ISO19005-2:6.9-2-config-name-unique", Clause, PreflightSeverity.Error,
-                    "Two optional content configuration dictionaries share the same /Name; PDF/A-2 "
-                    + "requires the names to be unique (§6.9).");
+                    $"Two optional content configuration dictionaries have the same /Name ({Shown(name)}). "
+                    + "The names are compared as text, whatever encoding each is written in, and PDF/A-2 "
+                    + "requires them to be unique (ISO 19005-2, §6.9). Give each configuration a name of its own.");
                 return; // One report suffices; the verdict is unaffected by the count.
             }
+    }
+
+    // A comparison key of TextString as the message shows it: the text, cut after forty characters.
+    private static string Shown(string key)
+    {
+        if (key[0] != 'T')
+            return "the same bytes, which do not decode as text";
+
+        var text = key[1..];
+        if (text.Length == 0)
+            return "both are empty";
+        if (text.Length <= 40)
+            return $"\"{text}\"";
+
+        var cut = char.IsHighSurrogate(text[39]) ? 39 : 40;
+        return $"\"{text[..cut]}...\"";
     }
 
     // §6.9-3: a configuration dictionary's /Order array (if present) shall reference every OCG.
@@ -140,14 +157,13 @@ internal sealed class OptionalContentRule : IConformanceRule
                 CollectOrderRefs(context, array[i], into, depth + 1);
     }
 
-    // The string value, which §6.9-2 compares. A lone byte order mark is such a value, although
-    // §6.9-1 finds no text in it, so two of them are still the same name. An empty string is not
-    // compared.
+    // The text of the string value, which §6.9-2 compares. A string without text (empty, or a lone
+    // byte order mark) is compared too, so two such names are reported here beside §6.9-1.
     private static string? ConfigName(PreflightContext context, PdfDictionary config)
         => context.Resolve(config.Get(_name)) switch
         {
-            PdfLiteralString s when s.Bytes.Length > 0 => Convert.ToHexString(s.Bytes.Span),
-            PdfHexString s when s.Bytes.Length > 0 => Convert.ToHexString(s.Bytes.Span),
+            PdfLiteralString s => TextString.ComparisonKey(s.Bytes.Span),
+            PdfHexString s => TextString.ComparisonKey(s.Bytes.Span),
             _ => null,
         };
 }

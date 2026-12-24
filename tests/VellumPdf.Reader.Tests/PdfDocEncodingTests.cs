@@ -160,4 +160,20 @@ public sealed class PdfDocEncodingTests
 
         Assert.Equal(127, bytes.Length);
     }
+
+    [Fact]
+    public void Decode_EveryByteEncodesBackToItself()
+    {
+        for (var b = 0; b <= 0xFF; b++)
+        {
+            var character = PdfDocEncoding.Decode((byte)b);
+
+            Assert.True(PdfDocEncoding.TryEncode(character.ToString(), out var bytes), $"0x{b:X2}");
+            Assert.Equal([(byte)b], bytes);
+        }
+    }
+
+    // Annex D leaves 0x9F undefined; it keeps its own value.
+    [Fact]
+    public void Decode_AnUndefinedByteKeepsItsValue() => Assert.Equal('\u009F', PdfDocEncoding.Decode(0x9F));
 }

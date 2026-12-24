@@ -4,12 +4,14 @@
 namespace VellumPdf.Reader;
 
 /// <summary>
-/// Encodes a password string to PDFDocEncoding bytes (ISO 32000-2 Annex D.2), the encoding the
-/// Adobe Supplement to ISO 32000, BaseVersion 1.7, ExtensionLevel 3, §3.5.2, Algorithm 3.2 step 1,
-/// specifies for an R&lt;=4 password (ISO 32000-1 §7.6 itself says nothing about password character
-/// encoding — see <c>StandardSecurityDecryptor.TryComputeFileKeyFromUserPassword</c>'s doc comment).
-/// Used only as a fallback when a supplied password fails to authenticate as UTF-8 bytes first — the
-/// same order qpdf's password recovery tries them in.
+/// The PDFDocEncoding table: <see cref="Decode"/> reads a byte of a text string, and
+/// <see cref="TryEncode"/> encodes a password string to PDFDocEncoding bytes (ISO 32000-2 Annex
+/// D.2), the encoding the Adobe Supplement to ISO 32000, BaseVersion 1.7, ExtensionLevel 3, §3.5.2,
+/// Algorithm 3.2 step 1, specifies for an R&lt;=4 password (ISO 32000-1 §7.6 itself says nothing
+/// about password character encoding — see
+/// <c>StandardSecurityDecryptor.TryComputeFileKeyFromUserPassword</c>'s doc comment). A password is
+/// encoded this way only as a fallback, when a supplied password fails to authenticate as UTF-8
+/// bytes first — the same order qpdf's password recovery tries them in.
 ///
 /// <para>
 /// PDFDocEncoding agrees with Latin-1 (ISO 8859-1) outside the 0x18–0x1F and 0x80–0x9E blocks, with
@@ -46,6 +48,22 @@ internal static class PdfDocEncoding
 
         bytes = buf;
         return true;
+    }
+
+    /// <summary>
+    /// The character a byte stands for. A byte that Annex D leaves undefined keeps its own value,
+    /// so that no two bytes decode to the same character.
+    /// </summary>
+    internal static char Decode(byte b)
+    {
+        if (b is (>= 0x18 and <= 0x1F) or (>= 0x80 and <= 0x9E) or 0xA0)
+        {
+            foreach (var (character, code) in _exceptions)
+                if (code == b)
+                    return character;
+        }
+
+        return (char)b;
     }
 
     private static bool TryGetByte(char c, out byte b)

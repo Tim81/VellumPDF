@@ -111,21 +111,52 @@ public sealed class UaEmptyTextTests
     [InlineData("UTF-8 byte order mark")]
     public void AnAnnotationsOwnAltThatIsOnlyAMark(string value) => Edited("annotation alt", value, described: false);
 
-    // Two names that are the same lone mark break both tests of 6.9. Preflight does not compare
-    // two empty strings, where veraPDF does: the file fails 6.9-1 in both.
+    // Two names of the same bytes are one name, in preflight and in veraPDF; without text they break
+    // 6.9-1 as well.
     [Theory]
-    [InlineData("byte order mark", true)]
-    [InlineData("UTF-8 byte order mark", true)]
-    [InlineData("text", true)]
-    [InlineData("empty", false)]
-    public void TwoConfigurationsOfOneName(string value, bool preflightReports)
+    [InlineData("byte order mark")]
+    [InlineData("UTF-8 byte order mark")]
+    [InlineData("text")]
+    [InlineData("empty")]
+    public void TwoConfigurationsOfOneName(string value)
     {
         var editor = new Editor(Written());
         editor.AddOptionalContent(editor.Value(value), editor.Value(value));
         var bytes = editor.Append();
 
         AssertBothAnswer(
-            bytes, ("ISO19005-2:6.9-2-config-name-unique", "6.9", 2), described: !preflightReports, veraReports: true);
+            bytes, ("ISO19005-2:6.9-2-config-name-unique", "6.9", 2), described: false, veraReports: true);
+    }
+
+    // #919: the names are compared as text, whatever encoding each is written in.
+    //
+    // The last row differs only in a language escape sequence (ISO 32000-1, 7.9.2.2). The clause
+    // says the sequence gives the language of the text after it, and does not say whether two such
+    // strings are one name. veraPDF 1.30.4 does not report 6.9-2 for this pair (measured in CI), and
+    // preflight counts the sequence as part of the name, so it does not either.
+    [Theory]
+    [InlineData("4465736372697074696F6E", "FEFF004400650073006300720069007000740069006F006E", false, true)]
+    [InlineData("4465736372697074696F6E", "EFBBBF4465736372697074696F6E", false, true)]
+    [InlineData("FEFF004400650073006300720069007000740069006F006E", "EFBBBF4465736372697074696F6E", false, true)]
+    // The second name is written as a hex string.
+    [InlineData("4465736372697074696F6E", "FEFF004400650073006300720069007000740069006F006E", true, true)]
+    [InlineData("4465736372697074696F6E", "FEFF004F0074006800650072", false, false)]
+    [InlineData("4465736372697074696F6E", "EFBBBF4F74686572", false, false)]
+    [InlineData("FEFF004400650073006300720069007000740069006F006E", "EFBBBF4F74686572", false, false)]
+    [InlineData(
+        "FEFF004400650073006300720069007000740069006F006E",
+        "FEFF001B656E001B004400650073006300720069007000740069006F006E",
+        false,
+        false)]
+    public void TwoConfigurationNamesInTwoEncodings(string first, string second, bool secondIsHex, bool same)
+    {
+        var editor = new Editor(Written());
+        var secondBytes = Convert.FromHexString(second);
+        editor.AddOptionalContent(
+            new PdfLiteralString(Convert.FromHexString(first)),
+            secondIsHex ? new PdfHexString(secondBytes) : new PdfLiteralString(secondBytes));
+
+        AssertBothAnswer(editor.Append(), ("ISO19005-2:6.9-2-config-name-unique", "6.9", 2), described: !same);
     }
 
     [Theory]
