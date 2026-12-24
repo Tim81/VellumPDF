@@ -1606,6 +1606,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   values (ISO 32000-2, 12.7.5.2.3). If
   the selected value has left the list by the save, such a group is written with no button on.
 
+- **A PDF/A-2 save refuses a real, a page size, a `q` nesting depth or a resource name over a limit
+  (#666).** ISO 19005-2, 6.1.13 limits them, and a file over a limit does not comply with its claim.
+  Under `PdfA2b`, `PdfA2u` and `PdfA2a` the save now throws `InvalidOperationException`, before it
+  writes anything, for:
+  - a number of magnitude above 3.403 × 10^38 that a `PdfCanvas` writes (operands, gradients,
+    opacity) or that a page, link, outline entry, form field or `PdfStructElem.BoundingBox` holds;
+  - a page width or height under 3 or over 14,400 units (`PdfDocument.AddPage`, `Document.PageSize`);
+  - `q` nested more than 28 deep on a canvas;
+  - a resource name over 127 bytes that a canvas writes in content, or a font name given to
+    `SetFont`, which stays on the page when the page is drawn again.
+
+  Numbers are judged as written. The message names the input, the value, the limit, the claim and
+  what to do. Layout checks `PageSize` before it lays out, so that `Document` can be corrected and
+  saved. With no claim and under PDF/UA-1 nothing changes. Content bytes set directly on a page are
+  not read. String lengths and the number of objects are the rest of #666. The save's earlier refusals
+  of a long name, a long property-list string and an artifact's `BBox` now name the claim and what to
+  do, and the page where the value is on one. Their exception types and `ParamName` are unchanged.
+  **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.**
+
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
   `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
   `/Dest [ null /XYZ 0 0 null ]`, though ISO 32000-1 and -2, 12.3.2.2, make the first element an
