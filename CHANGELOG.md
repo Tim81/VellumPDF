@@ -661,6 +661,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   twice returns the handle the document already holds, so the document embeds one subset. A
   document that does not call it saves to the same bytes as before.
 
+- **A sample manual built with the Layout API alone.** `samples/VellumPdf.Samples.Manual` is a console
+  project, in the solution and never packed, that writes the user manual of a made-up product as a
+  PDF/A-2u file. The library numbers its headings, tables and figure, prints and links the contents, the
+  index and every reference, and draws the note boxes, the nested lists and the running bands of each
+  part. Its README lists what the Layout API cannot do yet for such a document. The new page
+  `docs/build-a-manual.md` recreates the manual step by step. A test compares its code with the
+  sample's, and another fails when the page does not name a type of Layout that the sample uses. `SampleManualTests` in the Layout test project builds the manual and checks it with veraPDF,
+  qpdf and pdftotext, and fails if the compiled sample names `IRenderer`, `PdfCanvas` or `PdfDocument`.
+  The sample assembly is left out of the coverage scope. There is no change to any package.
+
 - **Keep with next, keep together, and a minimum of lines at a page break (#306).** A heading can
   stay on the page of the text after it, an element can move whole to the next page instead of
   splitting, and a paragraph can keep a number of lines on each side of a break. All of it is opt-in:
