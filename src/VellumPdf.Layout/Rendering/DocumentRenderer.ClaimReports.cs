@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using VellumPdf.Document;
+using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
@@ -164,6 +165,10 @@ public sealed partial class DocumentRenderer
 
     private static bool Has(string? text) => !string.IsNullOrWhiteSpace(text);
 
+    // A reference run has no text before the layout and prints a label all the same.
+    private static bool HasText(string text, IReadOnlyList<TextRun> runs) =>
+        Has(text) || runs.Any(r => r is { IsReference: true });
+
     private static bool Declares(string? language) => !string.IsNullOrWhiteSpace(language);
 
     private static bool BandHoldsText(RunningBand? band)
@@ -181,12 +186,12 @@ public sealed partial class DocumentRenderer
     // What the renderer writes that has no language, as a noun phrase, or null when it writes none.
     private string? UndeclaredTextOf(IRenderer renderer) => renderer switch
     {
-        ParagraphRenderer p => Has(p.Paragraph.Text) && !Declares(p.ElementLanguage) ? "the text" : null,
+        ParagraphRenderer p => HasText(p.Paragraph.Text, p.Paragraph.Runs) && !Declares(p.ElementLanguage) ? "the text" : null,
         // The outline entry is written for every heading, with the heading's text or its BookmarkTitle.
         HeadingRenderer => "the bookmark title",
         ListRenderer l => ListWritesText(l.Element) ? "the item markers or text" : null,
         TableRenderer t => TableHoldsUndeclaredText(t.Element) ? "the text" : null,
-        NoteBlockRenderer n => n.Element.Paragraphs.Any(p => Has(p.Text) && !Declares(p.Language)) ? "the text" : null,
+        NoteBlockRenderer n => n.Element.Paragraphs.Any(p => HasText(p.Text, p.Runs) && !Declares(p.Language)) ? "the text" : null,
         AnchoredBlockRenderer a => AnchoredBlockHoldsUndeclaredText(a.Element) ? "the text" : null,
         PreformattedRenderer pre => Has(pre.Element.Text) ? "the text" : null,
         // The Figure's alternate text is written whether or not AltText is set ("Figure" when not).
@@ -199,7 +204,7 @@ public sealed partial class DocumentRenderer
     // declare, and its text is still text to veraPDF; an image in it is an artifact with no text.
     private static bool AnchoredBlockHoldsUndeclaredText(AnchoredBlock block) => block.Content.Any(c => c switch
     {
-        Paragraph p => Has(p.Text) && (block.IsArtifact || !Declares(p.Language)),
+        Paragraph p => HasText(p.Text, p.Runs) && (block.IsArtifact || !Declares(p.Language)),
         LayoutImage => !block.IsArtifact,
         _ => false,
     });
@@ -211,7 +216,7 @@ public sealed partial class DocumentRenderer
     // path or not drawn, so what its children take from its style is the same on every visit.
     private bool ListWritesText(ListElement list)
     {
-        if (list.Caption is { } caption && Has(caption.Text)) return true;
+        if (list.Caption is { } caption && HasText(caption.Text, caption.Runs)) return true;
 
         var marker = list.FormatMarker(1);
         var defaultStyle = list.DefaultStyle ?? TextStyle.Default;
@@ -228,7 +233,7 @@ public sealed partial class DocumentRenderer
             var style = item.Style ?? inherited;
             // The question the renderer asks, so the two agree on what is a character.
             if (ListRenderer.MarkerShape(list.Style, style, marker) is null) return true;
-            if (!Declares(item.Language) && Has(item.Text)) return true;
+            if (!Declares(item.Language) && HasText(item.Text, item.OwnRuns ?? [])) return true;
             if ((level == 0 || DrawNestedListLevels) && item.Children is { } children && expanded.Add(item))
             {
                 foreach (var child in children)
@@ -241,7 +246,7 @@ public sealed partial class DocumentRenderer
 
     private static bool TableHoldsUndeclaredText(TableElement table)
     {
-        if (table.Caption is { } caption && Has(caption.Text)) return true;
+        if (table.Caption is { } caption && HasText(caption.Text, caption.Runs)) return true;
         foreach (var row in table.Rows)
         {
             foreach (var cell in row.Cells)
@@ -251,6 +256,38 @@ public sealed partial class DocumentRenderer
         }
 
         return false;
+    }
+
+    // ISO 19005-2:2011, 6.2.11.4.1 and ISO 14289-1:2014, 7.21.4.1: only a font program that is
+    // legally embeddable for unlimited, universal rendering. Neither names fsType; the two values
+    // reported are the ones by which a font states that it is not (OpenType, OS/2, fsType).
+    private void ReportRestrictedFonts()
+    {
+        if (_pdf.Conformance == PdfConformance.None) return;
+
+        const FontEmbeddingRestrictions Reported =
+            FontEmbeddingRestrictions.RestrictedLicense | FontEmbeddingRestrictions.BitmapOnly;
+        var fonts = _pdf.EmbeddedFontHandles;
+        HashSet<string>? used = null;
+        for (var i = 0; i < fonts.Count; i++)
+        {
+            var restrictions = fonts[i].EmbeddingRestrictions & Reported;
+            if (restrictions == 0) continue;
+            used ??= _pdf.UsedEmbeddedFontNames();
+            if (!used.Contains(fonts[i].ResourceName)) continue;
+
+            var states = restrictions == Reported
+                ? "Restricted License embedding and bitmap-only embedding"
+                : restrictions == FontEmbeddingRestrictions.RestrictedLicense
+                    ? "Restricted License embedding"
+                    : "bitmap-only embedding";
+            var clause = LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.FontEmbeddingRestricted, _pdf.Conformance);
+            _sink.Report(
+                LayoutDiagnosticCode.FontEmbeddingRestricted,
+                i,
+                $"The font {Cut(fonts[i].PostScriptName, QuotedLanguageLimit)} ({fonts[i].ResourceName}) states {states} in its OS/2 fsType and is embedded all the same. The document claims {FallbackChecks.ClaimName(_pdf.Conformance)}, and {clause} allows only a font that may legally be embedded for unlimited, universal rendering. Use another font. If your licence permits this embedding, keep StrictDiagnostics off. A document that needs no claim can set Conformance to None.",
+                clause: clause);
+        }
     }
 
     // ISO 19005-2:2011, 6.7.4 (level A) and ISO 14289-1:2014, 7.2: where /Lang is present, its value

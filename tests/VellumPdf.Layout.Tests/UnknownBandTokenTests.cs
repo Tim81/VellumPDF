@@ -357,6 +357,21 @@ public sealed class UnknownBandTokenTests
     }
 
     [Fact]
+    public void Strict_aRefusalBeforeTheLayoutSaysNothingOfASpentDocument_andItStaysSaveable()
+    {
+        using var doc = Pages(1, Band("{a}"));
+        doc.StrictDiagnostics = true;
+
+        var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+
+        Assert.Equal(
+            "StrictDiagnostics refused the save: UnknownBandToken in Header: " + Assert.Single(doc.Diagnostics).Message,
+            ex.Message);
+        doc.StrictDiagnostics = false;
+        doc.Save(new MemoryStream());
+    }
+
+    [Fact]
     public void Strict_countsFurtherItems_asEveryOtherStrictRefusalDoes()
     {
         using var doc = Pages(1, Band("{a} {b}"));
