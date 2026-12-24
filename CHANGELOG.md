@@ -1368,6 +1368,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   languages differ. **Attention:** a title label changes the file against 2.4.0-preview.1, which has
   no `CaptionReference`. No stable release has `HeadingReference` or `CaptionReference`. A file in which no heading and no element
   round such a reference has a `Language` keeps its bytes.
+- **The release workflow checks the release notes before it pushes to NuGet (#1054).** A tag whose
+  CHANGELOG section is missing, blank or over 125,000 characters now stops the job before anything
+  is built or published, and the release no longer falls back to generated notes.
 - **CI retries the veraPDF image pull.** The `build` job pulls the same `verapdf/cli` tag up to
   seven times, stops a try after 40 seconds, pauses 9 minutes 45 seconds in all, and logs one short
   line for each failed try. A single refusal from Docker Hub ended a job before any test ran.
