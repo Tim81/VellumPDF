@@ -339,8 +339,9 @@ public sealed partial class ConformanceAuditG2Tests
         var font = Assert.Single(EmbeddedFonts(pdf));
         var w = pdf.Array(font.CidFont.Get(N("W")));
 
-        // 9.7.4.3: the W array holds groups "c [w1 ... wn]" (or "cfirst clast w"). This writer uses
-        // the first form only; a group of the second form fails the test, which then needs a reader.
+        // 9.7.4.3: the W array holds groups "c [w1 ... wn]" (or "cfirst clast w"). For a subset this
+        // writer uses the first form only; a group of the second form fails the test, which then
+        // needs a reader.
         var widths = new Dictionary<int, double>();
         for (var i = 0; i < w.Count; i += 2)
         {

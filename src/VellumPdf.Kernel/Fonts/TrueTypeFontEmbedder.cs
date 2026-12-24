@@ -513,6 +513,15 @@ public sealed class TrueTypeFontEmbedder
     }
 
     /// <summary>Builds the descendant CIDFont dictionary (CIDFontType0 for CFF, CIDFontType2 for glyf) with its width array.</summary>
+    /// <remarks>
+    /// /DW is 1000. For a subset, /W lists glyph 0 and the glyphs asked for. For a font written
+    /// whole, whose <c>fsType</c> forbids subsetting or whose CFF table is not subset, it also lists
+    /// every other glyph whose width is not 1000. <b>A CID-keyed CFF font is the exception</b>: it
+    /// is written whole and /W lists the glyphs asked for, by glyph id, although its charset may
+    /// give them other CIDs (#979). A CFF table is found not to be subset by
+    /// <see cref="BuildFontFileStream"/>, so <b>call that first</b>: a direct call before it lists
+    /// the widths of a subset.
+    /// </remarks>
     public Core.PdfDictionary BuildCidFontDictionary(Core.PdfIndirectReference descriptorRef)
     {
         var widths = BuildWidthsArray();
@@ -789,30 +798,74 @@ public sealed class TrueTypeFontEmbedder
     private Core.PdfArray BuildWidthsArray()
     {
         // PDF CIDFont W array: [first [w1 w2 …]] or [first last w] (§9.7.4.3)
-        // Use individual-glyph form for the used GIDs.
+        // "c [w1 ... wn]" for the GIDs listed. A font written whole also uses "c_first c_last w"
+        // for four or more equal widths in a row (ISO 32000-1, 9.7.4.3).
         var arr = new Core.PdfArray();
-        var gids = _usedGids.Order().ToArray();
-        if (gids.Length == 0) return arr;
+        var everyGlyph = EmbeddedWhole && !IsCidKeyed();
+        var gids = ListedGids(everyGlyph);
 
         var i = 0;
         while (i < gids.Length)
         {
+            if (everyGlyph && StartsRange(gids, i))
+            {
+                var width = GetAdvanceWidth((ushort)gids[i]);
+                var end = i + 1;
+                while (end < gids.Length && gids[end] == gids[i] + (end - i)
+                    && GetAdvanceWidth((ushort)gids[end]) == width)
+                    end++;
+                arr.Add(new Core.PdfInteger(gids[i]));
+                arr.Add(new Core.PdfInteger(gids[end - 1]));
+                arr.Add(new Core.PdfInteger(width));
+                i = end;
+                continue;
+            }
+
             var runStart = gids[i];
             var widthList = new Core.PdfArray();
-            while (i < gids.Length)
+            while (i < gids.Length && gids[i] == runStart + widthList.Count
+                && !(everyGlyph && StartsRange(gids, i)))
             {
-                var expected = runStart + widthList.Count;
-                if (i < gids.Length && gids[i] == expected)
-                {
-                    widthList.Add(new Core.PdfInteger(GetAdvanceWidth((ushort)gids[i])));
-                    i++;
-                }
-                else break;
+                widthList.Add(new Core.PdfInteger(GetAdvanceWidth((ushort)gids[i])));
+                i++;
             }
+
             arr.Add(new Core.PdfInteger(runStart));
             arr.Add(widthList);
         }
+
         return arr;
+    }
+
+    // Whether four consecutive GIDs of one width start at index i.
+    private bool StartsRange(int[] gids, int i)
+    {
+        if (i + 3 >= gids.Length || gids[i + 3] != gids[i] + 3) return false;
+        var width = GetAdvanceWidth((ushort)gids[i]);
+        return GetAdvanceWidth((ushort)gids[i + 1]) == width
+            && GetAdvanceWidth((ushort)gids[i + 2]) == width
+            && GetAdvanceWidth((ushort)gids[i + 3]) == width;
+    }
+
+    // A font written whole holds every glyph, so every width /DW does not state is listed (ISO
+    // 32000-1, 9.7.4.3). In a subset the other glyphs are blank and no code selects them.
+    private int[] ListedGids(bool everyGlyph) => everyGlyph
+        ? [.. _usedGids.Union(Enumerable.Range(0, _maxp.NumGlyphs).Where(g => GetAdvanceWidth((ushort)g) != 1000)).Order()]
+        : [.. _usedGids.Order()];
+
+    // #979: /W is keyed by CID, and in a CID-keyed CFF the charset gives a glyph's CID, which is not
+    // read here. A table that does not parse is not known to be one.
+    private bool IsCidKeyed()
+    {
+        if (!_sfnt.IsCff) return false;
+        try
+        {
+            return CffFont.Parse(_sfnt.GetTableBytes(new Tag("CFF "))).IsCidKeyed;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
 
     // Expands composites, then builds the subset's glyf and loca.
