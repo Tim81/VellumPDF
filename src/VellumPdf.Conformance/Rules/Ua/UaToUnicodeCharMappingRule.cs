@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Runtime.ExceptionServices;
 using System.Text;
 using VellumPdf.Conformance.Rules.Fonts;
 using VellumPdf.Core;
@@ -79,25 +80,35 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
     public void Evaluate(PreflightContext context)
     {
         var reported = false;
+        var pagesDone = false; // page content has given its finding
+        ExceptionDispatchInfo? damaged = null;
         var appearancesRead = new HashSet<object>();
-        var models = new Dictionary<object, SimpleFontModel?>();
+        var models = new Dictionary<object, (SimpleFontModel? Model, ExceptionDispatchInfo? Damaged)>();
         var pageNumber = 0;
 
         foreach (var page in context.EnumeratePages())
         {
-            if (reported) break;
             pageNumber++;
 
             if (context.ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
                 && context.Resolve(resources.Get(PdfName.Font)) is PdfDictionary pageFonts)
-                reported = Check(context, pageFonts, ContentStreamUsage.Analyze(context, page), models, appearancePage: null);
+            {
+                pagesDone = Check(context, pageFonts, ContentStreamUsage.Analyze(context, page), models,
+                    appearancePage: null, report: !reported, ref damaged);
+                reported |= pagesDone;
+            }
+
+            // An appearance finding does not end the walk: page content is read until it has a
+            // finding of its own, so that a failure there is still met.
+            if (pagesDone)
+                break;
 
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
                 if (reported) break;
                 try
                 {
-                    reported = Check(context, fonts, usage, models, pageNumber);
+                    reported = Check(context, fonts, usage, models, pageNumber, report: true, ref damaged);
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
@@ -105,12 +116,16 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
                 }
             }
         }
+
+        // A /ToUnicode map of page content that does not decode fails the rule, after the rest was read.
+        damaged?.Throw();
     }
 
-    // True when a finding was reported for a code shown by one content stream.
+    // True when a code shown by one content stream has no Unicode value. It is reported when asked.
     private bool Check(
         PreflightContext context, PdfDictionary fontResources, ContentUsage usage,
-        Dictionary<object, SimpleFontModel?> models, int? appearancePage)
+        Dictionary<object, (SimpleFontModel? Model, ExceptionDispatchInfo? Damaged)> models,
+        int? appearancePage, bool report, ref ExceptionDispatchInfo? damaged)
     {
         if (usage.TextShows.Count == 0)
             return false;
@@ -127,8 +142,10 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
             var key = ContentStreamUsage.FontKey(entry.Value, font);
             if (!models.TryGetValue(key, out var built))
                 models[key] = built = TryBuildModel(context, font);
-            if (built is not null)
-                byName[name] = built;
+            if (appearancePage is null)
+                damaged ??= built.Damaged;
+            if (built.Model is not null)
+                byName[name] = built.Model;
         }
         if (byName.Count == 0)
             return false;
@@ -147,6 +164,9 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
                     continue;
                 if (!model.CanConcludeMissing(code))
                     continue; // no confident glyph name for this code → skip (FP-safe)
+
+                if (!report)
+                    return true;
 
                 var where = appearancePage is null
                     ? ""
@@ -170,31 +190,38 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
 
     // Builds a model for an in-scope simple font, or null when the font is out of scope / not
     // confidently analysable (composite font, no /Encoding, unreadable ToUnicode structure, …).
-    private static SimpleFontModel? TryBuildModel(PreflightContext context, PdfDictionary font)
+    private static (SimpleFontModel? Model, ExceptionDispatchInfo? Damaged) TryBuildModel(
+        PreflightContext context, PdfDictionary font)
     {
         // Simple fonts only. Type0 (composite) is skipped — Unicode derivation for CIDs is not modelled.
         var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
         if (subtype is not ("Type1" or "TrueType"))
-            return null;
+            return default;
 
         // Resolve the /Encoding to a 256-slot glyph-name map. No /Encoding (or an unresolvable one)
         // → skip: the program's built-in encoding may still yield Unicode via veraPDF, unmodelled here.
         var glyphNames = SimpleFontEncoding.Resolve(context, context.Resolve(font.Get(_encoding)))
             ?? BuiltInZapfDingbats(context, font);
         if (glyphNames is null)
-            return null;
+            return default;
 
         // Parse the /ToUnicode CMap if present (only the set of mapped codes is needed here).
         HashSet<int>? mappedCodes = null;
         if (context.ResolveStream(font.Get(_toUnicode)) is { } toUnicodeStream)
         {
             // A map that does not decode may hold any code, so the font is not judged.
-            if (ContentStreamUsage.OrNull(() => context.DecodeStream(toUnicodeStream)) is not { } toUnicodeBytes)
-                return null;
-            mappedCodes = ParseToUnicodeMappedCodes(toUnicodeBytes);
+            try
+            {
+                if (context.DecodeStream(toUnicodeStream) is { } toUnicodeBytes)
+                    mappedCodes = ParseToUnicodeMappedCodes(toUnicodeBytes);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                return (null, ExceptionDispatchInfo.Capture(e));
+            }
         }
 
-        return new SimpleFontModel(glyphNames, mappedCodes);
+        return (new SimpleFontModel(glyphNames, mappedCodes), null);
     }
 
     // ZapfDingbats with no /Encoding and no font program is shown with its built-in encoding, whose

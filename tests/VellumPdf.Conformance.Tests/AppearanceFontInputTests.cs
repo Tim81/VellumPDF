@@ -119,6 +119,22 @@ public sealed class AppearanceFontInputTests
         Assert.Equal(reported ? [PdfAMessage("Helvetica", 1)] : [], pdfA);
     }
 
+    [Theory]
+    [InlineData("damaged ToUnicode on a page", true, false)]
+    [InlineData("damaged ToUnicode in an appearance", false, false)]
+    [InlineData("damaged ToUnicode on a page before a finding", true, true)]
+    public void ADamagedToUnicodeMap(string input, bool failed, bool finding)
+    {
+        var mapping = Found(Built(input), PdfConformance.PdfUA1)
+            .Where(a => a.RuleId == Mapping)
+            .Select(a => a.Message)
+            .ToList();
+
+        Assert.Equal((failed ? 1 : 0) + (finding ? 1 : 0), mapping.Count);
+        Assert.Equal(failed, mapping.Any(m => m.StartsWith("Rule evaluation failed: ", StringComparison.Ordinal)));
+        Assert.Equal(finding, mapping.Any(m => m.StartsWith("A character code (0x34)", StringComparison.Ordinal)));
+    }
+
     private static string PageUaMessage(string font) =>
         $"The font /{font} is a non-embedded simple font drawn with a visible text rendering mode. "
         + "PDF/UA-1 §7.21.4.1 requires a simple font either to embed its font program "
@@ -176,6 +192,16 @@ public sealed class AppearanceFontInputTests
                 var two = file.Add($"<< /Font << /F {Embedded(file)} 0 R /G {file.Add(Helvetica)} 0 R >> >>");
                 file.Page(annots: [file.StampWith(two, "A")]);
                 break;
+            case "damaged ToUnicode on a page":
+                file.Page(DamagedMap(file), "A");
+                break;
+            case "damaged ToUnicode in an appearance":
+                file.Page(annots: [file.Stamp(DamagedMap(file), "A")]);
+                break;
+            case "damaged ToUnicode on a page before a finding":
+                file.Page(DamagedMap(file), "A");
+                file.Page(file.Add(ZapfDingbats), "4");
+                break;
             case "annotation first listed at a generation that does not exist":
                 var stamp = file.Stamp(file.Add(Helvetica), "A");
                 file.PageListing($"{stamp} 1 R {stamp} 0 R");
@@ -216,8 +242,7 @@ public sealed class AppearanceFontInputTests
                 file.Page(annots: [file.Annotation(file.Add("<< /Type /XObject 5 /Subtype >>"))]);
                 break;
             case "damaged ToUnicode":
-                var map = file.AddStream("/Filter /FlateDecode", "not compressed"u8.ToArray());
-                file.Page(annots: [file.Stamp(Embedded(file, $" /ToUnicode {map} 0 R"), "A")]);
+                file.Page(annots: [file.Stamp(DamagedMap(file), "A")]);
                 break;
             default:
                 var filter = input == "unknown filter" ? "/NoSuchFilter" : "/FlateDecode";
@@ -228,6 +253,13 @@ public sealed class AppearanceFontInputTests
                 file.Page(annots: [file.Annotation(damaged)]);
                 break;
         }
+    }
+
+    // An embedded font whose ToUnicode map does not decode.
+    private static int DamagedMap(HandFile file)
+    {
+        var map = file.AddStream("/Filter /FlateDecode", "not compressed"u8.ToArray());
+        return Embedded(file, $" /ToUnicode {map} 0 R");
     }
 
     // ZapfDingbats with a ToUnicode map for the one code the files show, "4".

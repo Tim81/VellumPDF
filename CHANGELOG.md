@@ -1381,8 +1381,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the appearance stream has `/Font` resources of its own; a form drawn inside an appearance is still
   not read. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same appearances; the
   other PDF/A font rules still read page content only. A finding for an appearance names the page,
-  and a font gives one finding. A damaged appearance is skipped, and a font whose `ToUnicode` map
-  does not decode is not judged by the mapping check. ZapfDingbats with no `Encoding` and no font
+  and a font gives one finding. A damaged appearance is skipped. A font whose `ToUnicode` map does
+  not decode gets no mapping verdict: where page content shows it, the check reads on and then
+  reports that it failed, as before, and where only an appearance shows it, nothing is reported.
+  ZapfDingbats with no `Encoding` and no font
   descriptor now has no Unicode values without a `ToUnicode` entry, in page content as in an
   appearance. Files with an unembedded font in an appearance, or with such a ZapfDingbats font, now
   fail preflight.
