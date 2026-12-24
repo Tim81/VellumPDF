@@ -1392,8 +1392,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The PDF/UA-1 cmap check of 7.21.6-1 is asked of fonts used for rendering (#952).** A
   non-symbolic TrueType font with no non-symbolic cmap entry, whose glyphs are shown in rendering
   mode 3 only, such as a hidden OCR text layer, is no longer reported, on a page or in an appearance
-  (D14). The finding stays where a page draws a form, has a pattern, uses a Type 3 font or applies an
-  ExtGState with a font or soft mask, since preflight does not read the mode there.
+  (D14). A page font that is selected and shows no glyph is not reported either. A page font whose use
+  cannot be read in full is judged as used for rendering; a font that only appearances show is judged
+  by whether they paint it.
 
 - **A Type 0 font of an Adobe CJK collection needs no `ToUnicode` under PDF/A (#952).** Preflight
   reported a font with `Identity-H` or `Identity-V` and no `ToUnicode` entry under 2u and 2a also

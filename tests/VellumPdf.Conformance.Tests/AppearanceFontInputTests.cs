@@ -344,16 +344,25 @@ public sealed class AppearanceFontInputTests
             _pages.Add(Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]{entries} >>"));
         }
 
-        public void PageShowing(int font, string operators, int[]? annots = null, int? form = null)
+        public void PageShowing(
+            int? font, string operators, int[]? annots = null, int? form = null, string fonts = "",
+            string resources = "")
         {
             var draw = form is null ? "" : " /X Do";
-            var content = AddStream("", Encoding.ASCII.GetBytes($"BT /F 12 Tf 100 500 Td {operators} ET{draw}"));
+            var text = font is null ? "" : $"BT /F 12 Tf 100 500 Td {operators} ET";
+            var content = AddStream("", Encoding.ASCII.GetBytes(text + draw));
+            var selected = font is null ? "" : $" /Font << /F {font} 0 R {fonts} >>";
             var xObjects = form is null ? "" : $" /XObject << /X {form} 0 R >>";
             var listed = annots is null ? "" : $" /Annots [{string.Join(' ', annots.Select(a => $"{a} 0 R"))}]";
             _pages.Add(Add(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                + $"/Resources << /Font << /F {font} 0 R >>{xObjects} >> /Contents {content} 0 R{listed} >>"));
+                + $"/Resources <<{selected}{xObjects} {resources} >> /Contents {content} 0 R{listed} >>"));
         }
+
+        public void PageWithContents(int font, int[] contents) => _pages.Add(Add(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            + $"/Resources << /Font << /F {font} 0 R >> >> "
+            + $"/Contents [{string.Join(' ', contents.Select(c => $"{c} 0 R"))}] >>"));
 
         public void PageListing(string annots)
             => _pages.Add(Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [{annots}] >>"));

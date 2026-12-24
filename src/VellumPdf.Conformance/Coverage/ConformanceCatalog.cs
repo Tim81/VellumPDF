@@ -805,7 +805,8 @@ public static class ConformanceCatalog
             "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
             "shows, are examined: a non-symbolic TrueType " +
             "program with no cmap table, in a font shown inside a form XObject, passes here and " +
-            "fails veraPDF (#428).",
+            "fails veraPDF (#428). A font whose glyphs are shown in rendering mode 3 only, or not " +
+            "at all, passes here; veraPDF's profile has no rendering condition there (D14).",
         ["7.21.6-2"] =
             "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
             "shows, are examined: a non-symbolic TrueType " +

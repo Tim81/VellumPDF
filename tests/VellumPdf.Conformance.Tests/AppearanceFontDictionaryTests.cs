@@ -215,7 +215,8 @@ public sealed class AppearanceFontDictionaryTests
         Assert.DoesNotContain(found, a => a.Message.StartsWith("Rule evaluation failed", StringComparison.Ordinal));
     }
 
-    // ISO 19005-2, 6.2.11.7.2 exempts these collections from the ToUnicode entry.
+    // ISO 19005-2, 6.2.11.7.2 exempts these collections from the ToUnicode entry. veraPDF is expected
+    // to accept each file; not measured yet.
     [Theory]
     [InlineData("GB1", false)]
     [InlineData("CNS1", false)]
@@ -247,6 +248,11 @@ public sealed class AppearanceFontDictionaryTests
     [InlineData("page in mode 3 and mode 0", true, true)]
     [InlineData("page in mode 3, visible in an appearance", true, true)]
     [InlineData("page in mode 3 with a form", true, true)]
+    [InlineData("page, selected and shows nothing", false, true)]
+    [InlineData("appearance in mode 3, a page draws a form", false, true)]
+    [InlineData("page in mode 3, an appearance draws a form", true, true)]
+    [InlineData("page in mode 3, an appearance without resources", true, true)]
+    [InlineData("page in mode 3, an annotation with a down appearance", true, true)]
     public void ASymbolOnlyCmapIsReportedWhereTheFontIsRendered(string input, bool reported, bool reportedByVeraPdf)
     {
         var file = new HandFile();
@@ -271,9 +277,32 @@ public sealed class AppearanceFontDictionaryTests
             case "page in mode 3, visible in an appearance":
                 file.PageShowing(font, "3 Tr (A) Tj", annots: [file.Stamp(font, "A")]);
                 break;
+            case "page in mode 3 with a form":
+                file.PageShowing(font, "3 Tr (A) Tj", form: Square(file, "/Resources << >>"));
+                break;
+            case "page, selected and shows nothing":
+                file.PageShowing(font, "");
+                break;
+            case "appearance in mode 3, a page draws a form":
+                file.Page(annots: [file.Stamp(font, "A", mode: 3)]);
+                file.PageShowing(font: null, "", form: Square(file, "/Resources << >>"));
+                break;
+            case "page in mode 3, an appearance draws a form":
+                var logo = Square(file, "/Resources << >>");
+                var drawing = file.AddStream(
+                    $"/Type /XObject /Subtype /Form /BBox [0 0 90 30] /Resources << /XObject << /X {logo} 0 R >> >>",
+                    "/X Do"u8.ToArray());
+                file.PageShowing(font, "3 Tr (A) Tj", annots: [file.Annotation(drawing)]);
+                break;
+            case "page in mode 3, an appearance without resources":
+                file.PageShowing(font, "3 Tr (A) Tj", annots: [file.Annotation(Square(file, ""))]);
+                break;
             default:
-                var form = file.Form("<< >>", "", 0);
-                file.PageShowing(font, "3 Tr (A) Tj", form: form);
+                var normal = Square(file, "/Resources << >>");
+                var down = file.Add(
+                    "<< /Type /Annot /Subtype /Stamp /Rect [10 10 100 40] /F 4 "
+                    + $"/AP << /N {normal} 0 R /D {normal} 0 R >> >>");
+                file.PageShowing(font, "3 Tr (A) Tj", annots: [down]);
                 break;
         }
 
@@ -284,6 +313,87 @@ public sealed class AppearanceFontDictionaryTests
             reportedByVeraPdf,
             VeraPdfFails(bytes, (PdfConformance.PdfUA1, "ISO14289-1:7.21.6-1", "7.21.6", 1)));
     }
+
+    // The operators stand inside the page's text object, after a font is selected.
+    [Theory]
+    [InlineData("3 Tr (A) Tj ET BI /W 1 /H 1 /CS /G /BPC 8 ID x BT")]
+    [InlineData(
+        "3 Tr (A) Tj ET BI /W 1 /H 1 /CS /G /BPC 8 ID xEI BT 0 Tr /F 12 Tf (A) Tj ET "
+        + "BI /W 1 /H 1 /CS /G /BPC 8 ID x EI BT")]
+    [InlineData("3 Tr (A) Tj /Tag <<")]
+    [InlineData("4294967299 Tr (A) Tj")]
+    public void APageFontWhoseUseIsNotReadInFullIsJudged(string operators)
+    {
+        var file = new HandFile();
+        var font = TrueType(file, SymbolOnlyProgram(file), flags: 32, "/WinAnsiEncoding");
+        file.PageShowing(font, operators);
+
+        Assert.Single(Found(file.ToBytes(), PdfConformance.PdfUA1), a => a.RuleId == "ISO14289-1:7.21.6-1");
+    }
+
+    [Theory]
+    [InlineData("pattern")]
+    [InlineData("Type 3 font")]
+    [InlineData("graphics state with a font")]
+    [InlineData("graphics state with a soft mask")]
+    public void APageFontIsJudgedWhereTextCanBePaintedElsewhere(string other)
+    {
+        var file = new HandFile();
+        var font = TrueType(file, SymbolOnlyProgram(file), flags: 32, "/WinAnsiEncoding");
+        var operators = "3 Tr (A) Tj";
+        var fonts = "";
+        var resources = "";
+        switch (other)
+        {
+            case "pattern":
+                var pattern = file.AddStream(
+                    "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 "
+                    + "/Resources << >>",
+                    "0 0 1 1 re f"u8.ToArray());
+                resources = $"/Pattern << /P {pattern} 0 R >>";
+                break;
+            case "Type 3 font":
+                var glyph = file.AddStream("", "1000 0 d0"u8.ToArray());
+                fonts = "/T " + file.Add(
+                    "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] "
+                    + $"/CharProcs << /a {glyph} 0 R >> /Encoding << /Differences [97 /a] >> "
+                    + "/FirstChar 97 /LastChar 97 /Widths [1000] >>") + " 0 R";
+                operators += " /T 12 Tf";
+                break;
+            case "graphics state with a font":
+                resources = $"/ExtGState << /G << /Font [{font} 0 R 12] >> >>";
+                operators += " /G gs";
+                break;
+            default:
+                var group = file.AddStream(
+                    "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /CS /DeviceGray >> "
+                    + "/Resources << >>",
+                    "0 0 1 1 re f"u8.ToArray());
+                resources = $"/ExtGState << /G << /SMask << /S /Luminosity /G {group} 0 R >> >> >>";
+                operators += " /G gs";
+                break;
+        }
+
+        file.PageShowing(font, operators, fonts: fonts, resources: resources);
+
+        Assert.Single(Found(file.ToBytes(), PdfConformance.PdfUA1), a => a.RuleId == "ISO14289-1:7.21.6-1");
+    }
+
+    [Fact]
+    public void APageFontIsJudgedWhereAContentStreamIsAnImage()
+    {
+        var file = new HandFile();
+        var font = TrueType(file, SymbolOnlyProgram(file), flags: 32, "/WinAnsiEncoding");
+        var text = file.AddStream("", "BT /F 12 Tf 3 Tr (A) Tj ET"u8.ToArray());
+        var image = file.AddStream("/Filter /DCTDecode", [0xFF, 0xD8, 0xFF, 0xD9]);
+        file.PageWithContents(font, [text, image]);
+
+        Assert.Single(Found(file.ToBytes(), PdfConformance.PdfUA1), a => a.RuleId == "ISO14289-1:7.21.6-1");
+    }
+
+    // A form that paints a square.
+    private static int Square(HandFile file, string resources) => file.AddStream(
+        $"/Type /XObject /Subtype /Form /BBox [0 0 90 30] {resources}", "0 0 10 10 re f"u8.ToArray());
 
     // Fonts with nothing wrong in them for the nine rules.
     [Theory]

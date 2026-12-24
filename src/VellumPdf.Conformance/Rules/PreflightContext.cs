@@ -381,7 +381,7 @@ internal sealed class PreflightContext
 
     /// <summary>
     /// Runs <paramref name="check"/> on each font dictionary that page content selects or that an
-    /// annotation appearance shows a glyph with. Each font is given once.
+    /// annotation appearance shows a glyph with.
     /// </summary>
     /// <remarks>
     /// The page fonts come first, from <see cref="EnumerateUsedFontEntries"/>. Then, for a font that
@@ -403,8 +403,8 @@ internal sealed class PreflightContext
     /// <summary>
     /// <see cref="ForEachShownFont(Action{PdfDictionary})"/>, with a function that says whether the font
     /// is used for rendering: page content or a normal appearance shows a glyph with it in a rendering
-    /// mode other than 3, or in a mode that could not be read. It also says so for every font where
-    /// <see cref="ContentStreamUsage.TellsHowTextIsPainted"/> is false for some page.
+    /// mode other than 3, or in a mode that could not be read. A page font whose use cannot be read in
+    /// full is judged as used for rendering.
     /// </summary>
     public void ForEachShownFont(Action<PdfDictionary, Func<bool>> check)
     {
@@ -424,7 +424,7 @@ internal sealed class PreflightContext
             _appearancePage = page;
             try
             {
-                check(font, () => IsUsedForRendering(key));
+                check(font, () => IsPainted(key));
             }
             catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
             {
@@ -437,11 +437,13 @@ internal sealed class PreflightContext
         }
     }
 
-    // The fonts that annotation appearances show a glyph with, each once, with the first page that does.
-    private bool IsUsedForRendering(object key)
+    // For a page font: painted, or its use cannot be read in full.
+    private bool IsUsedForRendering(object key) => IsPainted(key) || _paintingUnknown;
+
+    private bool IsPainted(object key)
     {
         _renderedFonts ??= ReadRenderedFonts();
-        return _paintingUnknown || _renderedFonts.Contains(key);
+        return _renderedFonts.Contains(key);
     }
 
     // The fonts that page content or an appearance shows a glyph with, in a mode other than 3.
@@ -451,14 +453,13 @@ internal sealed class PreflightContext
         var read = new HashSet<object>();
         foreach (var page in EnumeratePages())
         {
-            if (ContentStreamUsage.OrNull(() => ContentStreamUsage.Analyze(this, page)) is not { } onPage
-                || !ContentStreamUsage.TellsHowTextIsPainted(this, page, onPage))
-            {
+            var onPage = ContentStreamUsage.OrNull(() => ContentStreamUsage.Analyze(this, page));
+            if (onPage is null
+                || !ContentStreamUsage.TellsHowTextIsPainted(this, page, onPage)
+                || !ContentStreamUsage.TellsHowAppearancesArePainted(this, page))
                 _paintingUnknown = true;
-                return rendered;
-            }
 
-            if (ContentStreamUsage.OrNull(() => ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
+            if (onPage is not null && ContentStreamUsage.OrNull(() => ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
                     ? Resolve(resources.Get(PdfName.Font)) as PdfDictionary
                     : null) is { } pageFonts)
                 AddRendered(rendered, pageFonts, onPage);
@@ -485,6 +486,7 @@ internal sealed class PreflightContext
         }
     }
 
+    // The fonts that annotation appearances show a glyph with, each once, with the first page that does.
     private List<(object Key, PdfDictionary Font, int Page)> ReadAppearanceFonts()
     {
         var found = new List<(object Key, PdfDictionary Font, int Page)>();

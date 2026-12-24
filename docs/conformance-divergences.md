@@ -26,7 +26,8 @@ standard and the tool at once, so nothing holds it back but the care it needs, w
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds. D13
-and D14 are findings veraPDF gives and this library does not.
+is a finding veraPDF gives and this library does not. D14 is one that veraPDF's profile is expected to
+give and this library does not; that is not measured yet.
 
 ---
 
@@ -267,14 +268,15 @@ The first paragraph of 7.21.6 asks for non-symbolic cmap entries in the embedded
 non-symbolic TrueType fonts used for rendering", and NOTE 2 of 7.21.4.1 says that a font used in
 rendering mode 3 only is not rendered. veraPDF 1.30.4's test for 7.21.6-1 has no condition on the
 rendering mode. This library reports 7.21.6-1 where page content or a normal annotation appearance
-shows a glyph with the font in a mode other than 3, or in a mode it cannot read. It also reports it,
-for every such font, where a page draws a form, has a pattern, selects a Type 3 font, applies an
-ExtGState with a font or a soft mask, or has content that cannot be read to the end, because text
-can be painted there that it does not read. A font that is selected and shows nothing is not
-reported.
+shows a glyph with the font in a mode other than 3, or in a mode it cannot read. A page font whose
+use cannot be read in full is judged as used for rendering. A font that only appearances show is
+reported only where they paint it. A font that is selected and shows nothing is not reported.
+The PDF/A check of the same cmap entries, 6.2.11.6-1, stays judged in every mode on purpose: the
+notes of that clause give no rendering condition, and ISO 19005-2 is not held.
 
-Checkable: the veraPDF side, yes, with `AppearanceFontDictionaryTests`. The clause rests on the held
-copy of ISO 14289-1.
+Checkable: the veraPDF side, yes, with `AppearanceFontDictionaryTests`; not measured yet, and neither
+is veraPDF's answer for the five rows there on Adobe CJK collections without `ToUnicode`. The clause
+rests on the held copy of ISO 14289-1.
 
 ---
 
