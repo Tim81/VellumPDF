@@ -21,7 +21,11 @@ namespace VellumPdf.Layout.Tests;
 /// </summary>
 public sealed class CaptionLanguageTests : IDisposable
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("vellumcaplang_").FullName;
+    // Not CreateTempSubdirectory: on Linux it makes the folder with mode 0700, and veraPDF runs in a
+    // container as another user.
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"vellumcaplang_{Guid.NewGuid():N}");
+
+    public CaptionLanguageTests() => Directory.CreateDirectory(_dir);
 
     public void Dispose()
     {

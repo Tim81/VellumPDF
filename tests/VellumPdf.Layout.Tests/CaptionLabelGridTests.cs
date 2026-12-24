@@ -634,7 +634,10 @@ public sealed class CaptionLabelGridTests
         doc.Add(OneCell(style, new Caption("Afstanden", style) { Label = "Tabel", Language = "nl-NL" }, anchor: "t"));
         foreach (var language in new[] { null, "nl-NL" })
             doc.Add(new Paragraph([new TextRun("<", style), TextRun.CaptionReference("t", style)]) { Language = language });
-        var directory = Directory.CreateTempSubdirectory("vellumcaplabel_").FullName;
+        // Not CreateTempSubdirectory: on Linux it makes the folder with mode 0700, and veraPDF runs in
+        // a container as another user.
+        var directory = Path.Combine(Path.GetTempPath(), $"vellumcaplabel_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
         try
         {
             var path = Path.Combine(directory, flavour + ".pdf");
