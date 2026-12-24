@@ -132,7 +132,7 @@ public sealed class BandZone
 
     /// <summary>Creates an image zone.</summary>
     /// <param name="image">
-    /// The image. It is drawn as tall as the band less the width and clearance of a
+    /// The image. It is drawn as tall as the band less the width, clearance and edge gap of a
     /// <see cref="RunningBand.Rule"/> and as wide as its proportions give, as decoration.
     /// </param>
     /// <returns>A zone that draws the image.</returns>

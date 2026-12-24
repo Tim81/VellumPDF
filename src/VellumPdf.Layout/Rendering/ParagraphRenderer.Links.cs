@@ -75,8 +75,9 @@ public sealed partial class ParagraphRenderer
     /// Sets <see cref="LineFragment.Link"/> on every linked fragment of <paramref name="lines"/>,
     /// the whole wrap of <paramref name="runs"/>. One link is consecutive linked text with one
     /// target: a piece without a link that is white space or has no width does not end it, and
-    /// other text without a link does. The wrap gives a space to the piece before it, so a piece of
-    /// no width with a space after it has a width, and ends the link. Such a piece between two parts of a link is given the link
+    /// other text without a link does. The wrap gives a space to the piece before it, or with
+    /// <see cref="LayoutContext.KeepSpacesInTheirRun"/> to the run it is written in. A piece of no
+    /// width with a space in its fragment has a width, and ends the link. Such a piece between two parts of a link is given the link
     /// too, so that it is shown inside it.
     /// </summary>
     /// <remarks>

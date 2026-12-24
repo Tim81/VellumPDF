@@ -154,7 +154,9 @@ public sealed class TextStyle
     /// instead, detailed on the exception tags below.
     /// <para>Each paragraph run, and a heading's text, is checked when it holds a character other
     /// than white space. The no-break spaces U+00A0, U+202F and U+2007 count as such characters; a
-    /// tab and other white space do not. A table cell or list item is checked whatever its text holds.</para>
+    /// tab and other white space do not. A table cell or list item is checked whatever its text holds.
+    /// With <see cref="VellumPdf.Layout.Document.KeepSpacesInTheirRun"/> a run of white space alone between two
+    /// words is checked as well.</para>
     /// <para>A <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a size that is not
     /// finite, is below 0.000005 or is above 1e30 from its constructor, with
     /// <see cref="ArgumentException"/>, not from the save.</para>
@@ -351,7 +353,10 @@ public sealed class TextStyle
     /// annotation. A link run that opens the line at a tab stop covers the space the tab is drawn
     /// as, in a standard-14 or an embedded face. A link on a run of only spaces or tabs that does
     /// not open a line takes no rectangle, because those spaces are drawn in the style of the run
-    /// before them; a link on a leading tab with no stop to its right takes none either, because
+    /// before them. With
+    /// <see cref="VellumPdf.Layout.Document.KeepSpacesInTheirRun"/> such a run is drawn in its own style, and it
+    /// takes a rectangle only beside text with the same target. A link on a leading tab with no
+    /// stop to its right takes none either, because
     /// the space is dropped at the start of a line. A line that is not justified, and the last line
     /// of a justified paragraph, use the unstretched widths they are drawn with.</para>
     /// <para>Do not pass a value that is not an absolute URI. A later major version will refuse

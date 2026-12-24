@@ -22,6 +22,7 @@ internal sealed class TableOfContentsRenderer : EntryBlockRenderer
     private string[] _titles = [];
     private string[] _anchors = [];
     private bool[] _named = [];
+    private int[] _levels = [];
 
     internal TableOfContentsRenderer(TableOfContents element)
     {
@@ -35,8 +36,9 @@ internal sealed class TableOfContentsRenderer : EntryBlockRenderer
     internal IReadOnlyList<Paragraph> Paragraphs => _paragraphs;
 
     internal void SetEntries(
-        Paragraph[] paragraphs, string[] titles, string[] anchors, bool[] named)
+        Paragraph[] paragraphs, string[] titles, string[] anchors, bool[] named, int[] levels)
     {
+        _levels = levels;
         _paragraphs = paragraphs;
         _titles = titles;
         _anchors = anchors;
@@ -61,6 +63,11 @@ internal sealed class TableOfContentsRenderer : EntryBlockRenderer
     protected override IReadOnlyList<ParagraphRenderer> Entries => _entries;
 
     protected override double EntryGap => _element.EntrySpacing;
+
+    // A line stays with a deeper line after it (#1041). Levels only rise within such a group, so it
+    // holds at most as many lines as the table has levels.
+    protected override bool KeptWithNext(int entry) =>
+        entry + 1 < _levels.Length && _levels[entry + 1] > _levels[entry];
 
     protected override PageBreakMode BreakBefore => _element.BreakBefore;
 

@@ -54,6 +54,8 @@ public sealed class PdfStructElem
     /// before anything is written; set it back to -1 and save again.
     /// <para><b>An Mcid of 0 or more on a page that is not one of the document's pages is refused</b> by the same three calls of a
     /// tagged document; see <see cref="Page"/>.</para>
+    /// <para><b>A value below -1 is not refused.</b> The save treats it as -1: the element writes no MCID of its own and
+    /// takes its kids. <b>Do not pass</b> one; a later major will refuse it.</para>
     /// </remarks>
     public int Mcid { get; set; } = -1;
 
@@ -322,24 +324,25 @@ public sealed class PdfStructElem
 
     /// <summary>Adds a child struct element and returns it (fluent helper).</summary>
     /// <remarks>
-    /// <b>An element that is its own ancestor is refused when the structure tree is built, not here.</b>
+    /// <b>An element that is its own ancestor is refused by the save, not here.</b>
     /// A child that is this element, or that already holds this element somewhere in its own subtree,
     /// closes a cycle, and a walk over a cycle would never end.
     /// <c>Save</c> therefore throws <see cref="InvalidOperationException"/> for a tagged document whose
-    /// structure tree reaches such an element. This call accepts it, because the cycle is harmless to a save that never walks it: a document that is not tagged, or that was tagged after the element was registered. An element reached by two
-    /// routes without a cycle is accepted here too, and <c>Save</c> of a tagged document throws
-    /// <see cref="InvalidOperationException"/> for it. When it, or an element below it, holds a kid added with
-    /// <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or <see cref="AddFormFieldReference(string)"/>, the throw
-    /// comes before anything is written; otherwise it comes after writing has begun, and the document cannot be saved again.
+    /// structure tree reaches such an element, before anything is written, and the document is unchanged. This call accepts it,
+    /// because the cycle is harmless to a save that never walks it: a document that is not tagged, or that was tagged after the
+    /// element was registered.
+    /// <para><b>An element has one parent.</b> A child added under two parents of the tree, or twice under one, is accepted here, and
+    /// <c>Save</c> of a tagged document throws <see cref="InvalidOperationException"/> before anything is written
+    /// (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323, <c>/P</c>). A tree that also holds a null child or a
+    /// cycle, with no marked content, link reference or form field reference on or below the shared element, gets that
+    /// refusal instead. Do not add one element twice: make a new element for each place.</para>
     /// <para>A <c>Form</c> element that holds a form field reference takes no other kid under a PDF/A or PDF/UA claim; adding a child
     /// to it is refused by <c>Save</c>, not here (see <see cref="AddFormFieldReference(string)"/>).</para>
     /// <para><b>The depth of the tree is not limited by <c>Save</c>.</b> The walks that number and
     /// write the tree do not recurse, so a tree's depth does not depend on the stack of the
     /// calling thread. Where each element has one parent, the walks take time and memory in
     /// proportion to the number of elements; <c>Linearize</c> takes longer than that on a very large
-    /// tree. An element added under two parents is walked once per path, so the time can grow
-    /// exponentially with the depth before <c>Save</c> refuses the tree with
-    /// <see cref="InvalidOperationException"/>.</para>
+    /// tree.</para>
     /// <para>A null <paramref name="child"/> is stored and refused where the structure
     /// tree is built: a document that is not tagged never builds it, so such a document saves. It is
     /// not refused at this call. <b>Do not pass</b> a null child or a child that closes a cycle: a
@@ -806,7 +809,6 @@ internal sealed class PdfStructureTree
         // The bijection that veraPDF validates (StructParent integer ↔ ParentTree entry ↔
         // struct elem /K MCID) is preserved because each elem is still placed at exactly
         // index == its own MCID.
-        // Only negative MCIDs are rejected (they are unconditionally invalid).
         var parentTreeArrayRefs = new PdfIndirectReference[pageOrder.Count];
         var leavesByPage = CollectLeavesByPage(_documentRoot, pageOrder.Count, pageStructParents);
         for (var pi = 0; pi < pageOrder.Count; pi++)
@@ -817,10 +819,6 @@ internal sealed class PdfStructureTree
             var maxMcid = -1;
             foreach (var (elem, mcid) in elemsOnPage)
             {
-                if (mcid < 0)
-                    throw new InvalidOperationException(
-                        $"Structure element on page {pi} has negative MCID {mcid}. " +
-                        "MCIDs must be non-negative integers.");
                 if (mcid > maxMcid)
                     maxMcid = mcid;
             }
@@ -1037,18 +1035,18 @@ internal sealed class PdfStructureTree
     /// <summary>
     /// Refuses, before anything is written, what the content kids need the document to judge: a page that is not one of its
     /// pages, a link that is not registered once on its page, a field that names no widget, one annotation or one page and
-    /// MCID claimed by two elements, an element with such kids that is reached by more than one path or is its own ancestor, an Mcid set on an
+    /// MCID claimed by two elements, an element that is reached by more than one path or is its own ancestor, an Mcid set on an
     /// element that was given kids, and the two rules of a claim (a Form element's one child, ISO 32000-1 Table 340; a UA-1
     /// link's Contents, ISO 14289-1, 7.18.5). It also refuses a leaf with an Mcid of 0 or more on a page that is not one of them.
-    /// Every refusal is an <see cref="InvalidOperationException"/>. It names a
-    /// structure element type, except for a cycle that no element with content kids is on; not every message names a kid.
+    /// Where an element is reached twice, a null child raises <see cref="ArgumentNullException"/> here; every other refusal is an
+    /// <see cref="InvalidOperationException"/>. That one names a structure element type, except for a cycle that no element with
+    /// content kids is on; not every message names a kid.
     /// </summary>
     /// <remarks>
     /// It walks each reachable element once, in the order <see cref="Build(PdfObjectRegistry, Dictionary{PdfPage, PdfIndirectReference}, out Dictionary{PdfPage, int})"/>
-    /// does, and keeps the elements it has seen, so a null child ends the walk's work on that branch, and <c>Build</c> raises it.
-    /// Elements without content kids that it meets twice are walked once more, all with one visited set, for a content kid
-    /// below them. A cycle is raised here when content kids are on it or an element met twice has one below it, and by
-    /// <c>Build</c> otherwise. In a tree without content kids, such a leaf is all that is refused here.
+    /// does, and keeps the elements it has seen. In a tree where nothing is met twice, it passes over a null child, which
+    /// <c>Build</c> raises. A tree with an element met twice is refused here: with a cycle or null child message when it has
+    /// one and no content kid is below a shared element.
     /// </remarks>
     internal IReadOnlyDictionary<(string Name, string? Export), PdfStructElem> RefuseUnresolvable(StructureChecks checks)
     {
@@ -1062,27 +1060,21 @@ internal sealed class PdfStructureTree
         var links = new HashSet<(PdfPage Page, PdfLinkAnnotation Link)>();
         ReferencedLinks = links;
         var fields = new Dictionary<(string Name, string? Export), PdfStructElem>();
-        // Elements without a content kid that the walk met again; what hangs below them is looked at once, after the walk.
+        // Elements without a content kid that the walk met again.
         var shared = new List<PdfStructElem>();
+        var hasNullChild = false;
 
         while (stack.Count > 0)
         {
             var node = stack.Pop();
             LastCheckWalkSteps++;
-            if (node is null)
-                continue;
             if (!seen.Add(node))
             {
-                // An element under two parents is walked once per path by Build, which would reserve its kids twice, so a
-                // second link or widget reference, or a second claim of one MCID, would be found only by Build or later, when the document is spent.
+                // An element with content kids is refused at once; the others are judged after the walk.
                 if (node.HasContentKids)
                 {
                     RefuseCycleThroughContentKids();
-                    throw new InvalidOperationException(
-                        $"The {node.StructType} structure element holds marked content, link or form field references and is the child of more than one parent " +
-                        "or was added to one parent twice. " +
-                        "Its kids would be written twice, and each annotation and each MCID has one parent in the parent tree. Give each parent its own element." +
-                        UnfixableTail);
+                    throw new InvalidOperationException(SharedElement(node));
                 }
 
                 shared.Add(node);
@@ -1186,35 +1178,66 @@ internal sealed class PdfStructureTree
             {
                 if (node.Children[i] is { } child)
                     stack.Push(child);
+                else
+                    hasNullChild = true;
             }
         }
 
-        // A tree without content kids is left to Build from here on.
-        if (!seen.Any(e => e.HasContentKids))
+        // Nothing reached twice: a null child is left to Build. A cycle is reached twice too.
+        if (shared.Count == 0)
             return fields;
 
-        // A cycle whose repeated element has no content kid is not met by the check above.
         var hasCycle = RefuseCycleThroughContentKids();
 
-        // Build writes what hangs below a shared element once per path, so a content kid there is refused here. A cycle
-        // keeps the message Build gives it.
-        if (FindContentKidBelow(shared) is { } found)
-        {
-            if (hasCycle)
-                throw new InvalidOperationException(CycleMessage);
-            throw new InvalidOperationException(
-                $"The {found.Shared.StructType} structure element is in the structure tree more than once, and the " +
-                $"{found.Holder.StructType} structure element below it holds marked content, link or form field references. " +
-                "Its kids would be written twice, and each annotation and each MCID has one parent in the parent tree. " +
-                "Use a separate element in each place." + UnfixableTail);
-        }
+        // With no content kid below a shared element, a cycle or a null child keeps its own refusal.
+        if ((hasCycle || hasNullChild) && !HasContentKidBelow(shared))
+            RefuseNullChildOrCycle();
 
-        return fields;
+        throw new InvalidOperationException(hasCycle ? CycleMessage : SharedElement(shared[0]));
     }
 
-    // The first element with content kids below one of the shared elements. The visited set is one for all of them, so
+    // Raises the first null child or cycle in document order, as Build's first walk would, and enters each element once.
+    private void RefuseNullChildOrCycle()
+    {
+        var done = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var onPath = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance) { _documentRoot };
+        var stack = new Stack<(PdfStructElem Node, int Next)>();
+        stack.Push((_documentRoot, 0));
+        while (stack.Count > 0)
+        {
+            var (node, next) = stack.Pop();
+            if (next >= node.Children.Count)
+            {
+                onPath.Remove(node);
+                done.Add(node);
+                continue;
+            }
+
+            stack.Push((node, next + 1));
+            var child = node.Children[next];
+            LastCheckWalkSteps++;
+            if (child is null)
+                throw new ArgumentNullException("child", "A structure element has a null child.");
+            if (onPath.Contains(child))
+                throw new InvalidOperationException(CycleMessage);
+            if (done.Contains(child))
+                continue;
+            onPath.Add(child);
+            stack.Push((child, 0));
+        }
+    }
+
+    // One element has one parent, which its /P entry names.
+    private static string SharedElement(PdfStructElem node) =>
+        $"The {node.StructType} structure element{Alt(node)} is in the structure tree more than once: it has more than one parent " +
+        "or was added to one parent twice. An element has one parent, which its /P entry names (ISO 32000-2, 14.7.2, " +
+        "Table 355; ISO 32000-1, 14.7.2, Table 323), so the file would not be valid. Add each element to one parent, once, and " +
+        "make a new element for every other place." +
+        UnfixableTail;
+
+    // Whether an element with content kids is below one of the shared elements. The visited set is one for all of them, so
     // every child link is followed once, however many elements are shared and however they nest.
-    private (PdfStructElem Shared, PdfStructElem Holder)? FindContentKidBelow(List<PdfStructElem> shared)
+    private bool HasContentKidBelow(List<PdfStructElem> shared)
     {
         var visited = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<PdfStructElem>();
@@ -1231,13 +1254,13 @@ internal sealed class PdfStructureTree
                     if (child is null || !visited.Add(child))
                         continue;
                     if (child.HasContentKids)
-                        return (root, child);
+                        return true;
                     stack.Push(child);
                 }
             }
         }
 
-        return null;
+        return false;
     }
 
     internal long LastCheckWalkSteps { get; private set; }
@@ -1289,9 +1312,12 @@ internal sealed class PdfStructureTree
         " Nothing was written, and the document is unchanged. No member removes a kid from an element or an element from the document, so build a new document.";
 
     // An element has no name but its type; its AltText, where set, tells two of them apart.
+    private static string Alt(PdfStructElem node) =>
+        string.IsNullOrEmpty(node.AltText) ? "" : $" (AltText '{NameRules.Quote(node.AltText)}')";
+
     private static string ForeignLeaf(PdfStructElem node, PdfPage page)
     {
-        var alt = string.IsNullOrEmpty(node.AltText) ? "" : $" (AltText '{NameRules.Quote(node.AltText)}')";
+        var alt = Alt(node);
         var owner = page.Owner is null ? "no document" : "another document";
         return $"The {node.StructType} structure element with Mcid {node.Mcid}{alt} has a Page that belongs to {owner}. " +
             "An Mcid numbers marked content on a page, and the file names that page in the element's /Pg entry " +
@@ -1301,7 +1327,7 @@ internal sealed class PdfStructureTree
     }
 
     // Refuses a cycle that runs through an element with content kids, before anything is written, and returns whether the walk
-    // met any cycle. A cycle with no content kid on it or below it is left to Build, which refuses it once the document is spent.
+    // met any cycle. A cycle with no content kid on it or below it is refused by the caller.
     private bool RefuseCycleThroughContentKids()
     {
         var hasCycle = false;
@@ -1446,10 +1472,9 @@ internal sealed class PdfStructureTree
 
 
     // The walks below visit every element with an explicit stack, so the depth of a tree is not
-    // limited by the stack of the thread that saves it. Where each element has one parent, each
-    // takes time and memory in proportion to the number of elements; an element added under two
-    // parents is walked once per path, so the time can grow exponentially with the depth before the
-    // save refuses the tree. AddChild accepts a cycle (an untagged document never builds the tree).
+    // limited by the stack of the thread that saves it. Each takes time and memory in proportion
+    // to the number of elements where each element has one parent, which RefuseUnresolvable has
+    // checked before the walks of a save. AddChild accepts a cycle (an untagged document never builds the tree).
     // A walk over a cycle would not stop until it ran out of memory, so the walks refuse it with
     // the cycle error first. Three of them, CollectElems, CollectPages and CollectLeavesByPage, keep
     // the elements on their current path and refuse to enter one twice. The other three,
@@ -1589,9 +1614,7 @@ internal sealed class PdfStructureTree
         return byPage;
     }
 
-    // Where an element is reached twice the last parent wins, as before; no saved file can show it,
-    // because an element reached twice is refused (a duplicate MCID, or a reserved object that is
-    // never assigned).
+    // Where an element is reached twice the last parent wins; a save has refused such a tree before this.
     private void BuildParentMap(PdfStructElem parent, Dictionary<PdfStructElem, PdfStructElem> map)
         => PreOrder(parent, guard: false, (node, p) =>
         {

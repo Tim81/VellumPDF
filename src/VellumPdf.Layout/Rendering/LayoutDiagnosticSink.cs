@@ -86,6 +86,10 @@ internal sealed class LayoutDiagnosticSink
     /// layout.</summary>
     internal LayoutElementKind CurrentKind { get; set; } = LayoutElementKind.Document;
 
+    /// <summary>While a page-label range's band is drawn, the name a message gives it, as in
+    /// "The header of the range PageBreak 4 starts"; otherwise null.</summary>
+    internal string? CurrentRangeBand { get; set; }
+
     /// <summary>Zero-based element position, or null for a band or a document-wide item.</summary>
     internal int? CurrentIndex { get; set; }
 

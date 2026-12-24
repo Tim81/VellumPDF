@@ -16,8 +16,10 @@ internal sealed class CaptionBlock
 {
     private readonly ParagraphRenderer _renderer;
     private readonly bool _atPlaces;
+    private readonly bool _ownRunSpaces;
 
-    private CaptionBlock(Caption caption, ParagraphRenderer renderer, double x, double width, double height, bool atPlaces)
+    private CaptionBlock(Caption caption, ParagraphRenderer renderer, double x, double width, double height, bool atPlaces,
+        bool ownRunSpaces)
     {
         Caption = caption;
         _renderer = renderer;
@@ -25,6 +27,7 @@ internal sealed class CaptionBlock
         Width = width;
         Height = height;
         _atPlaces = atPlaces;
+        _ownRunSpaces = ownRunSpaces;
     }
 
     internal Caption Caption { get; }
@@ -51,7 +54,8 @@ internal sealed class CaptionBlock
     /// Lays the caption out in <paramref name="width"/> and answers its height, or null when its
     /// lines do not fit <paramref name="room"/> or the width leaves it none.
     /// </summary>
-    internal static CaptionBlock? Measure(Caption caption, double x, double width, double room, bool atPlaces)
+    internal static CaptionBlock? Measure(
+        Caption caption, double x, double width, double room, bool atPlaces, bool ownRunSpaces)
     {
         if (!(width > 0) || !(room > 0)) return null;
 
@@ -59,14 +63,14 @@ internal sealed class CaptionBlock
         // element, because the table is per save and keyed by the caption, not by a renderer.
         var body = ListLayoutRun.Current?.CaptionNumbers?.BodyOf(caption) ?? caption.Body;
         var renderer = new ParagraphRenderer(body) { RunOwner = "A caption run" };
-        var answer = renderer.Layout(Context(new LayoutBox(x, 0, width, room), atPlaces));
+        var answer = renderer.Layout(Context(new LayoutBox(x, 0, width, room), atPlaces, ownRunSpaces));
         if (answer.Status != LayoutResult.Outcome.Full) return null;
 
-        return new CaptionBlock(caption, renderer, x, width, answer.OccupiedArea!.Value.Height, atPlaces);
+        return new CaptionBlock(caption, renderer, x, width, answer.OccupiedArea!.Value.Height, atPlaces, ownRunSpaces);
     }
 
-    private static LayoutContext Context(LayoutBox area, bool atPlaces) =>
-        new(area) { BreakLongWordsAtPlaces = atPlaces };
+    private static LayoutContext Context(LayoutBox area, bool atPlaces, bool ownRunSpaces) =>
+        new(area) { BreakLongWordsAtPlaces = atPlaces, KeepSpacesInTheirRun = ownRunSpaces };
 
     /// <summary>
     /// Lays the lines out again with their top at <paramref name="y"/>. The area offered is taller
@@ -75,7 +79,7 @@ internal sealed class CaptionBlock
     internal CaptionBlock PlaceAt(double y)
     {
         Y = y;
-        var answer = _renderer.Layout(Context(new LayoutBox(X, y, Width, Height * 2 + 100), _atPlaces));
+        var answer = _renderer.Layout(Context(new LayoutBox(X, y, Width, Height * 2 + 100), _atPlaces, _ownRunSpaces));
         if (answer.Status != LayoutResult.Outcome.Full)
             throw new InvalidOperationException("A caption that fitted was not placed again; this is a defect in the layout.");
         return this;
