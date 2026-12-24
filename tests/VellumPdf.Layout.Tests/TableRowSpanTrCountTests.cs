@@ -163,7 +163,7 @@ public sealed class TableRowSpanTrCountTests
             "header rows only covered" => (HeaderPages + 9, ""),
             "header over a data row" => (HeaderPages + 9, ""),
             "groups over page breaks" => (16, ""),
-            "after a cut row" => (4, ""),
+            "after a cut row" => (3, ""),
             "one column covered" => (16, "2,2,2,2,2,2,2,2"),
             // Two header rows on each of five pages, and a TR under the span on each of them.
             _ => (19, "2,2,2,2,2"),

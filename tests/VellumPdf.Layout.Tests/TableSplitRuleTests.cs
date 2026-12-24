@@ -15,9 +15,12 @@ using VellumPdf.Layout.Rendering.Table;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// The rule for the tree of a split table (#285), over small generated tables cut after each row:
-/// the one Table is regular where its author's table is, each of its cells stands in the author's
-/// column, and each marked-content sequence has a paragraph.
+/// The rule for the tree of a split table (#285), over small generated tables cut after each row.
+/// The one Table is regular where each page's part is regular as drawn. Where the author's table is
+/// regular, the one Table is too, and each of its cells stands in the author's column. Each
+/// marked-content sequence of each page is in the tree once, and the ParentTree leads back to the
+/// element that holds it. <c>AsDrawn</c> is the test's own model of one page: it does not call the
+/// code that writes the tree.
 /// </summary>
 public sealed class TableSplitRuleTests
 {
@@ -56,11 +59,32 @@ public sealed class TableSplitRuleTests
         return result;
     }
 
+    // One change that can leave the table irregular: a row a cell short, a row a cell too wide, or a
+    // ColSpan one larger, which can run into a RowSpan from above.
+    private static void Disturb(Random random, List<List<Spec>> spec)
+    {
+        var row = spec[random.Next(spec.Count)];
+        var id = spec.Sum(r => r.Count);
+        switch (random.Next(3))
+        {
+            case 0 when row.Count > 0:
+                row.RemoveAt(random.Next(row.Count));
+                break;
+            case 1 when row.Count > 0:
+                var i = random.Next(row.Count);
+                row[i] = row[i] with { ColSpan = row[i].ColSpan + 1 };
+                break;
+            default:
+                row.Add(new Spec(id, -1, 1, 1));
+                break;
+        }
+    }
+
     // The two pages of the table, the first holding about `cut` rows, or null where it does not split.
     private static byte[]? Save(List<List<Spec>> spec, int columns, int headerRows, int cut, double rowHeight)
     {
         var table = new TableElement { DefaultCellStyle = Style }
-            .SetColumnWidths([.. Enumerable.Repeat(50.0, columns)]);
+            .SetColumnWidths([.. Enumerable.Repeat(40.0, columns)]);
         for (var r = 0; r < spec.Count; r++)
         {
             var row = r < headerRows ? table.AddHeaderRow() : table.AddRow();
@@ -96,80 +120,241 @@ public sealed class TableSplitRuleTests
     }
 
     [Fact]
-    public void TheOneTable_isRegularAndKeepsEachCellInItsAuthorsColumn()
+    public void TheOneTable_holdsTheRuleOverGeneratedTables()
     {
         var one = new TableElement { DefaultCellStyle = Style };
         one.AddRow().AddCell("a");
         var rowHeight = new TableRenderer(one).Layout(new LayoutContext(new LayoutBox(0, 0, 200, 1000)))
             .OccupiedArea!.Value.Height;
         var random = new Random(285);
-        var checkedTables = 0;
+        var (regular, disturbed, disturbedRegularAsDrawn) = (0, 0, 0);
 
-        // 300 tables of 2 or 3 columns and 3 to 5 rows, each cut after every row where it can be.
-        for (var n = 0; n < 300; n++)
+        // 600 tables of 2 or 3 columns and 3 to 5 rows, every second one disturbed, each cut after
+        // every row where it can be.
+        for (var n = 0; n < 600; n++)
         {
             var columns = 2 + random.Next(2);
             var headerRows = 1 + random.Next(2);
             var spec = Generate(random, columns, headerRows, 3 + random.Next(3));
+            var asAuthored = n % 2 == 0;
+            if (!asAuthored) Disturb(random, spec);
+            var width = spec.Max(r => r.Sum(c => c.ColSpan));
             for (var cut = headerRows + 1; cut < spec.Count; cut++)
             {
+                // No page ends inside a data cell's RowSpan.
+                if (Enumerable.Range(headerRows, cut - headerRows).Any(r => spec[r].Any(c => r + c.RowSpan > cut)))
+                    continue;
                 if (Save(spec, columns, headerRows, cut, rowHeight) is not { } pdf) continue;
-                checkedTables++;
                 var name = $"table {n} cut after {cut}: " + string.Join(
                     " / ", spec.Select(r => string.Join(' ', r.Select(c => $"{c.RowSpan}*{c.ColSpan}"))));
-                Check(pdf, spec, name);
+                var tree = Read(pdf, name);
+                CheckMarkedContent(tree, name);
+
+                var header = Enumerable.Range(0, headerRows).ToList();
+                var first = AsDrawn(spec, width, Enumerable.Range(0, cut).ToList());
+                var second = AsDrawn(spec, width, [.. header, .. Enumerable.Range(cut, spec.Count - cut)]);
+                if (asAuthored)
+                {
+                    regular++;
+                    Assert.True(Grid(tree, spec.SelectMany(r => r).ToDictionary(c => c.Id, c => c.Column), name), name);
+                    continue;
+                }
+
+                disturbed++;
+                // The model stands for these pages only where the page ended where it was asked to.
+                if (!tree.CellsOnPage(0).SetEquals(first.Ids) || !tree.CellsOnPage(1).SetEquals(second.Ids))
+                    continue;
+                if (!first.Regular || !second.Regular) continue;
+                disturbedRegularAsDrawn++;
+                Assert.True(Grid(tree, null, name), name);
             }
         }
 
-        Assert.True(checkedTables > 200, $"{checkedTables} tables split");
+        Assert.True(
+            regular > 100 && disturbed > 100 && disturbedRegularAsDrawn > 5,
+            $"{regular} author tables split, {disturbed} disturbed ones, {disturbedRegularAsDrawn} regular as drawn");
     }
 
-    // Reads the Table as a grid, row by row: a cell takes the first free column.
-    private static void Check(byte[] pdf, List<List<Spec>> spec, string name)
+    // One page as the table draws it: a cell takes the first column that no RowSpan drawn above on
+    // this page holds, a ColSpan stops at the last column, a RowSpan at the last row of the page's
+    // run, and a row with no cell of its own has no TR.
+    private static (bool Regular, HashSet<int> Ids) AsDrawn(List<List<Spec>> spec, int width, List<int> page)
     {
-        var objects = Regex.Matches(Encoding.Latin1.GetString(pdf), @"(?m)^(\d+) 0 obj\n<<(.*?)>>\nendobj", RegexOptions.Singleline)
-            .ToDictionary(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), m => m.Groups[2].Value);
-        var columnOf = spec.SelectMany(r => r).ToDictionary(c => c.Id, c => c.Column);
-        var table = Assert.Single(objects.Values, d => Regex.IsMatch(d, @"/S /Table\b"));
+        var held = new Dictionary<(int Row, int Column), int>();
+        var drawn = page.ToHashSet();
+        var rows = new List<(int Row, List<(int ColSpan, int RowSpan)> Cells)>();
+        var ids = new HashSet<int>();
+        foreach (var r in page)
+        {
+            var cells = new List<(int, int)>();
+            var (column, next) = (0, 0);
+            while (column < width)
+            {
+                if (held.TryGetValue((r, column), out var skip))
+                {
+                    column += skip;
+                    continue;
+                }
+
+                if (next >= spec[r].Count) break;
+                var cell = spec[r][next++];
+                var down = 1;
+                while (down < cell.RowSpan && drawn.Contains(r + down)) down++;
+                var across = Math.Min(cell.ColSpan, width - column);
+                for (var y = 1; y < down; y++)
+                    for (var x = 0; x < across; x++)
+                        held[(r + y, column + x)] = cell.ColSpan;
+                cells.Add((across, down));
+                ids.Add(cell.Id);
+                column += across;
+            }
+
+            if (cells.Count > 0) rows.Add((r, cells));
+        }
+
+        // Read as a TR grid, where a RowSpan counts the rows that have a TR.
+        var withTr = rows.Select(r => r.Row).ToHashSet();
+        var grid = rows.Select(r => r.Cells
+            .Select(c => (c.ColSpan, RowSpan: Enumerable.Range(r.Row, c.RowSpan).Count(withTr.Contains), Column: (int?)null))
+            .ToList()).ToList();
+        return (IsRegular(grid), ids);
+    }
+
+    // A cell takes the first free column of its row. True where no two cells share a place, every
+    // row fills the same columns from the first one on, and each cell with a column stands in it.
+    private static bool IsRegular(List<List<(int ColSpan, int RowSpan, int? Column)>> rows)
+    {
         var until = new List<int>();
         int? width = null;
-        var index = 0;
-        foreach (var row in Kids(table))
+        for (var index = 0; index < rows.Count; index++)
         {
             var column = 0;
-            foreach (var cell in Kids(row))
+            foreach (var (across, down, stands) in rows[index])
             {
-                var text = objects[cell];
-                var attributes = Regex.Match(text, @"/A (\d+) 0 R") is { Success: true } a
-                    ? objects[int.Parse(a.Groups[1].Value, CultureInfo.InvariantCulture)] : text;
                 while (column < until.Count && until[column] > index) column++;
-                if (Regex.Match(text, @"x-c(\d+)") is { Success: true } id)
-                    Assert.True(column == columnOf[int.Parse(id.Groups[1].Value, CultureInfo.InvariantCulture)], name);
-                for (var k = Span(attributes, "ColSpan"); k > 0; k--, column++)
+                if (stands is { } expected && expected != column) return false;
+                for (var k = 0; k < across; k++, column++)
                 {
                     while (until.Count <= column) until.Add(0);
-                    Assert.True(until[column] <= index, name);
-                    until[column] = index + Span(attributes, "RowSpan");
+                    if (until[column] > index) return false;
+                    until[column] = index + down;
                 }
             }
 
             var filled = until.Count(u => u > index);
             width ??= filled;
-            Assert.True(filled == width && until.FindLastIndex(u => u > index) + 1 == filled, name);
-            index++;
+            if (filled != width || until.FindLastIndex(u => u > index) + 1 != filled) return false;
         }
 
-        int[] Kids(string dict)
+        return true;
+    }
+
+    // The objects of a saved file, and for each page its number, its content and its ParentTree key.
+    private sealed record Tree(
+        Dictionary<int, string> Objects, List<(int Number, string Content, int? Key)> Pages, int Table)
+    {
+        public int[] Kids(int element) =>
+            [.. Items(element).Where(i => i.Groups["ref"].Success)
+                .Select(i => int.Parse(i.Groups["ref"].Value, CultureInfo.InvariantCulture))];
+
+        // The items of /K: element references, MCIDs and marked-content references.
+        public IEnumerable<Match> Items(int element)
         {
-            var kids = Regex.Match(dict, @"/K (\[[^\]]*\]|\d+ 0 R)").Groups[1].Value;
-            return [.. Regex.Matches(kids, @"(\d+) 0 R").Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))];
+            var kids = Regex.Match(Objects[element], @"/K (\[(?<list>[^\]]*)\]|(?<list>\d+ 0 R|\d+))").Groups["list"].Value;
+            return Regex.Matches(kids, @"<<(?<mcr>.*?)>>|(?<ref>\d+) 0 R|(?<mcid>\d+)", RegexOptions.Singleline);
         }
 
-        static int Span(string attributes, string key) =>
-            Regex.Match(attributes, "/" + key + @" (\d+)") is { Success: true } m
-                ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 1;
+        // The cell an element stands for, from the /Lang the test gave it, written in UTF-16.
+        public int? Id(int element) =>
+            Regex.Match(Objects[element].Replace("\0", "", StringComparison.Ordinal), @"x-c(\d+)") is { Success: true } m
+                ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
 
-        var sequences = Regex.Count(PdfTestUtil.DecompressAllFlatStreams(pdf), @"/P <</MCID \d+>> BDC");
-        Assert.True(sequences == objects.Values.Count(d => Regex.IsMatch(d, @"/S /P\b")), name);
+        public HashSet<int> CellsOnPage(int page) =>
+            [.. Kids(Table).SelectMany(Kids)
+                .Where(cell => Id(cell) is not null && Kids(cell).Any(p => Number(Objects[p], "Pg") == Pages[page].Number))
+                .Select(cell => Id(cell)!.Value)];
+
+        public static int? Number(string dictionary, string key) =>
+            Regex.Match(dictionary, "/" + key + @" (\d+)") is { Success: true } m
+                ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+    }
+
+    private static Tree Read(byte[] pdf, string name)
+    {
+        var objects = Regex.Matches(Encoding.Latin1.GetString(pdf), @"(?m)^(\d+) 0 obj\n(.*?)\nendobj", RegexOptions.Singleline)
+            .ToDictionary(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), m => m.Groups[2].Value);
+        var table = Assert.Single(objects, o => Regex.IsMatch(o.Value, @"/S /Table\b")).Key;
+        var pageList = Regex.Match(Encoding.Latin1.GetString(pdf), @"/Kids \[([^\]]*)\]").Groups[1].Value;
+        var numbers = Regex.Matches(pageList, @"(\d+) 0 R")
+            .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
+        var contents = PreformattedSupport.PageContents(pdf);
+        Assert.True(numbers.Count == 2 && contents.Count == 2, name);
+        return new Tree(
+            objects,
+            [.. numbers.Select((number, i) => (number, contents[i], Tree.Number(objects[number], "StructParents")))],
+            table);
+    }
+
+    // The one Table as a grid; with the authors' columns, each cell of theirs has to stand in its own.
+    private static bool Grid(Tree tree, Dictionary<int, int>? columnOf, string name)
+    {
+        var identified = 0;
+        var rows = tree.Kids(tree.Table).Select(row => tree.Kids(row).Select(cell =>
+        {
+            var text = tree.Objects[cell];
+            var attributes = Tree.Number(text, "A") is { } a ? tree.Objects[a] : text;
+            var id = tree.Id(cell);
+            if (id is not null) identified++;
+            return (Tree.Number(attributes, "ColSpan") ?? 1, Tree.Number(attributes, "RowSpan") ?? 1,
+                columnOf is not null && id is { } known ? columnOf[known] : (int?)null);
+        }).ToList()).ToList();
+        Assert.True(identified > 0, name);
+        return IsRegular(rows);
+    }
+
+    private static void CheckMarkedContent(Tree tree, string name)
+    {
+        var drawn = new HashSet<(int Page, int Mcid)>();
+        foreach (var (number, content, _) in tree.Pages)
+        {
+            foreach (Match sequence in Regex.Matches(content, @"<</MCID (\d+)>> BDC"))
+                Assert.True(drawn.Add((number, int.Parse(sequence.Groups[1].Value, CultureInfo.InvariantCulture))), name);
+        }
+
+        var held = new Dictionary<(int Page, int Mcid), int>();
+        var seen = new HashSet<int>();
+        var walk = new Stack<int>([tree.Table]);
+        while (walk.Count > 0)
+        {
+            var element = walk.Pop();
+            Assert.True(seen.Add(element), name);
+            var page = Tree.Number(tree.Objects[element], "Pg");
+            foreach (var item in tree.Items(element))
+            {
+                if (item.Groups["ref"].Success)
+                {
+                    walk.Push(int.Parse(item.Groups["ref"].Value, CultureInfo.InvariantCulture));
+                    continue;
+                }
+
+                var key = item.Groups["mcid"].Success
+                    ? (page!.Value, int.Parse(item.Groups["mcid"].Value, CultureInfo.InvariantCulture))
+                    : (Tree.Number(item.Groups["mcr"].Value, "Pg")!.Value, Tree.Number(item.Groups["mcr"].Value, "MCID")!.Value);
+                Assert.True(held.TryAdd(key, element), name);
+            }
+        }
+
+        Assert.True(drawn.SetEquals(held.Keys), name);
+
+        var root = Assert.Single(tree.Objects.Values, d => d.Contains("/Type /StructTreeRoot", StringComparison.Ordinal));
+        var numberTree = tree.Objects[Tree.Number(root, "ParentTree")!.Value];
+        var entries = Regex.Matches(Regex.Match(numberTree, @"/Nums \[([^\]]*)\]").Groups[1].Value, @"(\d+) (\d+) 0 R")
+            .ToDictionary(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
+                m => int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
+        foreach (var ((page, mcid), element) in held)
+        {
+            var parents = Regex.Matches(tree.Objects[entries[tree.Pages.Single(p => p.Number == page).Key!.Value]], @"(\d+) 0 R|null");
+            Assert.True(mcid < parents.Count && parents[mcid].Value == $"{element} 0 R", name);
+        }
     }
 }

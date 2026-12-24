@@ -999,7 +999,7 @@ public sealed class TableRowSplitTests : IDisposable
 
     /// <summary>
     /// A tagged PDF/UA-1 cut row in an embedded font passes veraPDF, and so does the same cut row
-    /// under a header. The fixtures are asserted to hold the cut first: two Table elements.
+    /// under a header. The fixtures are asserted to hold the cut first: two pages, one Table.
     /// </summary>
     [Theory]
     [InlineData(false)]
