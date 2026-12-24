@@ -798,10 +798,10 @@ public sealed class ImageCodecOracleTests : IDisposable
     {
         // Same 120-second validation budget as OracleTests.cs's own call and
         // PdfValidatorOracleTests' twin of this method — TryRun's 30-second default is sized for a
-        // version-flag probe, not a full validation run against CI's Docker-shimmed
-        // `docker run verapdf/cli`, which this call used to share and could overrun, killing the
-        // process and reporting exit -1 with a message that never said it timed out (#198 review,
-        // round 5).
+        // version-flag probe, not a full validation run against CI's Docker shim (`docker exec`
+        // into a verapdf/cli container). This call used to share that default and could overrun
+        // it, killing the process and reporting exit -1 with a message that never said it timed
+        // out (#198 review, round 5).
         //
         // "verapdf" is one of the five tools ExternalTool.CheckIdentity knows, so TryRun never
         // returns false here (see its own doc) — an unusable resolution is routed through
