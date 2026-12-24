@@ -142,6 +142,16 @@ public sealed partial class WordSpaceTests
         AssertBalanced(bytes);
     }
 
+    [Fact]
+    public void ALinkedCutWordOfACellThatStartsWithAPieceOfNoWidth_getsNoSpanUnderPdfUA1()
+    {
+        var bytes = Render(PdfConformance.PdfUA1, true, 400, (d, s) => d.Add(Table(s, 120,
+            new Cell([new TextRun("\u200B", Linked(s)), new TextRun(Long, Linked(s))]))));
+
+        Assert.Empty(Replacements(bytes));
+        AssertBalanced(bytes);
+    }
+
     // The word's last line ends in a fallback font, and "x" stands at the start of the next one.
     [Fact]
     public void ACutWordThatEndsInAFallbackFont_leavesTheNextLineWhereItWas()
