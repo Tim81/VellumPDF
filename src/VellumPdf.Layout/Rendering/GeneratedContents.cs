@@ -172,9 +172,13 @@ internal static class GeneratedContents
             var level = h.Level;
             var style = StyleOf(element, level);
             var indent = level * element.IndentPerLevel;
+            // The space before the leader is in the title's style, so that it joins the title and
+            // its link also with KeepSpacesInTheirRun.
+            var titleStyle = style.WithLinkAnchor(anchor);
             var paragraph = new Paragraph(
             [
-                .. h.TitleRuns(number, style.WithLinkAnchor(anchor)),
+                .. h.TitleRuns(number, titleStyle),
+                new TextRun(" ", titleStyle),
                 new TextRun("\t", style),
                 TextRun.PageReference(anchor, style),
             ])

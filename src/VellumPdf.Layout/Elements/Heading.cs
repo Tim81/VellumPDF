@@ -66,7 +66,8 @@ public sealed class Heading
     /// empty or holds only white space, unless the document numbers this heading: the number is
     /// drawn in the style of the first run, so then its size, colour and
     /// <see cref="VellumPdf.Fonts.Standard14"/> value are checked as for a run that draws text, see
-    /// <see cref="HeadingNumbering"/>. A heading built from an empty sequence has the 14pt
+    /// <see cref="HeadingNumbering"/>. With <see cref="Document.KeepSpacesInTheirRun"/> a run of
+    /// white space alone that stands between two words is checked too. A heading built from an empty sequence has the 14pt
     /// Helvetica style of an empty string heading.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -442,7 +443,7 @@ public sealed class Heading
     /// outline title built from it are fixed here and have no place for the label.</para>
     /// <para>The style of a run that draws no text, one that is empty or holds only white space,
     /// is not checked by the save: a size or colour it would refuse on a run that draws text does
-    /// not throw here. With <see cref="Document.KeepSpacesInTheirRun"/> a run of spaces alone that stands
+    /// not throw here. With <see cref="Document.KeepSpacesInTheirRun"/> a run of white space alone that stands
     /// between two words is checked. <b>The exception is the first run of a heading the document numbers.</b>
     /// The number is drawn in that run's style, so with <see cref="Document.HeadingNumbering"/> set
     /// and <see cref="Numbered"/> true, a font size or colour channel that is not finite, a
