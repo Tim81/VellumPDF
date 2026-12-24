@@ -23,15 +23,15 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <list type="bullet">
 ///   <item><description>
 ///   <strong>Page content stream:</strong> fires when (a) the page dictionary itself has no
-///   <c>/Resources</c> key (<c>page.Get(Resources)</c> returns null — inheritance from the Pages
-///   tree does not satisfy the requirement) AND (b) the page content uses a named resource whose
+///   <c>/Resources</c> entry, or one whose value is null, which is the same as none (ISO 32000-1,
+///   7.3.9) — inheritance from the Pages tree does not satisfy the requirement — AND (b) the page content uses a named resource whose
 ///   name IS defined in the ancestor (Pages-tree) <c>/Resources</c> subdictionary for that
 ///   category. A name that is referenced in the page content but is <em>not</em> defined anywhere
 ///   in the ancestor scope does NOT trigger the rule — only names that would resolve via
 ///   inheritance are "inheritedResourceNames" in veraPDF's model (probe A1: veraPDF accepts a
 ///   resource-less page that uses an undefined name; probe A2: veraPDF fires on a name defined in
 ///   the ancestor; both confirmed empirically against veraPDF 1.30.2 on 2026-06-23). A page that
-///   has its own <c>/Resources</c> entry — even an empty one — satisfies the "explicitly
+///   has its own <c>/Resources</c> value — even an empty dictionary — satisfies the "explicitly
 ///   associated" requirement for the page stream.
 ///   </description></item>
 ///   <item><description>
@@ -100,10 +100,11 @@ internal sealed class InheritedResourceRule : IConformanceRule
     {
         // Check whether the page has its OWN /Resources key — not inherited from a parent Pages
         // node. page.Get() looks only at the entries of this dictionary object itself; it does
-        // not follow /Parent references. A non-null return means the page is explicitly associated
-        // with a Resources dictionary and the rule is satisfied regardless of what is in it.
-        var ownResources = page.Get(PdfName.Resources);
-        if (ownResources is not null)
+        // not follow /Parent references. A value means the page is explicitly associated with a
+        // Resources dictionary and the rule is satisfied regardless of what is in it. A null value
+        // is no entry (ISO 32000-1, 7.3.9).
+        var ownResources = context.Resolve(page.Get(PdfName.Resources));
+        if (ownResources is not (null or PdfNull))
             return; // page has an explicit /Resources entry — rule satisfied
 
         // The page has no own /Resources. Resolve the inherited resource scope (from the parent
@@ -116,8 +117,8 @@ internal sealed class InheritedResourceRule : IConformanceRule
         var inheritedResources = context.ResolveInherited(page, PdfName.Resources) as PdfDictionary;
         if (inheritedResources is null)
         {
-            // No ancestor scope: ResolveInherited already skips the page's own key (page.Get
-            // returned null above), so if it also returns null there are truly no inherited
+            // No ancestor scope: ResolveInherited passes over the page's own null or absent
+            // value, so if it also returns null there are truly no inherited
             // resources. No inherited name can exist → rule satisfied.
             return;
         }
@@ -163,26 +164,26 @@ internal sealed class InheritedResourceRule : IConformanceRule
         var reported = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var name in usedFonts)
-            if (inhFont is not null && NameDefinedIn(inhFont, name))
+            if (inhFont is not null && NameDefinedIn(context, inhFont, name))
                 ReportIfNew(context, name, reported);
         foreach (var name in drawnXObjects)
-            if (inhXObject is not null && NameDefinedIn(inhXObject, name))
+            if (inhXObject is not null && NameDefinedIn(context, inhXObject, name))
                 ReportIfNew(context, name, reported);
         foreach (var name in appliedExtGStates)
-            if (inhExtGState is not null && NameDefinedIn(inhExtGState, name))
+            if (inhExtGState is not null && NameDefinedIn(context, inhExtGState, name))
                 ReportIfNew(context, name, reported);
         foreach (var name in selectedColorSpaces)
             if (!_directColorSpaces.Contains(name)
-                && inhColorSpace is not null && NameDefinedIn(inhColorSpace, name))
+                && inhColorSpace is not null && NameDefinedIn(context, inhColorSpace, name))
                 ReportIfNew(context, name, reported);
         foreach (var name in paintedShadings)
-            if (inhShading is not null && NameDefinedIn(inhShading, name))
+            if (inhShading is not null && NameDefinedIn(context, inhShading, name))
                 ReportIfNew(context, name, reported);
         foreach (var name in usedPatterns)
-            if (inhPattern is not null && NameDefinedIn(inhPattern, name))
+            if (inhPattern is not null && NameDefinedIn(context, inhPattern, name))
                 ReportIfNew(context, name, reported);
         foreach (var name in usedPropertiesNames)
-            if (inhProperties is not null && NameDefinedIn(inhProperties, name))
+            if (inhProperties is not null && NameDefinedIn(context, inhProperties, name))
                 ReportIfNew(context, name, reported);
     }
 
@@ -365,19 +366,19 @@ internal sealed class InheritedResourceRule : IConformanceRule
                     {
                         case "Tf":
                             // Font lookup: /Font subdictionary.
-                            if (pageFont is not null && NameDefinedIn(pageFont, lastName))
+                            if (pageFont is not null && NameDefinedIn(context, pageFont, lastName))
                                 ReportIfNew(context, lastName, reported);
                             break;
 
                         case "Do":
                             // XObject lookup: /XObject subdictionary.
-                            if (pageXObject is not null && NameDefinedIn(pageXObject, lastName))
+                            if (pageXObject is not null && NameDefinedIn(context, pageXObject, lastName))
                                 ReportIfNew(context, lastName, reported);
                             break;
 
                         case "gs":
                             // ExtGState lookup: /ExtGState subdictionary.
-                            if (pageExtGState is not null && NameDefinedIn(pageExtGState, lastName))
+                            if (pageExtGState is not null && NameDefinedIn(context, pageExtGState, lastName))
                                 ReportIfNew(context, lastName, reported);
                             break;
 
@@ -385,7 +386,7 @@ internal sealed class InheritedResourceRule : IConformanceRule
                             // Non-stroke colour space. Direct names never require a lookup.
                             if (!_directColorSpaces.Contains(lastName)
                                 && pageColorSpace is not null
-                                && NameDefinedIn(pageColorSpace, lastName))
+                                && NameDefinedIn(context, pageColorSpace, lastName))
                             {
                                 ReportIfNew(context, lastName, reported);
                             }
@@ -396,7 +397,7 @@ internal sealed class InheritedResourceRule : IConformanceRule
                             // Stroke colour space. Direct names never require a lookup.
                             if (!_directColorSpaces.Contains(lastName)
                                 && pageColorSpace is not null
-                                && NameDefinedIn(pageColorSpace, lastName))
+                                && NameDefinedIn(context, pageColorSpace, lastName))
                             {
                                 ReportIfNew(context, lastName, reported);
                             }
@@ -405,14 +406,14 @@ internal sealed class InheritedResourceRule : IConformanceRule
 
                         case "sh":
                             // Shading lookup: /Shading subdictionary.
-                            if (pageShading is not null && NameDefinedIn(pageShading, lastName))
+                            if (pageShading is not null && NameDefinedIn(context, pageShading, lastName))
                                 ReportIfNew(context, lastName, reported);
                             break;
 
                         case "scn":
                             // Pattern name: only when active fill CS is literally "Pattern".
                             if (currentFillCs == "Pattern"
-                                && pagePattern is not null && NameDefinedIn(pagePattern, lastName))
+                                && pagePattern is not null && NameDefinedIn(context, pagePattern, lastName))
                             {
                                 ReportIfNew(context, lastName, reported);
                             }
@@ -421,7 +422,7 @@ internal sealed class InheritedResourceRule : IConformanceRule
                         case "SCN":
                             // Pattern name: only when active stroke CS is literally "Pattern".
                             if (currentStrokeCs == "Pattern"
-                                && pagePattern is not null && NameDefinedIn(pagePattern, lastName))
+                                && pagePattern is not null && NameDefinedIn(context, pagePattern, lastName))
                             {
                                 ReportIfNew(context, lastName, reported);
                             }
@@ -433,7 +434,7 @@ internal sealed class InheritedResourceRule : IConformanceRule
                             // prevName != null means we saw both tag and resource name.
                             // Inline-dict form has prevName==null (DictBegin cleared lastName).
                             if (prevName is not null
-                                && pageProperties is not null && NameDefinedIn(pageProperties, lastName))
+                                && pageProperties is not null && NameDefinedIn(context, pageProperties, lastName))
                             {
                                 ReportIfNew(context, lastName, reported);
                             }
@@ -455,12 +456,22 @@ internal sealed class InheritedResourceRule : IConformanceRule
 
     /// <summary>
     /// Returns <see langword="true"/> when the PdfDictionary <paramref name="dict"/> contains
-    /// an entry whose key matches <paramref name="name"/> (case-sensitive). This checks whether
+    /// an entry whose key matches <paramref name="name"/> (case-sensitive) and whose value is not
+    /// null. This checks whether
     /// the resource name is actually defined in the given scope, which mirrors veraPDF's
     /// <c>inheritedResourceNames</c> model (only names present in the ancestor scope matter).
     /// </summary>
-    private static bool NameDefinedIn(PdfDictionary dict, string name)
-        => dict.Get(new PdfName(name)) is not null;
+    private static bool NameDefinedIn(PreflightContext context, PdfDictionary dict, string name)
+    {
+        try
+        {
+            return context.Resolve(dict.Get(new PdfName(name))) is not (null or PdfNull);
+        }
+        catch (InvalidDataException)
+        {
+            return true; // an entry that does not parse is still an entry
+        }
+    }
 
     /// <summary>
     /// Decodes a PDF Name token raw span to a string, stripping the leading <c>/</c> and
