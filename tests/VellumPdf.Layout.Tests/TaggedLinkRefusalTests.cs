@@ -335,6 +335,7 @@ public sealed class TaggedLinkRefusalTests
     [InlineData("cell")]
     [InlineData("cut word")]
     [InlineData("cut word, justified")]
+    [InlineData("cut word, cell")]
     public void ARefusedBlankLinkLeavesNoMarkedContentOpen(string where)
     {
         using var pdf = new PdfDocument { Conformance = PdfConformance.PdfUA1, Language = "en-US" };
@@ -353,6 +354,14 @@ public sealed class TaggedLinkRefusalTests
         else if (where == "paragraph")
         {
             renderer = new ParagraphRenderer(new Paragraph([new("\u00A0", style)]));
+        }
+        else if (where == "cut word, cell")
+        {
+            // A cell is refused at the first line of the word, before the word's Span opens.
+            var table = new TableElement();
+            table.SetColumnWidths(100);
+            table.AddRow().AddCell(new Cell([new(new string('\u00A0', 200), style)]));
+            renderer = new TableRenderer(table);
         }
         else
         {

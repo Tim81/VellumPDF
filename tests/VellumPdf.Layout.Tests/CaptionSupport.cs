@@ -65,7 +65,7 @@ internal static class CaptionSupport
     /// prints it.</summary>
     internal static string Tree(byte[] pdf) => StructTree(pdf);
 
-    /// <summary>The tree of every Table element, one per page part, in the order the objects are
+    /// <summary>The tree of every element of the given type, in the order the objects are
     /// written.</summary>
     internal static List<string> Subtrees(byte[] pdf, string type)
     {

@@ -128,11 +128,13 @@ public sealed class TaggedCellLinkBytePins
         // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
         ["runs-breaks"] = "none 41BB23C376C2D21B;tagged 6C21258CC4BABE33;2a F59EAB40DAB0DF25;2b 1CE19356CEF695DC;2u E5C58005969098E3;ua1-nolink E18E964B1BD9E220;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
-        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
-        ["cut"] = "none 444B94CC030B80C7;tagged C57EC55AF1FDCD62;2a 1209232948BF5368;2b 35C63A7D56A83774;2u 8EF711E9ABBD4B64;ua1-nolink BC4A4DD181073BB2;",
+        // tagged table a BBox, #588 ends a word with a space at a line end in a table cell, and #285 writes
+        // a table that a page end splits as one Table.
+        ["cut"] = "none 444B94CC030B80C7;tagged A354ED104C9A1672;2a D1C911FDE5EEFD32;2b 35C63A7D56A83774;2u 8EF711E9ABBD4B64;ua1-nolink C091E93FC6D43F7A;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
-        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
-        ["header"] = "none AB4285897A8A57C4;tagged C4E78B53318603CD;2a 159C252BDC2A598C;2b 3CE09525BADC432D;2u 0925647E27FE219B;ua1-nolink 33E354AA084857F6;",
+        // tagged table a BBox, #588 ends a word with a space at a line end in a table cell, and #285 writes
+        // a table that a page end splits as one Table.
+        ["header"] = "none AB4285897A8A57C4;tagged 6929527286E69C25;2a 46F8807491EFDB13;2b 3CE09525BADC432D;2u 0925647E27FE219B;ua1-nolink 8888D5B0422BB84A;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
         // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
         ["span"] = "none EE464FB0A38D19E7;tagged 24AA7D8C7C9713BD;2a 6C70D518009D0B6B;2b 84DAC51A25D07367;2u 9AA58BC7E2D86092;ua1-nolink D36A4D536EF01397;",
