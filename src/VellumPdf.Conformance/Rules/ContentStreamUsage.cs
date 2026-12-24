@@ -78,9 +78,9 @@ internal sealed record TextShow(string? FontResourceName, int RenderingMode, byt
 
 /// <summary>
 /// One marked-content sequence (BMC/BDC … EMC) captured from a page content stream.
-/// Properties come from the inline property dict of a BDC operator; they are null for
-/// BMC sequences and for BDC sequences that reference a named Properties resource rather than
-/// carrying an inline dict.
+/// Properties come from the property list of a BDC operator. A list named in the page's
+/// Properties resources is read for its MCID and /Lang only, so the other strings are null for it,
+/// as all properties are for a BMC sequence.
 /// </summary>
 internal sealed class MarkedContentSequence
 {
@@ -300,14 +300,14 @@ internal sealed class ContentUsage
     /// in the order they were opened. Includes only sequences from the page content streams
     /// (not Form XObjects, Type 3 CharProcs, or annotation appearance streams).
     /// For BDC sequences with an inline property dict the <see cref="MarkedContentSequence"/>
-    /// carries its MCID, Lang, ActualText, Alt, and E properties; for BMC sequences and BDC
-    /// sequences referencing a named Properties resource these properties are null.
+    /// carries its MCID, Lang, ActualText, Alt, and E properties. BMC sequences have none; a
+    /// sequence with a named Properties resource has the MCID and what its /Lang says.
     /// </summary>
     public IReadOnlyList<MarkedContentSequence> MarkedContentSequences { get; }
 
     /// <summary>
-    /// One entry per text-show operator, recording the marked-content context (MCID, direct
-    /// /Lang, inherited /Lang) in effect at the moment of each show. The <see cref="TextShowMcContext.ShowIndex"/>
+    /// One entry per text-show operator, recording the marked-content context (MCID, the /Lang
+    /// that counts nearby and whether one round it gives a language) in effect at the moment of each show. The <see cref="TextShowMcContext.ShowIndex"/>
     /// matches the corresponding index in <see cref="TextShows"/>.
     /// </summary>
     public IReadOnlyList<TextShowMcContext> TextShowContexts { get; }

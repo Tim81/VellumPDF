@@ -92,7 +92,8 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     "A structure element with an /ActualText entry has no determinable natural language: "
                     + "the nearest /Lang of the element, its ancestors or the document "
                     + "catalog names no language (it is empty or not a text string), or there is "
-                    + "none. Give the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 21).");
+                    + "none. Give that entry a language or remove it; where there is none, give "
+                    + "the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 21).");
             }
 
             if (dict.Get(_alt) is not null && !declared)
@@ -104,7 +105,8 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     "A structure element with an /Alt entry has no determinable natural language: "
                     + "the nearest /Lang of the element, its ancestors or the document "
                     + "catalog names no language (it is empty or not a text string), or there is "
-                    + "none. Give the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 22).");
+                    + "none. Give that entry a language or remove it; where there is none, give "
+                    + "the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 22).");
             }
 
             if (dict.Get(_e) is not null && !declared)
@@ -116,7 +118,8 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     "A structure element with an /E (expansion) entry has no determinable natural language: "
                     + "the nearest /Lang of the element, its ancestors or the document "
                     + "catalog names no language (it is empty or not a text string), or there is "
-                    + "none. Give the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 23).");
+                    + "none. Give that entry a language or remove it; where there is none, give "
+                    + "the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 23).");
             }
         }
     }
@@ -154,7 +157,8 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     $"{label} has a non-empty /Contents entry but no determinable natural language: "
                     + "neither its direct enclosing structure element nor the document catalog declares "
                     + "one, or a nearer /Lang names none (it is empty or not a text string). Give "
-                    + "the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 24).");
+                    + "that entry a language or remove it; where there is none, give the element "
+                    + "or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 24).");
             }
         }
     }
@@ -211,7 +215,8 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                         $"{fieldLabel} has a /TU (tooltip) entry but no determinable natural language: "
                         + "neither its direct enclosing structure element nor the document catalog "
                         + "declares one, or a nearer /Lang names none (it is empty or not a text string). "
-                        + "Give the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 25).");
+                        + "Give that entry a language or remove it; where there is none, give the "
+                        + "element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 25).");
                 }
             }
 

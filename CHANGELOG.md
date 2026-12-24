@@ -1977,9 +1977,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reads the empty string as an unknown language. Under PDF/UA-1, an empty catalog `/Lang` no longer
   ends the checks 7.2-30, 31, 32 and 34. On a structure element an empty `/Lang` now counts as no
   language for 7.2-21 to 25, 30 to 32 and 34, and hides a language given further out. In the
-  property list of a `/Span` without an MCID it does the same for 7.2-30 to 32 and 34. In any
-  other property list it is passed over. A `/Lang` that is only a byte order mark, or no string,
-  counts as empty, which 7.2-2, 24 and 33 now report for the catalog too. A `/Lang null` is no
+  property list of a `/Span` without an MCID it does the same for 7.2-30 to 32 and 34, for content
+  that no MCID nested in it takes over. In any other place in a property list it is passed over.
+  A `/Lang` that is only a byte order mark now counts as empty, for 7.2-2, 21 to 25 and 33 too; so
+  does a value that is no string. A `/Lang null` is no
   entry (7.3.9). A `/Lang` in a property list named in the page's resources is now read. A file
   that passed with an empty `/Lang` can now fail; veraPDF 1.30.4 takes such an entry for a language.
 

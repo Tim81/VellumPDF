@@ -115,7 +115,7 @@ public sealed partial class PdfPreflightTests
         var entry = " /Lang " + value;
 
         string[] expected = ["7.2-30", "7.2-34"];
-        Assert.Equal(expected, LanguageFindings(BuildUaLangGrid(span, "", "", "", entry)).Where(IsContentRule));
+        Assert.Equal(expected, LanguageFindings(BuildUaLangGrid(span, " /Lang (en)", "", "", entry)).Where(IsContentRule));
         Assert.Equal(expected, LanguageFindings(BuildUaLangGrid(span, entry, "", "", "")).Where(IsContentRule));
         Assert.Contains("7.2-22", LanguageFindings(BuildUaLangGrid(span, " /Lang (en)", "", entry, "")));
 
@@ -132,6 +132,22 @@ public sealed partial class PdfPreflightTests
         var content = $"/Span << {entries} >> BDC BT (a) Tj ET EMC";
 
         Assert.Empty(LanguageFindings(BuildUaLangGrid(content, " /Lang (en)", "", "", "")));
+        // The /ActualText is read after that value, and has no language without the catalog's.
+        Assert.Contains("7.2-30", LanguageFindings(BuildUaLangGrid(content, "", "", "", "")));
+    }
+
+    // An empty entry that counts in a named list, and two lists on one text. L1 holds the MCID and
+    // L2 does not; both have the list's entry.
+    [Theory]
+    [InlineData("/P << /MCID 0 >> BDC /Span /L2 BDC BT (a) Tj ET EMC EMC", " /Lang (en)", true)]
+    [InlineData("/Span << /Lang (en) >> BDC /Span /L2 BDC BT (a) Tj ET EMC EMC", "", true)]
+    [InlineData("/Div << /Lang (en) >> BDC /Span /L2 BDC /P << /MCID 0 >> BDC BT (a) Tj ET EMC EMC EMC", "", false)]
+    public void Iso14289_1_7_2_AnEmptyEntryCountsAtTheTextAndNotRoundTheMcid(
+        string content, string catalog, bool reported)
+    {
+        var findings = LanguageFindings(BuildUaLangGrid(content, catalog, "", "", " /Lang ()"));
+
+        Assert.Equal(reported, findings.Contains("7.2-34"));
     }
 
     [Theory]
@@ -173,7 +189,7 @@ public sealed partial class PdfPreflightTests
                 + "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R /AcroForm << /Fields [10 0 R] >> >>"),
             _pagesObj,
             new("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /StructParents 0 /Contents 5 0 R "
-                + $"/Resources << /Properties << /L1 << /MCID 0{list} >> >> >> /Annots [9 0 R] >>"),
+                + $"/Resources << /Properties << /L1 << /MCID 0{list} >> /L2 <<{list} >> >> >> /Annots [9 0 R] >>"),
             new("<< /Type /StructTreeRoot /K [6 0 R] /ParentTree 8 0 R >>"),
             new(string.Empty, Encoding.ASCII.GetBytes(content)),
             new($"<< /Type /StructElem /S /Document /P 4 0 R /K [7 0 R]{parent} >>"),

@@ -12,7 +12,8 @@ internal enum LangState
     Absent,
 
     /// <summary>An entry that names no language: the empty string, which says the language is
-    /// unknown (14.9.2.2), or a value that is no string. No place further out is asked.</summary>
+    /// unknown (14.9.2.2), or a value that is no string. Where the entry counts, no place further
+    /// out is asked.</summary>
     Unknown,
 
     /// <summary>An entry with text.</summary>

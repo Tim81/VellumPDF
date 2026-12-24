@@ -238,11 +238,12 @@ text. veraPDF 1.30.4 asks for a language of such an annotation when the catalog 
 
 An empty language identifier says that the language is unknown (14.9.2.2). veraPDF 1.30.4 takes a
 `Lang` that is an empty string for a declared language, in the catalog, on a structure element and
-in a property list; it still fails an empty catalog `Lang` under 7.2-29. This library reports the
+in a property list; it reports 7.2-29 for an empty `Lang` in the catalog or a property list. This library reports the
 rules that ask for a language: 7.2-2, 21 to 25, 30 to 34 for the catalog; 21 to 25, 30 to 32 and
-34 for a structure element; 30 to 32 and 34 for the list of a `Span` without an MCID. It passes over
-an empty `Lang` in any other list: 14.9.2.1 gives a language to a `Span` list only, and for a
-`Span` with an MCID 14.9.2.3 can be read both ways.
+34 for a structure element; 30 to 32 and 34 for the list of a `Span` without an MCID, for content
+that no MCID nested in it takes over. It passes over an empty `Lang` in any other place in a list:
+14.9.2.1 gives a language to a `Span` list only, and for a `Span` with an MCID 14.9.2.3 can be read
+both ways.
 
 Checkable: yes, both sides, with `UaEmptyTextTests`, for one rule in each of the three places. The
 clauses are in the held copies.

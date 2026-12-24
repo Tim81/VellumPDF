@@ -86,7 +86,8 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         + "determinable natural language: the /Lang that counts for it, from its "
                         + "marked-content sequences, structure elements or the document catalog, "
                         + "names no language (it is empty or not a text string), or there is none. "
-                        + "Give the sequence, the structure element or the catalog a /Lang "
+                        + "Give that entry a language or remove it; where there is none, give the "
+                        + "sequence, the structure element or the catalog a /Lang "
                         + "(ISO 14289-1:2014, 7.2, testNumber 30).");
                 }
 
@@ -100,7 +101,8 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         + "determinable natural language: the /Lang that counts for it, from its "
                         + "marked-content sequences, structure elements or the document catalog, "
                         + "names no language (it is empty or not a text string), or there is none. "
-                        + "Give the sequence, the structure element or the catalog a /Lang "
+                        + "Give that entry a language or remove it; where there is none, give the "
+                        + "sequence, the structure element or the catalog a /Lang "
                         + "(ISO 14289-1:2014, 7.2, testNumber 31).");
                 }
 
@@ -114,7 +116,8 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         + "determinable natural language: the /Lang that counts for it, from its "
                         + "marked-content sequences, structure elements or the document catalog, "
                         + "names no language (it is empty or not a text string), or there is none. "
-                        + "Give the sequence, the structure element or the catalog a /Lang "
+                        + "Give that entry a language or remove it; where there is none, give the "
+                        + "sequence, the structure element or the catalog a /Lang "
                         + "(ISO 14289-1:2014, 7.2, testNumber 32).");
                 }
             }
@@ -136,8 +139,9 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         "A text-show operator (Tj/TJ/'/\") occurs with no determinable natural "
                         + "language: the /Lang that counts for it, from the marked-content "
                         + "sequences, structure elements or the document catalog, names no language "
-                        + "(it is empty or not a text string), or there is none. Give the sequence, "
-                        + "the structure element or the catalog a /Lang "
+                        + "(it is empty or not a text string), or there is none. Give that entry a "
+                        + "language or remove it; where there is none, give the sequence, the "
+                        + "structure element or the catalog a /Lang "
                         + "(ISO 14289-1:2014, 7.2, testNumber 34).");
                     firedTextNoLang = true;
                     break;
