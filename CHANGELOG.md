@@ -1384,7 +1384,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `H7` and up, with a role map entry to `H6`, under every claim that writes tags; it was tagged `H6`.
   Under PDF/UA-1 the level check now reads those tags, so `H8` after `H6` is reported as a skipped
   level, and with heading numbering set it is refused. A level below 0 is still tagged `H6` and is
-  now reported under PDF/A-2a and PDF/UA-1 (`NegativeHeadingLevel`). The preflight heading rule
+  now reported under PDF/A-2a and PDF/UA-1 as a warning (`NegativeHeadingLevel`); 3.0 refuses it. The preflight heading rule
   reads `H7` and up at their own level. A `PdfStructElem` of your own with such a type is still
   refused.
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and

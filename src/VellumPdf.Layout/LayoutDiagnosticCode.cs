@@ -701,11 +701,10 @@ public enum LayoutDiagnosticCode
     /// <see cref="LayoutDiagnostic.Clause"/> is null.
     /// </summary>
     /// <remarks>
-    /// <b>Strict mode refuses it.</b> The headings read are the ones added with
+    /// This is a warning, so strict mode saves. The headings read are the ones added with
     /// <see cref="Document.Add(Elements.Heading)"/>. A numbered heading at such a level, in a
     /// document with <see cref="Document.HeadingNumbering"/> set, is refused by the save before
-    /// this is read. <b>Do not pass</b> a level below 0 under either claim; a later major version
-    /// refuses it.
+    /// this is read. <b>Do not pass</b> a level below 0; 3.0 refuses it.
     /// </remarks>
     NegativeHeadingLevel = 703,
 

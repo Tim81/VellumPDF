@@ -98,8 +98,9 @@ public sealed class Heading
     /// <para><b>Attention</b>: a negative level is <b>not</b> refused by a document without
     /// <see cref="Document.HeadingNumbering"/>, and it does not clamp the way you would expect. It
     /// is tagged <c>H6</c>, where you almost certainly meant the shallowest. Under PDF/A-2a and
-    /// PDF/UA-1 it is reported as <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>.
-    /// <b>Do not pass</b> one; a later major version rejects it.</para>
+    /// PDF/UA-1 it is reported as <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>, a warning,
+    /// which <see cref="Document.StrictDiagnostics"/> saves. <b>Do not pass</b> one; 3.0 rejects
+    /// it.</para>
     /// <para><b>With <see cref="Document.HeadingNumbering"/> set, a numbered heading at a level
     /// below 0 or above 5 is refused</b> by the save, before any layout, with
     /// <see cref="InvalidOperationException"/> naming the heading; under

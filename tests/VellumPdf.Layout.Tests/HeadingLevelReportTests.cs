@@ -94,8 +94,8 @@ public sealed class HeadingLevelReportTests
     [MemberData(nameof(Sequences))]
     public void Strict_refusesExactlyTheSequencesThatAreReported_beforeAnyLayout(int[] levels)
     {
-        var negative = levels.Any(l => l < 0);
-        var broken = negative || BreakingIndexes(levels).Length > 0;
+        // A negative level is a warning, which strict mode saves.
+        var broken = BreakingIndexes(levels).Length > 0;
         var strict = WithLevels(PdfConformance.PdfUA1, levels, strict: true);
 
         if (!broken)
@@ -106,15 +106,11 @@ public sealed class HeadingLevelReportTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(strict));
         Assert.Contains("StrictDiagnostics refused the save", ex.Message);
-        if (!negative)
-        {
-            Assert.Contains(nameof(LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), ex.Message);
-            Assert.Contains(Clause, ex.Message);
-        }
-
+        Assert.Contains(nameof(LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), ex.Message);
+        Assert.Contains(Clause, ex.Message);
         Assert.Equal(
-            BreakingIndexes(levels).Concat(Enumerable.Range(0, levels.Length).Where(i => levels[i] < 0)).Order(),
-            strict.Diagnostics.Select(d => d.ElementIndex!.Value).Order());
+            BreakingIndexes(levels),
+            strict.Diagnostics.Where(d => d.Severity == LayoutDiagnosticSeverity.Error).Select(d => d.ElementIndex!.Value));
 
         // The refusal came before any layout, so the document still saves once the switch is off.
         strict.StrictDiagnostics = false;
@@ -144,7 +140,7 @@ public sealed class HeadingLevelReportTests
     [InlineData(PdfConformance.None, false)]
     public void ANegativeLevel_isReportedUnderPdfA2aAndPdfUa1(PdfConformance claim, bool reported)
     {
-        var doc = WithLevels(claim, [0, -1]);
+        var doc = WithLevels(claim, [0, -1], strict: true);
 
         Save(doc);
 
@@ -156,7 +152,7 @@ public sealed class HeadingLevelReportTests
 
         var item = Assert.Single(doc.Diagnostics);
         Assert.Equal(LayoutDiagnosticCode.NegativeHeadingLevel, item.Code);
-        Assert.Equal(LayoutDiagnosticSeverity.Error, item.Severity);
+        Assert.Equal(LayoutDiagnosticSeverity.Warning, item.Severity);
         Assert.Equal(1, item.ElementIndex);
         Assert.Null(item.Clause);
         Assert.Contains("(level -1)", item.Message);

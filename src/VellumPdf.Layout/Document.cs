@@ -141,7 +141,7 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> (a first heading below H1,
     /// or a descent that skips a level, under a PDF/UA-1 claim),
     /// <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/> (a heading level below 0, under
-    /// PDF/A-2a or PDF/UA-1),
+    /// PDF/A-2a or PDF/UA-1; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> (a PDF/UA-1 document with no
     /// <c>dc:title</c>, or with no language declared for some text),
@@ -357,7 +357,8 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> refuses. <b>Do not pass</b> such a sequence of levels, such
     /// as 0, 2; a later major version refuses it. PDF/A-2a reports no skipped level. A heading
     /// level below 0 is reported under both claims, as
-    /// <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>.</para>
+    /// <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>, a warning, which
+    /// <see cref="StrictDiagnostics"/> saves; 3.0 refuses such a level.</para>
     /// <para>Combined with <see cref="Encrypt"/>, the save throws
     /// <see cref="InvalidOperationException"/> for every PDF/A level, because ISO 19005-2 §6.1.3
     /// forbids the <c>Encrypt</c> key in a PDF/A file. For PDF/UA-1 it throws only when the
