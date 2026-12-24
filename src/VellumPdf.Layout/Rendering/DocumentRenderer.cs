@@ -494,6 +494,8 @@ public sealed partial class DocumentRenderer
         // layout that a renderer of a caller's starts from inside this one gets a run of its own.
         // Removed in 3.0 (#688).
         var run = ListLayoutRun.Begin(_pdf, out var outerRun);
+        var outerEncodings = FontReference.BuiltInSymbolEncodings;
+        FontReference.BuiltInSymbolEncodings = _pdf.UseSymbolFontEncodings;
         try
         {
             RunLayoutWith(run);
@@ -501,6 +503,7 @@ public sealed partial class DocumentRenderer
         finally
         {
             ListLayoutRun.End(outerRun);
+            FontReference.BuiltInSymbolEncodings = outerEncodings;
         }
     }
 
@@ -2656,7 +2659,7 @@ public sealed partial class DocumentRenderer
                 ? 2
                 : 1;
 
-            var piece = style.MeasureString(text.Slice(i, len));
+            var piece = style.LayoutWidth(text.Slice(i, len));
             if (width + piece > maxWidth) break;
 
             width += piece;
@@ -2678,7 +2681,7 @@ public sealed partial class DocumentRenderer
         if (cut == length)
         {
             var whole = text.Prefix(length);
-            return (whole, style.MeasureString(whole));
+            return (whole, style.LayoutWidth(whole));
         }
 
         // Prefer the last word boundary. For a band this is not only tidier: a template ending in

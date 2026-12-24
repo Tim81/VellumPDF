@@ -197,7 +197,9 @@ public sealed class RunningBand
     /// <see cref="VellumPdf.Fonts.Standard14.ZapfDingbats"/> measures zero, and so do the control
     /// characters U+0000 to U+001F in every standard-14 font, except U+0009 to U+000D, which the
     /// band draws as spaces. Any length of such text fits and is
-    /// drawn in full. Courier measures U+007F at 600 units where Helvetica measures it at zero. In
+    /// drawn in full. With <see cref="VellumPdf.Layout.Document.UseSymbolFontEncodings"/> on, Symbol
+    /// and ZapfDingbats have widths and are cut like other text; a character either does not have,
+    /// a control character included, is measured as its replacement. Courier measures U+007F at 600 units where Helvetica measures it at zero. In
     /// an embedded font the other control characters take the font's own widths: Calibri measures
     /// U+0000 at zero, and Arial measures every C0 control at 750 units.</para>
     /// <para>You get one report per band and kind per render, naming the page that lost the most rather

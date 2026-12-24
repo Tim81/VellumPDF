@@ -98,6 +98,10 @@ public enum LayoutDiagnosticCode
     /// <see cref="Core.DrawContext"/> you built can list it.
     /// <para>A style with <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> reports only a
     /// character no font of its chain covers, and the message names the fallback fonts tried.</para>
+    /// <para>With <see cref="Document.UseSymbolFontEncodings"/> on, Symbol and ZapfDingbats report a
+    /// character their built-in encoding does not have, which is written as a question mark or a
+    /// space. The message names the font, and the item is separate from one for the same character
+    /// in WinAnsiEncoding.</para>
     /// </remarks>
     UnencodableCharacter = 103,
 

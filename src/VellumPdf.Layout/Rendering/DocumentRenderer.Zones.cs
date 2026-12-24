@@ -329,7 +329,7 @@ public sealed partial class DocumentRenderer
                     (safeRun, safeAt) = (r, i);
 
                 var step = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? 2 : 1;
-                var piece = style.MeasureString(text.Slice(i, step));
+                var piece = style.LayoutWidth(text.Slice(i, step));
                 if (width + piece > allowed)
                 {
                     overflow = true;
@@ -365,7 +365,7 @@ public sealed partial class DocumentRenderer
         for (var r = 0; r < count; r++)
         {
             drawn[r] = r < cutRun ? texts[r].Prefix(texts[r].Length) : r == cutRun ? texts[r].Prefix(cutAt) : "";
-            if (drawn[r].Length > 0) widths[r] = runs[r].Style.MeasureString(drawn[r]);
+            if (drawn[r].Length > 0) widths[r] = runs[r].Style.LayoutWidth(drawn[r]);
         }
 
         return (drawn, widths);

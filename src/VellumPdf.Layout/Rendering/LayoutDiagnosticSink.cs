@@ -3,6 +3,7 @@
 
 using VellumPdf.Canvas;
 using VellumPdf.Document;
+using VellumPdf.Fonts;
 
 namespace VellumPdf.Layout.Rendering;
 
@@ -197,6 +198,11 @@ internal sealed class LayoutDiagnosticSink
         for (; _syncedCount < warnings.Count; _syncedCount++)
         {
             if (!report) continue;
+            if (canvas.SymbolFontOfWarning(_syncedCount) is { } symbol)
+            {
+                ReportSymbolFontSubstitution(symbol, warnings[_syncedCount].CodePoint);
+                continue;
+            }
             // The closure over the fonts-tried notes is made only when a chain left some, so a
             // document without one keeps the allocation-free report.
             Report(
@@ -212,6 +218,17 @@ internal sealed class LayoutDiagnosticSink
         }
 
         SyncNotdefGlyphs(canvas);
+    }
+
+    // The subject carries the font, so a character that WinAnsiEncoding also lacks is its own item.
+    private void ReportSymbolFontSubstitution(Standard14 font, int codePoint)
+    {
+        Report(
+            LayoutDiagnosticCode.UnencodableCharacter,
+            ((long)((int)font + 1) << 32) | (uint)codePoint,
+            string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"U+{codePoint:X4} is not in the built-in encoding of {font} and is written as {(font == Standard14.Symbol ? "'?'" : "a space")} for each UTF-16 code unit."));
     }
 
     // One comparison for a page that wrote no glyph 0, or none since the last read.

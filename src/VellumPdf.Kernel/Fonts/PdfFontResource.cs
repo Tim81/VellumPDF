@@ -67,7 +67,26 @@ public sealed class PdfFontResource
         return dict;
     }
 
+    // Set by PdfDocument.UseFont for Symbol and ZapfDingbats when the document writes them in their
+    // built-in encodings. The document refuses to change that setting once it has handed one out.
+    internal bool BuiltInEncoding { get; init; }
+
     /// <summary>Measures a string in PDF points at the given size using the Standard-14 metrics.</summary>
-    public double MeasureString(string text, double pointSize) =>
-        Standard14Metrics.MeasureString(Font, text, pointSize);
+    /// <remarks>
+    /// <para>For Symbol and ZapfDingbats the result is 0, unless
+    /// <see cref="VellumPdf.Document.PdfDocument.UseFont(Standard14)"/> returned this resource from a
+    /// document with <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/> on. Then
+    /// each character is as wide as the glyph written for it, the replacement's included.</para>
+    /// <para><b>Do not</b> measure a symbol font through a resource you constructed. It has no
+    /// document, so it returns 0 even where a canvas of such a document draws the text with width.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null and this resource
+    /// measures a symbol font's built-in encoding. Otherwise a null throws
+    /// <see cref="NullReferenceException"/>.</exception>
+    public double MeasureString(string text, double pointSize)
+    {
+        if (!BuiltInEncoding) return Standard14Metrics.MeasureString(Font, text, pointSize);
+        ArgumentNullException.ThrowIfNull(text);
+        return SymbolFontEncoding.MeasureString(Font, text, pointSize);
+    }
 }

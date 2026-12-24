@@ -1432,7 +1432,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         void FlushPiece()
         {
             if (piece.Length == 0) return;
-            wordWidth += pieceStyle!.MeasureString(piece.ToString());
+            wordWidth += pieceStyle!.LayoutWidth(piece.ToString());
             piece.Clear();
         }
 
@@ -1668,7 +1668,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // The width the gutter rules give a marker. A path takes the advance of the Helvetica bullet.
     private static double MarkerWidth(TextStyle style, string marker, ListMarkerShape? shape) => shape switch
     {
-        null => style.MeasureString(marker),
+        null => style.LayoutWidth(marker),
         ListMarkerShape.None => 0,
         _ => ParagraphRenderer.ShapeAdvance * style.FontSize,
     };
@@ -1686,8 +1686,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     private static bool CanEncode(FontReference font, char c) =>
         font.IsEmbedded
             ? font.Embedded.PeekGlyphId(c) != 0
-            : font.Standard14 is not (Standard14.Symbol or Standard14.ZapfDingbats)
-                && WinAnsiEncoding.TryGetByte(c, out _);
+            : font.IsBuiltInSymbolFont
+                ? SymbolFontEncoding.TryGetCode(font.Standard14, c, out _)
+                : font.Standard14 is not (Standard14.Symbol or Standard14.ZapfDingbats)
+                    && WinAnsiEncoding.TryGetByte(c, out _);
 
     // The marker's inset is where its marker starts and the gutter is where the item's text starts,
     // both measured from the list's left edge: the marker of level n starts at (n - 1) * indent.

@@ -237,7 +237,8 @@ public sealed class ListItem
     /// bullet, when its font encodes it, and otherwise with the en dash. Symbol and ZapfDingbats,
     /// and an embedded font that has neither glyph, keep U+25E6 and draw what the font draws for a
     /// character it lacks: for the Standard 14 fonts it is written as the character code for
-    /// <c>?</c> and recorded in <see cref="Document.TextEncodingWarnings"/>. When the document
+    /// <c>?</c> and recorded in <see cref="Document.TextEncodingWarnings"/>. With
+    /// <see cref="Document.UseSymbolFontEncodings"/> on, ZapfDingbats writes a space instead. When the document
     /// draws the list the marker is not listed in <see cref="Document.Diagnostics"/>, because it is
     /// the library's text and not yours, so <see cref="Document.StrictDiagnostics"/> does not
     /// refuse a list for it.</para>

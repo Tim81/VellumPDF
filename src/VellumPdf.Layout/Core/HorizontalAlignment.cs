@@ -54,7 +54,9 @@ public enum HorizontalAlignment
     /// <see cref="VellumPdf.Fonts.Standard14.ZapfDingbats"/> measure every glyph as zero (#470), so
     /// a justified line in either is stretched as though it held no text, and runs past the right
     /// edge by the width of the text it does hold. The space divisor of a line that holds text in
-    /// either counts every space twice.</para>
+    /// either counts every space twice. With
+    /// <see cref="VellumPdf.Layout.Document.UseSymbolFontEncodings"/> on, both fonts are measured and
+    /// justified like the other standard-14 fonts, and this paragraph does not apply.</para>
     /// <para>An embedded font also ends a justified line at the right edge of its box, by a
     /// different means, because <c>Tw</c> does not apply to two-byte codes: every space the line
     /// holds, a leading space, each space of a run of spaces and a tab drawn as a space included,

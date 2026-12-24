@@ -934,7 +934,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (string.IsNullOrEmpty(text)) return 1;
 
         var words = text.Split(' ');
-        var spaceW = style.MeasureString(" ");
+        var spaceW = style.LayoutWidth(" ");
 
         // The length of the line under way, as WrapLine's buffer holds it: an empty word at the
         // start of a line leaves the buffer empty, so the next word starts a line again.
@@ -944,7 +944,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         foreach (var word in words)
         {
-            var ww = style.MeasureString(word);
+            var ww = style.LayoutWidth(word);
             if (length > 0)
             {
                 var joined = lineW + spaceW + ww;
@@ -997,7 +997,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var fragmentW = 0.0;
         foreach (var rune in word.EnumerateRunes())
         {
-            var charW = style.MeasureString(RuneString(rune));
+            var charW = style.LayoutWidth(RuneString(rune));
             if (open)
             {
                 var grown = fragmentW + charW;
@@ -2475,12 +2475,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             var lineW = 0.0;
             if (fragments is null)
             {
-                lineW = cs.MeasureString(line);
+                lineW = cs.LayoutWidth(line);
             }
             else
             {
                 foreach (var fragment in fragments)
-                    lineW += fragment.Style.MeasureString(fragment.Text);
+                    lineW += fragment.Style.LayoutWidth(fragment.Text);
             }
 
             // Floored at the cell's own left edge (#473), the same clamp #472 applied to a
@@ -2548,7 +2548,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
                 TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
 
-                var fragmentW = fragment.Style.MeasureString(fragment.Text);
+                var fragmentW = fragment.Style.LayoutWidth(fragment.Text);
                 extent?.AddText(x, fragmentW, baselineY, fragment.Style, fragment.Text);
                 if (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null)
                 {
@@ -2735,13 +2735,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (string.IsNullOrEmpty(text)) { result.Add(string.Empty); return result; }
 
         var words = text.Split(' ');
-        var spaceW = style.MeasureString(" ");
+        var spaceW = style.LayoutWidth(" ");
         var lineBuilder = new System.Text.StringBuilder();
         var lineW = 0.0;
 
         foreach (var word in words)
         {
-            var ww = style.MeasureString(word);
+            var ww = style.LayoutWidth(word);
             if (lineBuilder.Length == 0)
             {
                 if (ww > maxWidth)
@@ -2845,7 +2845,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         foreach (var rune in word.EnumerateRunes())
         {
             var ch = rune.ToString();
-            var charW = style.MeasureString(ch);
+            var charW = style.LayoutWidth(ch);
             if (fragment.Length > 0 && fragmentW + charW > maxWidth)
             {
                 lines.Add(fragment.ToString());
@@ -2889,7 +2889,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     {
         var measured = new LongWordBreaks.Word(word.Length);
         foreach (var rune in word.EnumerateRunes())
-            measured.Add(rune, style.MeasureString(RuneString(rune)));
+            measured.Add(rune, style.LayoutWidth(RuneString(rune)));
         return measured;
     }
 }

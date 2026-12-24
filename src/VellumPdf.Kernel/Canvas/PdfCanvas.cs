@@ -74,6 +74,21 @@ public sealed partial class PdfCanvas
 
     private readonly List<TextEncodingWarning> _textEncodingWarnings = [];
 
+    // The selected font when it is Symbol or ZapfDingbats, else null. The font is part of the
+    // graphics state, so q saves it and Q restores it.
+    private Standard14? _symbolFont;
+    private Stack<Standard14?>? _savedSymbolFonts;
+
+    // The font of each warning that a symbol encoding raised, by its index in the list.
+    private Dictionary<int, Standard14>? _symbolWarnings;
+
+    internal Standard14? SymbolFontOfWarning(int index) =>
+        _symbolWarnings is not null && _symbolWarnings.TryGetValue(index, out var font) ? font : null;
+
+    // The font whose built-in encoding the next text is written in, or null for WinAnsiEncoding.
+    private Standard14? BuiltInEncodingFont =>
+        _page.Owner is { UseSymbolFontEncodings: true } ? _symbolFont : null;
+
     // Glyph-0 writes, created on the first one. The resource name is kept apart from _currentFont
     // because SetFontByName selects a font the canvas holds no resource object for.
     private NotdefGlyphTally? _notdef;
@@ -81,16 +96,18 @@ public sealed partial class PdfCanvas
     private static readonly IReadOnlyList<NotdefGlyphWarning> NoNotdefGlyphs = [];
 
     /// <summary>
-    /// Characters passed to <see cref="ShowText"/> that WinAnsiEncoding could not represent and
-    /// that were therefore substituted with '?' in the content stream. Empty when every character
-    /// shown so far is in WinAnsi. Reflects WinAnsi coverage for the 12 non-symbolic Standard-14
-    /// fonts; with a Symbol or ZapfDingbats font this list is not meaningful, since those fonts
-    /// use their own symbolic encoding rather than WinAnsi.
+    /// Characters passed to <see cref="ShowText"/> that the encoding of the text could not
+    /// represent and that were therefore substituted in the content stream. For text in
+    /// WinAnsiEncoding the substitute is '?'. With <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/> on, text in Symbol or ZapfDingbats is
+    /// checked against the font's built-in encoding, and the substitute is '?' or a space.
     /// </summary>
     /// <remarks>
     /// Only <see cref="ShowText"/> adds to this list. A glyph 0 written by
     /// <see cref="ShowGlyphs(System.ReadOnlySpan{ushort})"/> is listed in
     /// <see cref="NotdefGlyphs"/>.
+    /// <para>With <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/> off, this list is not meaningful for Symbol
+    /// or ZapfDingbats text: those fonts read the WinAnsi codes through their own encodings, so a
+    /// character missing from the list can still draw another glyph or none.</para>
     /// </remarks>
     public IReadOnlyList<TextEncodingWarning> TextEncodingWarnings => _textEncodingWarnings;
 
@@ -157,6 +174,7 @@ public sealed partial class PdfCanvas
     public PdfCanvas SaveState()
     {
         WriteOp("q"u8);
+        (_savedSymbolFonts ??= new()).Push(_symbolFont);
         if (++_qDepth > _limits.QDepth)
             _limits = _limits with { QDepth = _qDepth };
         return this;
@@ -165,6 +183,7 @@ public sealed partial class PdfCanvas
     public PdfCanvas RestoreState()
     {
         WriteOp("Q"u8);
+        if (_savedSymbolFonts is { Count: > 0 }) _symbolFont = _savedSymbolFonts.Pop();
         // A Q with no q to match does not lower the depth of the q operators that follow it.
         if (_qDepth > 0)
         {
@@ -695,6 +714,7 @@ public sealed partial class PdfCanvas
             Core.NameRules.ClaimForm(_usedFontForms, font.ResourceName, nameof(font), "font resource on this canvas");
         _usedFonts[font.ResourceName] = font;
         _currentFont = font;
+        _symbolFont = SymbolFontEncoding.IsSymbolFont(font.Font) ? font.Font : null;
         _currentFontResource = font.ResourceName;
         _currentFontSize = size;
         WriteEscapedName(font.ResourceName);
@@ -730,6 +750,7 @@ public sealed partial class PdfCanvas
         var sizeToken = N(size);
         Core.NameRules.RefuseNull(resourceName, nameof(resourceName));
         _currentFont = null;
+        _symbolFont = null;
         _currentFontResource = resourceName;
         WriteEscapedName(resourceName);
         JudgeName(resourceName, "Tf");
@@ -774,7 +795,9 @@ public sealed partial class PdfCanvas
                 "for embedded fonts set via SetFontByName.");
         ArgumentNullException.ThrowIfNull(text);
 
-        var w = _currentFont.MeasureString(text, _currentFontSize);
+        var w = BuiltInEncodingFont is { } symbol
+            ? SymbolFontEncoding.MeasureString(symbol, text, _currentFontSize)
+            : _currentFont.MeasureString(text, _currentFontSize);
         var xAdjusted = align switch
         {
             TextAlignment.Center => x - w / 2.0,
@@ -917,6 +940,12 @@ public sealed partial class PdfCanvas
     /// U+00A0, which is wider than a real narrow space; a Standard-14 font cannot draw a narrower
     /// one. <see cref="Fonts.Standard14Metrics"/> measures them the same way, so the width measured
     /// for a string is the width drawn.
+    /// <para><b>Symbol and ZapfDingbats</b> are written in their built-in encodings when
+    /// <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/> is on and the font was selected with
+    /// <see cref="SetFont"/> on a page of that document; the paragraphs above about WinAnsi do not
+    /// apply then. With the setting off, <b>do not pass</b> them text: the codes written are
+    /// WinAnsiEncoding's, which these fonts read as other glyphs or none. The first text shown in
+    /// either font fixes the setting for the document.</para>
     /// <para><b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no text to write).</para>
     /// <para>A file with a PDF/A-2 claim holds a shown string over 32,767 bytes as several <c>Tj</c> operators (ISO
     /// 19005-2, 6.1.13), except in content bytes a caller sets (<see cref="Document.PdfPage.ContentBytes"/>).</para>
@@ -925,39 +954,53 @@ public sealed partial class PdfCanvas
     public PdfCanvas ShowText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        if (_symbolFont is not null && text.Length > 0)
+            _page.Owner?.NoteSymbolFontUse();
+
+        var builtIn = BuiltInEncodingFont;
         var bytes = new byte[text.Length];
         for (var i = 0; i < text.Length; i++)
         {
-            if (WinAnsiEncoding.TryGetByteWithSpaceFallback(text[i], out var b))
+            byte b;
+            if (builtIn is { } symbol
+                    ? SymbolFontEncoding.TryGetCode(symbol, text[i], out b)
+                    : WinAnsiEncoding.TryGetByteWithSpaceFallback(text[i], out b))
             {
                 bytes[i] = b;
                 continue;
             }
 
-            bytes[i] = (byte)'?'; // defensible fallback for non-WinAnsi glyphs
+            // '?' for WinAnsi and Symbol; a space for ZapfDingbats.
+            var replacement = builtIn is { } font ? SymbolFontEncoding.Replacement(font) : (byte)'?';
+            bytes[i] = replacement;
 
             // One warning per Unicode scalar, not per UTF-16 code unit. Reporting a surrogate half
             // as a CodePoint stated something that cannot be true — a surrogate is not a code point.
             //
-            // The byte output is deliberately unchanged: still one '?' per code unit, so an astral
-            // character still occupies two bytes. Collapsing it to one would alter the width a
-            // caller already measured for the string and shift laid-out text.
+            // The byte output is deliberately unchanged: still one replacement per code unit, so an
+            // astral character still occupies two bytes. Collapsing it to one would alter the width
+            // a caller already measured for the string and shift laid-out text.
+            Rune reported;
             if (Rune.TryCreate(text[i], out var scalar))
             {
-                _textEncodingWarnings.Add(new TextEncodingWarning(scalar));
+                reported = scalar;
             }
             else if (i + 1 < text.Length && Rune.TryCreate(text[i], text[i + 1], out var astral))
             {
-                _textEncodingWarnings.Add(new TextEncodingWarning(astral));
-                bytes[i + 1] = (byte)'?'; // the low surrogate's own byte, written here since it is skipped
+                reported = astral;
+                bytes[i + 1] = replacement; // the low surrogate's own byte, written here since it is skipped
                 i++;
             }
             else
             {
                 // An unpaired surrogate: not a scalar at all, so it is reported as U+FFFD rather
                 // than as a number that no Unicode character has.
-                _textEncodingWarnings.Add(new TextEncodingWarning(Rune.ReplacementChar));
+                reported = Rune.ReplacementChar;
             }
+
+            if (builtIn is { } encoded)
+                (_symbolWarnings ??= new())[_textEncodingWarnings.Count] = encoded;
+            _textEncodingWarnings.Add(new TextEncodingWarning(reported));
         }
         WriteShownString(bytes);
         _ops.Write(" Tj\n"u8);

@@ -45,7 +45,11 @@ public sealed class TextStyle
     /// selected on a page, which an empty table cell or list item with this style also does.
     /// <see cref="FallbackFonts"/> names the fonts that draw a character this font has no glyph
     /// for.
-    /// <para><see cref="Standard14.Symbol"/> and <see cref="Standard14.ZapfDingbats"/> measure
+    /// <para><see cref="MeasureString"/> returns 0 for every character of
+    /// <see cref="Standard14.Symbol"/> and <see cref="Standard14.ZapfDingbats"/>. A layout with
+    /// <see cref="VellumPdf.Layout.Document.UseSymbolFontEncodings"/> on uses the fonts' widths
+    /// all the same, and the rest of this paragraph does not apply to it. With the setting off,
+    /// which is the default, the two measure
     /// every character as zero width at any finite size (#470). A paragraph set wholly in either
     /// font is therefore never wrapped. A centred or right-aligned line set wholly in either font
     /// is placed as if it had no width. A justified line holding text in either font can run past
@@ -618,4 +622,9 @@ public sealed class TextStyle
     /// </exception>
     public double MeasureString(string text) =>
         _fallbackFonts.Length == 0 ? FontRef.MeasureString(text, FontSize) : FontPieces.Measure(this, text);
+
+    // MeasureString as the layout of the current document needs it: a symbol font has a width when
+    // the document writes it in its built-in encoding. A chain cannot start with a symbol font.
+    internal double LayoutWidth(string text) =>
+        _fallbackFonts.Length == 0 ? FontRef.LayoutWidth(text, FontSize) : FontPieces.Measure(this, text);
 }

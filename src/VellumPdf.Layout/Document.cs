@@ -243,6 +243,38 @@ public sealed class Document : IDisposable
     public bool StrictDiagnostics { get; set; }
 
     /// <summary>
+    /// Whether text in Symbol and ZapfDingbats is written in each font's built-in encoding (ISO
+    /// 32000-2:2020, Annex D.5 and D.6) and laid out with the font's widths. Off by default: such
+    /// text is then written in WinAnsiEncoding codes, which these fonts read as other glyphs or
+    /// none, and it measures 0, so it is never wrapped. This is
+    /// <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/> of the underlying
+    /// document, which says which characters each font takes.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A change is refused once the document has used either font</b>, with
+    /// <see cref="InvalidOperationException"/>, because one file would hold text in two encodings.
+    /// Set it before the first save or signing preparation.</para>
+    /// <para>When on, line breaks and page counts change, because the text now has width. A
+    /// character a font does not have is replaced and reported as
+    /// <see cref="LayoutDiagnosticCode.UnencodableCharacter"/>, so
+    /// <see cref="StrictDiagnostics"/> refuses the save. A list marker the font has is drawn with
+    /// it; for a marker it does not have, see <see cref="Elements.ListElement"/>. The number or letter of a numbered
+    /// list is text like any other, and ZapfDingbats has neither digits nor letters.</para>
+    /// <para><see cref="Core.TextStyle.MeasureString"/> and
+    /// <see cref="Core.FontReference.MeasureString"/> have no document and keep returning 0 for
+    /// both fonts. A renderer of your own that measures with them gets 0 during a layout too.</para>
+    /// <para>These fonts are not embedded in either setting, so under a PDF/A or PDF/UA-1 claim
+    /// they are reported as <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The value differs from the current one and the
+    /// document has already used Symbol or ZapfDingbats.</exception>
+    public bool UseSymbolFontEncodings
+    {
+        get => _pdf.UseSymbolFontEncodings;
+        set => _pdf.UseSymbolFontEncodings = value;
+    }
+
+    /// <summary>
     /// Running bands whose text was cut to fit the content box, from the last save that succeeded.
     /// At most one report per band and kind, each naming the page that lost the most. Empty when no
     /// band was cut, or when no band was set.

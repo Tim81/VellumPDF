@@ -358,6 +358,60 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
+    /// Whether text in <see cref="Standard14.Symbol"/> and <see cref="Standard14.ZapfDingbats"/> is
+    /// written in each font's built-in encoding (ISO 32000-2:2020, Annex D.5 and D.6) and measured
+    /// with the font's widths. Off by default: such text is then written in WinAnsiEncoding codes,
+    /// which these fonts read as other glyphs or none, and it measures 0.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A change is refused once the document has used either font</b>: after
+    /// <see cref="UseFont(Standard14)"/> returned one, or a canvas on a page of this document showed
+    /// text in one. The setter throws <see cref="InvalidOperationException"/>, because one file
+    /// would hold text in two encodings. Setting the value it already has is accepted.</para>
+    /// <para>When on, pass the Unicode character: <c>"\u03B1"</c> draws alpha in Symbol, where
+    /// <c>"a"</c> did before. <c>"abg"</c>, which drew alpha, beta, gamma, is now three characters
+    /// Symbol does not have. The characters taken are those of the Adobe Glyph List names in Annex
+    /// D.5, and of the ZapfDingbats glyph list for D.6; for Symbol also U+0394, U+03A9, U+03BC and
+    /// U+002D, for the delta, omega, mu and minus glyphs. A reader that extracts the text gets the
+    /// glyph list's character, not the alias. U+F020 to U+F0FF name a code directly, U+F000 plus the
+    /// code, when the font has a glyph there; this is the only way to reach the 14 ZapfDingbats
+    /// glyphs at codes 0x80 to 0x8D, which Annex D.6 does not list.</para>
+    /// <para>Every other character is replaced, by <c>?</c> in Symbol and by a space in
+    /// ZapfDingbats, one byte per UTF-16 code unit, and listed in
+    /// <see cref="VellumPdf.Canvas.PdfCanvas.TextEncodingWarnings"/>.</para>
+    /// <para>Text shown after <see cref="VellumPdf.Canvas.PdfCanvas.SetFontByName"/> is written in
+    /// WinAnsiEncoding, because the canvas does not know which font the name stands for. The marks
+    /// of check boxes and radio buttons are the same in both settings.
+    /// <see cref="Standard14Metrics.GetWidth"/> and <see cref="Standard14Metrics.MeasureString"/>
+    /// have no document and keep returning 0 for both fonts.</para>
+    /// <para>These fonts are not embedded in either setting, so a file that uses one does not
+    /// conform to a PDF/A or PDF/UA claim.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The value differs from the current one and the
+    /// document has already used Symbol or ZapfDingbats.</exception>
+    public bool UseSymbolFontEncodings
+    {
+        get => _useSymbolFontEncodings;
+        set
+        {
+            if (value == _useSymbolFontEncodings) return;
+            if (_symbolFontUsed)
+                throw new InvalidOperationException(
+                    "UseSymbolFontEncodings cannot be changed to " + (value ? "true" : "false")
+                    + ": this document has already used Symbol or ZapfDingbats, and one file would then hold "
+                    + "text in two encodings, WinAnsiEncoding and the fonts' built-in ones (ISO 32000-2:2020, "
+                    + "Annex D.5 and D.6). Set the property before the first use of either font. The document "
+                    + "is unchanged and can still be saved.");
+            _useSymbolFontEncodings = value;
+        }
+    }
+
+    private bool _useSymbolFontEncodings;
+    private bool _symbolFontUsed;
+
+    internal void NoteSymbolFontUse() => _symbolFontUsed = true;
+
+    /// <summary>
     /// Returns a <see cref="PdfFontResource"/> for a Standard-14 font, creating
     /// and caching one with an auto-assigned resource name (F1, F2, …) on first call.
     /// </summary>
@@ -365,8 +419,13 @@ public sealed partial class PdfDocument : IDisposable
     {
         if (!_fontCache.TryGetValue(font, out var res))
         {
-            res = new Fonts.PdfFontResource(font, $"F{++_fontCounter}");
+            var symbol = Fonts.SymbolFontEncoding.IsSymbolFont(font);
+            res = new Fonts.PdfFontResource(font, $"F{++_fontCounter}")
+            {
+                BuiltInEncoding = symbol && UseSymbolFontEncodings,
+            };
             _fontCache[font] = res;
+            if (symbol) NoteSymbolFontUse();
         }
         return res;
     }
