@@ -112,6 +112,29 @@ public sealed partial class WordSpaceTests
         Assert.Equal([Span("Lilith ")], Replacements(bytes));
     }
 
+    // A space that opens a replaced run is part of what its value stands for, so it does not move
+    // into the word before (ISO 19005-2, 6.7.3.2 stays open there).
+    [Fact]
+    public void TheSpaceThatOpensAReplacedRunOfACell_staysInItsSequence()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, true, 400, (d, s) => d.Add(Table(s, 200,
+            new Cell([new TextRun("see", s), Replaced(" " + Symbol, Bigger(s), " Lilith")]))));
+
+        Assert.Equal(["see", " " + Symbol + " "], Strings(bytes));
+        Assert.Equal([Span(" Lilith ")], Replacements(bytes));
+    }
+
+    // The space a replaced run takes from the run after it is inside its sequence, and its value.
+    [Fact]
+    public void AReplacedRunOfACell_thatTakesTheNextSpace_endsItsValueInIt()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, true, 400, (d, s) => d.Add(Table(s, 200,
+            new Cell([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", Bigger(s))]))));
+
+        Assert.Equal([Symbol + " ", "rises "], Strings(bytes));
+        Assert.Equal([Span("Lilith ")], Replacements(bytes));
+    }
+
     [Fact]
     public void AHeading_givesTheReplacementToItsBookmarkAndItsContentsLine()
     {

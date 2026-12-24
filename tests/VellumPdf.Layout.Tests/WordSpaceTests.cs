@@ -62,6 +62,7 @@ public sealed partial class WordSpaceTests
         var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
         doc.Add(new Paragraph(MatrixText, style) { Alignment = HorizontalAlignment.Justify });
         doc.Add(Table(style, 70, new Cell("one two")));
+        doc.Add(new Preformatted("x y", style));
         return doc;
     }
 
@@ -69,7 +70,7 @@ public sealed partial class WordSpaceTests
     // The content of an encrypted file is not read here: it is built before it is encrypted.
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
-    public Task AWrappedParagraphAndACell_endTheirWordsWithSpacesInATaggedFileOnly(
+    public Task AParagraphACellAndABlock_endTheirWordsWithSpacesInATaggedFileOnly(
         PdfConformance claim, SaveCall call, SaveSettings settings) =>
         SaveMatrix.RunLayout(Wrapped, claim, call, settings, outcome =>
         {
@@ -83,14 +84,39 @@ public sealed partial class WordSpaceTests
             var text = string.Concat(Strings(outcome.Bytes));
             if (claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1)
             {
-                Assert.Equal(MatrixText + " one two ", text);
+                Assert.Equal(MatrixText + " one two x y ", text);
             }
             else
             {
-                Assert.Equal((MatrixText + "onetwo").Replace(" ", ""), text.Replace(" ", ""));
-                Assert.EndsWith("lambda muone two", text, StringComparison.Ordinal);
+                Assert.Equal((MatrixText + "onetwoxy").Replace(" ", ""), text.Replace(" ", ""));
+                Assert.EndsWith("lambda muone twox y", text, StringComparison.Ordinal);
             }
         });
+
+    // #687: a text placed with 2.3.3's split keeps that split's words and lines. In a tagged file
+    // each line ends in a space, and no space moves, because the style has no fallback chain.
+    [Fact]
+    public void ATextPlacedWithThe233Split_showsThatSplitsLinesEachWithItsSpace()
+    {
+        var document = PlacementLoopSupport.NewPdf();
+        document.Conformance = PdfConformance.PdfA2a;
+        document.Tagged = true;
+        document.Language = "en-US";
+        document.Info.Title = "Word spaces";
+        var style = new TextStyle { FontRef = document.UseTrueTypeFont(DejaVuBytes), FontSize = 10, Leading = 12 };
+        var renderer = new DocumentRenderer(document, new PdfRectangle(0, 0, 47, 33), new EdgeInsets(10))
+        {
+            ContinuationLimit = 25,
+        };
+        // A figure space holds "a a" together in this version's split, which then draws 30 lines.
+        var text = string.Join(" ", Enumerable.Repeat("a\u2007a", 30));
+        renderer.Add(new ParagraphRenderer(new Paragraph(text, style) { Margins = EdgeInsets.Zero }));
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        Assert.True(renderer.SplitProbes > 0, "the paragraph is split as 2.3.3 split it");
+        Assert.Equal(Enumerable.Repeat("a a a ", 20), Strings(pdf));
+    }
 
     private static TextStyle Bigger(TextStyle s) => new() { FontRef = s.FontRef, FontSize = 14 };
 
@@ -176,6 +202,10 @@ public sealed partial class WordSpaceTests
             (d, s) => d.Add(Table(s, 150, new Cell("alpha "))),
             ["alpha "],
             ["alpha "]),
+        ["preformatted"] = (400,
+            (d, s) => d.Add(new Preformatted("alpha beta\n  return x;  \n\nend", s)),
+            ["alpha beta", "  return x;  ", "end"],
+            ["alpha beta ", "  return x;  ", "end "]),
     };
 
     // One row of the given cells, each column as wide as given.
@@ -226,6 +256,19 @@ public sealed partial class WordSpaceTests
         var strings = Strings(bytes);
         Assert.True(strings.Count > 3, string.Join('|', strings));
         Assert.Equal("supercalifragilisticexpialidocious next ", string.Concat(strings));
+    }
+
+    // The wrap marks each piece but the last as continued, and only the last gets the space. The
+    // continuation mark is a path, so it shows no string.
+    [Fact]
+    public void AWrappedPreformattedLineGetsItsSpaceAfterTheLastPieceOnly()
+    {
+        var line = string.Concat(Enumerable.Repeat("abcdefghij", 6));
+        var bytes = Render(PdfConformance.PdfA2a, false, 110, (d, s) => d.Add(new Preformatted(line, s)));
+
+        var strings = Strings(bytes);
+        Assert.True(strings.Count > 3, string.Join('|', strings));
+        Assert.Equal(line + " ", string.Concat(strings));
     }
 
     // A cut after a forced line break: the marks of a later part count from its first line.
@@ -412,17 +455,274 @@ public sealed partial class WordSpaceTests
         Assert.Equal(["20", "\u2103", " "], strings);
     }
 
-    // The words are two glyphs of Liberation Mono and one of DejaVu Sans, so the glyph counts tell the
-    // strings apart.
-    [Fact(Skip = "Gap #588: inside a line, the space after a word that ends in a fallback font is shown in the "
-        + "primary font, where its width is the one the line was laid out with.")]
-    public void TheSpaceAfterAFallbackWordInsideALineStandsInItsString()
+    // Under PDF/A-2a a word has its space in its own string (ISO 19005-2, 6.7.3.2). Without that
+    // claim the space after a fallback word starts the next string, as it did. The words are two
+    // glyphs of Liberation Mono and one of DejaVu Sans, so the glyph counts tell the strings apart.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, new[] { 2, 2, 2, 2 })]
+    [InlineData(PdfConformance.PdfUA1, new[] { 2, 1, 3, 2 })]
+    [InlineData(PdfConformance.None, new[] { 2, 1, 3, 2 })]
+    public void TheSpaceAfterAFallbackWordInsideALine(PdfConformance claim, int[] glyphs)
     {
-        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) => d.Add(new Paragraph("20\u2103 30\u2103",
+        var bytes = Render(claim, true, 400, (d, s) => d.Add(new Paragraph("20\u2103 30\u2103",
             new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
 
-        Assert.Equal([2, 2, 2, 2], ShowLines(bytes).Select(l => (l.Length - 5) / 4));
+        Assert.Equal(glyphs, GlyphCounts(bytes));
     }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, false, new[] { 2, 2, 3 })]
+    [InlineData(PdfConformance.PdfA2a, true, new[] { 2, 2, 3 })]
+    [InlineData(PdfConformance.None, false, new[] { 2, 1, 4 })]
+    [InlineData(PdfConformance.None, true, new[] { 2, 1, 4 })]
+    public void TheSpaceAfterAFallbackWordInsideACellLine(PdfConformance claim, bool runs, int[] glyphs)
+    {
+        var bytes = Render(claim, true, 400, (d, s) =>
+        {
+            var style = new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] };
+            d.Add(Table(style, 200, runs ? new Cell([new TextRun("20\u2103 30", style)]) : new Cell("20\u2103 30") { Style = style }));
+        });
+
+        Assert.Equal(glyphs, GlyphCounts(bytes));
+    }
+
+    private static IEnumerable<int> GlyphCounts(byte[] pdf) => ShowLines(pdf).Select(l => (l.Length - 5) / 4);
+
+    // The runs of a cell keep a space in the run that holds it. Only the first of several moves, and
+    // a run that was one space shows no string. No string here reads back with a doubled space that
+    // the text did not have.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, new[] { "alpha", " beta" }, new[] { "alpha ", "beta " })]
+    [InlineData(PdfConformance.PdfA2a, new[] { "alpha", "  beta" }, new[] { "alpha ", " beta " })]
+    [InlineData(PdfConformance.PdfA2a, new[] { "alpha", " ", "beta" }, new[] { "alpha ", "beta " })]
+    [InlineData(PdfConformance.PdfA2a, new[] { "alpha ", "beta" }, new[] { "alpha ", "beta " })]
+    [InlineData(PdfConformance.PdfA2a, new[] { "alpha ", " beta" }, new[] { "alpha ", " beta " })]
+    [InlineData(PdfConformance.PdfA2a, new[] { "al", "pha" }, new[] { "al", "pha " })]
+    [InlineData(PdfConformance.PdfUA1, new[] { "alpha", " beta" }, new[] { "alpha", " beta " })]
+    [InlineData(PdfConformance.None, new[] { "alpha", " beta" }, new[] { "alpha", " beta " })]
+    public void TheSpaceAtARunBoundaryOfACell(PdfConformance claim, string[] runs, string[] expected)
+    {
+        var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 200,
+            new Cell([.. runs.Select((r, i) => new TextRun(r, i % 2 == 0 ? s : Bigger(s)))]))));
+
+        Assert.Equal(expected, Strings(bytes));
+    }
+
+    // In a paragraph the wrap already leaves the space with the string before the boundary.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void TheSpaceAtARunBoundaryOfAParagraphEndsTheStringBefore(PdfConformance claim)
+    {
+        var bytes = Render(claim, true, 400, (d, s) =>
+        {
+            var paragraph = new Paragraph("alpha", s);
+            paragraph.Add(" beta", Bigger(s));
+            d.Add(paragraph);
+        });
+
+        Assert.Equal(["alpha ", "beta "], Strings(bytes));
+    }
+
+    // The next run starts where it did: one space of its own style further on than without the claim.
+    [Theory]
+    [InlineData(HorizontalAlignment.Left)]
+    [InlineData(HorizontalAlignment.Center)]
+    [InlineData(HorizontalAlignment.Right)]
+    public void TheRunAfterAMovedSpaceStaysWhereItWas(HorizontalAlignment alignment)
+    {
+        var space = 0.0;
+        void Add(Document d, TextStyle s)
+        {
+            space = Bigger(s).MeasureString(" ");
+            d.Add(Table(s, 200, new Cell([new TextRun("alpha", s), new TextRun(" beta", Bigger(s))]) { Alignment = alignment }));
+        }
+
+        var moved = Matrices(Render(PdfConformance.PdfA2a, true, 400, Add));
+        var kept = Matrices(Render(PdfConformance.None, true, 400, Add));
+
+        Assert.Equal(kept[0], moved[0]);
+        Assert.Equal(kept[1].X + space, moved[1].X, 3);
+        Assert.Equal(kept[1].Y, moved[1].Y);
+    }
+
+    private static List<(double X, double Y)> Matrices(byte[] pdf) =>
+        [.. PdfTestUtil.DecompressAllFlatStreams(pdf).Split('\n').Select(l => l.TrimEnd('\r').Split(' ')).Where(l => l[^1] == "Tm")
+            .Select(l => (double.Parse(l[4], CultureInfo.InvariantCulture), double.Parse(l[5], CultureInfo.InvariantCulture)))];
+
+    // The text after a moved space starts where it did: at the width of the line up to it, in the
+    // fonts it was measured in. PDF/UA-1 moves nothing and shows the line with one text matrix. A
+    // chain needs an embedded primary under a claim.
+    [Fact]
+    public void TheTextAfterAMovedSpaceDoesNotMove()
+    {
+        double first = 0.0, second = 0.0;
+        void Add(Document d, TextStyle s)
+        {
+            var style = new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] };
+            first = style.MeasureString("20\u2103 ");
+            second = style.MeasureString("20\u2103 30\u2103 ");
+            d.Add(new Paragraph("20\u2103 30\u2103 40", style));
+        }
+
+        var moved = Matrices(Render(PdfConformance.PdfA2a, true, 400, Add));
+        var kept = Assert.Single(Matrices(Render(PdfConformance.PdfUA1, true, 400, Add)));
+
+        Assert.Equal(3, moved.Count);
+        Assert.Equal(kept, moved[0]);
+        Assert.Equal(kept.X + first, moved[1].X, 3);
+        Assert.Equal(kept.X + second, moved[2].X, 3);
+        Assert.All(moved, m => Assert.Equal(kept.Y, m.Y));
+    }
+
+    // A word in a font without a space glyph takes none: it would be glyph 0 (ISO 19005-2, 6.2.11.8).
+    [Fact]
+    public void AWordOfACellInAFontWithoutASpaceTakesNoneFromTheNextRun()
+    {
+        var nospace = WithoutSpace(DejaVuBytes);
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) => d.Add(Table(s, 200, new Cell(
+            [new TextRun("alpha", new TextStyle { FontRef = d.UseTrueTypeFont(nospace), FontSize = 10 }), new TextRun(" beta", s)]))));
+
+        Assert.Equal(["alpha", " beta "], Strings(bytes));
+    }
+
+    // The same where the word ends in a fallback font without a space: the last font of the chain
+    // decides, in a cell line of two runs and inside a paragraph line.
+    [Theory]
+    [InlineData(false, new[] { 2, 1, 5 })]
+    [InlineData(true, new[] { 2, 1, 4 })]
+    public void AFallbackWordWithoutASpaceGlyphTakesNoneInsideALine(bool cell, int[] glyphs)
+    {
+        var nospace = WithoutSpace(DejaVuBytes);
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, _) =>
+        {
+            var mono = d.UseTrueTypeFont(LiberationMonoBytes);
+            var chained = new TextStyle { FontRef = mono, FontSize = 10, FallbackFonts = [d.UseTrueTypeFont(nospace)] };
+            if (cell)
+                d.Add(Table(chained, 200, new Cell([new TextRun("20\u2103", chained), new TextRun(" 30", new TextStyle { FontRef = mono, FontSize = 12 })])));
+            else
+                d.Add(new Paragraph("20\u2103 300", chained));
+        });
+
+        Assert.Equal(glyphs, GlyphCounts(bytes));
+    }
+
+    // The link box of a run whose space moved, a one-run colour and a table drawn twice.
+    [Fact]
+    public void TheLinkBoxOfARunWhoseSpaceMovedIsTheBoxOfTheWholeRun()
+    {
+        string[] Boxes(PdfConformance claim)
+        {
+            var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 200, new Cell(
+                [new TextRun("alpha", s), new TextRun(" beta", new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/a" })]))));
+            var objects = System.Text.Encoding.Latin1.GetString(bytes) + PdfTestUtil.DecompressAllFlatStreams(bytes);
+            return [.. Regex.Matches(objects, @"/Rect ?\[[^\]]*\]").Select(m => m.Value)];
+        }
+
+        var kept = Boxes(PdfConformance.None);
+        Assert.Single(kept);
+        Assert.Equal(kept, Boxes(PdfConformance.PdfA2a));
+    }
+
+    [Fact]
+    public void ARunOfOneMovedSpaceWritesNoColourOfItsOwn()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) => d.Add(Table(s, 200, new Cell(
+            [new TextRun("alpha", s), new TextRun(" ", new TextStyle { FontRef = s.FontRef, FontSize = 10, Color = new ColorRgb(1, 0, 0) }), new TextRun("beta", s)]))));
+
+        Assert.Equal(["alpha ", "beta "], Strings(bytes));
+        Assert.DoesNotContain("1 0 0 rg", PdfTestUtil.DecompressAllFlatStreams(bytes), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATableDrawnTwiceMovesItsSpaceBothTimes()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+        {
+            var table = Table(s, 200, new Cell([new TextRun("alpha", s), new TextRun(" beta", Bigger(s))]));
+            d.Add(table);
+            d.Add(table);
+        });
+
+        Assert.Equal(["alpha ", "beta ", "alpha ", "beta "], Strings(bytes));
+    }
+
+    // Preformatted text in Liberation Mono at 10 pt: a column is 6 pt, and on a page 110 pt wide a
+    // wrapped line holds ten columns and the mark. Under PDF/A-2a a cut just before a space leaves
+    // that space at the end of the cut line, one space only. Other files are written as they were.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, false, "abcdefghij klmnopqrst uvwxyz", new[] { "abcdefghij ", "klmnopqrs", "t uvwxyz " })]
+    [InlineData(PdfConformance.PdfUA1, false, "abcdefghij klmnopqrst uvwxyz", new[] { "abcdefghij", " klmnopqrs", "t uvwxyz " })]
+    [InlineData(PdfConformance.PdfA2b, true, "abcdefghij klmnopqrst uvwxyz", new[] { "abcdefghij", " klmnopqrs", "t uvwxyz " })]
+    [InlineData(PdfConformance.PdfA2b, false, "abcdefghij klmnopqrst uvwxyz", new[] { "abcdefghij", " klmnopqrs", "t uvwxyz" })]
+    [InlineData(PdfConformance.None, false, "abcdefghij klmnopqrst uvwxyz", new[] { "abcdefghij", " klmnopqrs", "t uvwxyz" })]
+    [InlineData(PdfConformance.PdfA2a, false, "abcdefghij  klm", new[] { "abcdefghij ", " klm " })]
+    [InlineData(PdfConformance.PdfUA1, false, "abcdefghij  klm", new[] { "abcdefghij", "  klm " })]
+    [InlineData(PdfConformance.PdfA2a, false, "abcdefghij  ", new[] { "abcdefghij ", " " })]
+    [InlineData(PdfConformance.PdfA2a, false, "abcdefghi  klm", new[] { "abcdefghi ", " klm " })]
+    public void APreformattedLineCutBeforeASpaceKeepsItInTheWordsString(PdfConformance claim, bool tagged, string text, string[] expected)
+    {
+        var bytes = Render(claim, tagged, 110, (d, _) => d.Add(new Preformatted(text, Mono(d))));
+
+        Assert.Equal(expected, Strings(bytes));
+    }
+
+    // The line after the cut starts one space further on, and the marker stays where it was.
+    [Fact]
+    public void TheLineAfterACutBeforeASpaceStartsAfterTheSpace()
+    {
+        void Add(Document d, TextStyle s) => d.Add(new Preformatted("abcdefghij klm", Mono(d)));
+        var moved = Render(PdfConformance.PdfA2a, true, 110, Add);
+        var kept = Render(PdfConformance.PdfUA1, true, 110, Add);
+
+        Assert.Equal(Matrices(kept)[0], Matrices(moved)[0]);
+        Assert.Equal(Matrices(kept)[1].X + 6, Matrices(moved)[1].X, 3);
+        Assert.Equal(Matrices(kept)[1].Y, Matrices(moved)[1].Y);
+        Assert.Equal(PathLines(kept), PathLines(moved));
+    }
+
+    // Thirty lines of 12 pt fit the 360 pt of a page, so the cut before the space is the last thing
+    // on the first page and the space would have started the second.
+    [Fact]
+    public void ACutBeforeASpaceAtAPageEndKeepsTheSpaceOnTheFirstPage()
+    {
+        var text = string.Concat(Enumerable.Repeat("x\n", 29)) + "abcdefghij klm";
+        var bytes = Render(PdfConformance.PdfA2a, false, 110, (d, _) => d.Add(new Preformatted(text,
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, Leading = 12 })));
+
+        Assert.Equal([.. Enumerable.Repeat("x ", 29), "abcdefghij ", "klm "], Strings(bytes));
+        Assert.Equal(26, Matrices(bytes)[^1].X, 3);
+    }
+
+    // The library splits a line into strings of 4,096 scalars, well under the limit of 32,767 bytes
+    // (ISO 32000-1, Annex C). Under PDF/A-2a a space that would start the next one goes with the word.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, " b", new[] { 4097, 2 })]
+    [InlineData(PdfConformance.PdfUA1, " b", new[] { 4096, 3 })]
+    [InlineData(PdfConformance.PdfA2a, "", new[] { 4097 })]
+    [InlineData(PdfConformance.PdfUA1, "", new[] { 4096, 1 })]
+    public void TheSplitOfALongPreformattedLineKeepsASpaceWithItsWord(PdfConformance claim, string tail, int[] glyphs)
+    {
+        var bytes = Render(claim, true, 400, (d, _) => d.Add(new Preformatted(new string('a', 4096) + tail,
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 0.01 })));
+
+        Assert.Equal(glyphs, GlyphCounts(bytes));
+    }
+
+    // The string of 4,096 scalars that ends in a space takes no second one.
+    [Fact]
+    public void ASplitBetweenTwoSpacesMovesNone()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, true, 400, (d, _) => d.Add(new Preformatted(new string('a', 4095) + "  b",
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 0.01 })));
+
+        Assert.Equal([4096, 3], GlyphCounts(bytes));
+    }
+
+    private static TextStyle Mono(Document d) => new() { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10 };
+
+    private static List<string> PathLines(byte[] pdf) =>
+        [.. PdfTestUtil.DecompressAllFlatStreams(pdf).Split('\n').Where(l => l.EndsWith(" m", StringComparison.Ordinal) || l.EndsWith(" l", StringComparison.Ordinal))];
 
     // Counted rather than timed: an untagged paragraph adds no string, and a tagged one adds one for
     // each of its lines. Save lays out and draws on the calling thread.
@@ -448,20 +748,6 @@ public sealed partial class WordSpaceTests
             d.Add(new Paragraph("aaaa aaaa aaaa aaaa aaaa", s) { Alignment = HorizontalAlignment.Justify }));
 
         Assert.Equal(expected, ParagraphRenderer.WordSpacesAdded - before);
-    }
-
-    [Fact(Skip = "Gap #588: a table cell keeps a space in the run that holds it, so a word whose space starts "
-        + "the next run has none in its string.")]
-    public void TheSpaceAtARunBoundaryOfACellStandsInTheWordsString()
-    {
-        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
-        {
-            var table = new TableElement { DefaultCellStyle = s }.SetColumnWidths(200);
-            table.AddRow().AddCell(new Cell([new TextRun("alpha", s), new TextRun(" beta", new TextStyle { FontRef = s.FontRef, FontSize = 12 })]));
-            d.Add(table);
-        });
-
-        Assert.Equal(["alpha ", "beta "], Strings(bytes));
     }
 
     // Without a space glyph anywhere the space would be glyph 0 (ISO 19005-2, 6.2.11.8).
