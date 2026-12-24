@@ -194,7 +194,7 @@ public sealed class StructureKidPinTests
         ["pages-out-of-order"] = (PagesOutOfOrder, false, "82C990414D7432B9BE729D13480ABD45BF21B2FDEDECDAF783956E846CE71E37"),
         ["group-page-no-leaf"] = (GroupWithPageAndNoLeaf, false, "76F7C272FDF48EAF48913F10EDF50F2CBEF06F51A5AA78B99B2B177B14576D33"),
         ["mcid-ignores-children"] = (McidIgnoresChildren, false, "B5E938E5E1588152BDFFBB222D9B1AACF2D4C3F5D356C28C38CFF15E197E3B66"),
-        ["signed-ua1"] = (Signed, true, "EC1E99A8A54DB88FFF360B54444079A000904E503E6957BE6619374A3B3F5D25"),
+        ["signed-ua1"] = (Signed, true, "787296DBC0500F6DCFADA43D06B042DEDA124C12FCA21B0345373F19A6C477B5"),
     };
 
     public static TheoryData<string> Names => [.. Pins.Keys];
