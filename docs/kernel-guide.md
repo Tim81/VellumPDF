@@ -653,6 +653,20 @@ Fonts must be embedded for PDF/A compliance.  Standard-14 fonts are **not**
 embedded and will cause a preflight failure; use `doc.UseTrueTypeFont` for
 conforming documents.
 
+A form field has a font of its own. Under a PDF/A or PDF/UA-1 claim a text
+field, choice field or push button that shows text is refused at the save
+unless `doc.SetFormFont` gave the form a font:
+
+```csharp
+doc.Conformance = PdfConformance.PdfA2b;
+doc.SetFormFont(File.ReadAllBytes("MyFont.ttf"));   // TrueType outlines
+var page = doc.AddPage();
+doc.AddTextField(page, "name", new PdfRectangle(72, 700, 272, 720), "Ada");
+```
+
+The font is written whole, so that a viewer can draw text typed into a field.
+Check boxes, radio buttons and empty fields need no font.
+
 ---
 
 ## 9. Deterministic output

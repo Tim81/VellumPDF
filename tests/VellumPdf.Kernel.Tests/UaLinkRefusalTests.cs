@@ -66,6 +66,25 @@ public sealed class UaLinkRefusalTests
         return message;
     }
 
+    // Setting Conformance to None, which the link's message offers, saves no text that the form font cannot draw, so
+    // that refusal comes first.
+    [Theory]
+    [MemberData(nameof(Paths))]
+    public void FormTextTheFontCannotDrawIsRefusedBeforeAnUntaggedLink(string path)
+    {
+        var d = With(Link(contents: null));
+        d.AddTextField(d.Pages[0], "f", Box(600), "\u4E2D");
+
+        foreach (var claim in new[] { PdfConformance.PdfUA1, PdfConformance.None })
+        {
+            d.Conformance = claim;
+            var destination = new MemoryStream();
+            var refusal = Assert.Throws<ArgumentException>(() => Write(path, d, destination));
+            Assert.Contains("U+4E2D", refusal.Message, StringComparison.Ordinal);
+            Assert.Equal(0, destination.Length);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Paths))]
     public void AnUnreferencedLinkIsRefused_andTheDocumentSavesOnceItIsReferenced(string path)
