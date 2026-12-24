@@ -93,6 +93,31 @@ public sealed partial class WordSpaceTests
             }
         });
 
+    // #687: a text placed with 2.3.3's split keeps that split's words and lines. In a tagged file
+    // each line ends in a space, and no space moves, because the style has no fallback chain.
+    [Fact]
+    public void ATextPlacedWithThe233Split_showsThatSplitsLinesEachWithItsSpace()
+    {
+        var document = PlacementLoopSupport.NewPdf();
+        document.Conformance = PdfConformance.PdfA2a;
+        document.Tagged = true;
+        document.Language = "en-US";
+        document.Info.Title = "Word spaces";
+        var style = new TextStyle { FontRef = document.UseTrueTypeFont(DejaVuBytes), FontSize = 10, Leading = 12 };
+        var renderer = new DocumentRenderer(document, new PdfRectangle(0, 0, 47, 33), new EdgeInsets(10))
+        {
+            ContinuationLimit = 25,
+        };
+        // A figure space holds "a a" together in this version's split, which then draws 30 lines.
+        var text = string.Join(" ", Enumerable.Repeat("a\u2007a", 30));
+        renderer.Add(new ParagraphRenderer(new Paragraph(text, style) { Margins = EdgeInsets.Zero }));
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        Assert.True(renderer.SplitProbes > 0, "the paragraph is split as 2.3.3 split it");
+        Assert.Equal(Enumerable.Repeat("a a a ", 20), Strings(pdf));
+    }
+
     private static TextStyle Bigger(TextStyle s) => new() { FontRef = s.FontRef, FontSize = 14 };
 
     private static readonly Dictionary<string, (double Width, Action<Document, TextStyle> Add, string[] Plain, string[] Tagged)> Rows = new(StringComparer.Ordinal)
