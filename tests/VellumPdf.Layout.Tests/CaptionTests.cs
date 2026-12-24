@@ -89,10 +89,11 @@ public sealed class CaptionTests
         using var split = Doc();
         split.Add(List(40, Cap("List 1")));
         var pdf = Save(split);
-        var lists = Subtrees(pdf, "L");
-        Assert.True(lists.Count >= 2);
-        Assert.StartsWith("L(Caption(P),LI(", lists[0], StringComparison.Ordinal);
-        Assert.Single(Regex.Matches(string.Concat(lists), "Caption"));
+        Assert.True(PageTexts(pdf).Count > 1, "the list has to split");
+        var list = Assert.Single(Subtrees(pdf, "L"));
+        Assert.StartsWith("L(Caption(P),LI(", list, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(list, "Caption"));
+        Assert.Equal(40, Regex.Matches(list, @"LI\(").Count);
         Assert.Equal(1, PageTexts(pdf).SelectMany(p => p).Count(t => t == "List 1"));
     }
 

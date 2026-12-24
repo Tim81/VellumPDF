@@ -34,16 +34,19 @@ public sealed partial class ConformanceAuditG3Tests
     private static void AssertUpperListNumbering(byte[] bytes, PdfConformance claim, string? password = null)
     {
         using var pdf = new Pdf(bytes, password);
-        var (_, structure) = Read(pdf);
+        var (scan, structure) = Read(pdf);
         var lists = structure.OfType("L").ToList();
         var values = lists.Select(l => ListNumberingOf(pdf, l)).ToList();
 
-        // The construct: one L for the alpha list and two or more pieces of the Roman one.
-        Assert.True(lists.Count >= 3, "the Roman list splits");
+        // The construct: one L for the alpha list and one for the Roman one, which splits.
+        Assert.Equal(2, lists.Count);
+        var romanPages = lists[1].Children.SelectMany(li => li.Children).SelectMany(c => c.Children)
+            .SelectMany(p => SequencesOf(scan, p)).Select(s => s.Page).Distinct().Count();
+        Assert.True(romanPages > 1, "the Roman list splits");
         if (claim == PdfConformance.PdfUA1)
         {
             Assert.Equal("UpperAlpha", values[0]);
-            Assert.All(values.Skip(1), v => Assert.Equal("UpperRoman", v));
+            Assert.Equal("UpperRoman", values[1]);
         }
         else
         {
