@@ -540,4 +540,38 @@ public sealed class TaggedCellLinkTests
         else
             Assert.Null(thrown);
     }
+
+    // Each replaced run's Span closes inside its own Link sequence, before the link changes: BDC, BT and EMC stay
+    // nested (ISO 32000-1, 14.6).
+    [Fact]
+    public void TwoLinkedRunsWithActualTextSideBySide_nestEachSpanInItsOwnLinkSequence()
+    {
+        var (bytes, read) = Save((d, s) =>
+        {
+            var table = Table(300);
+            table.AddRow().AddCell(new Cell(
+            [
+                new TextRun("Q", s.Uri(U)) { ActualText = "one" },
+                new TextRun("R", s.Uri("https://example.com/b")) { ActualText = "two" },
+            ]));
+            d.Add(table);
+        });
+
+        var operators = TaggedLinkSupport.Streams(bytes)
+            .Select(stream => stream.Split('\n').Select(l => l.TrimEnd('\r'))
+                .SkipWhile(l => !l.StartsWith("/Link ", StringComparison.Ordinal))
+                .Where(l => l is "BT" or "ET" or "EMC" || l.EndsWith(" BDC", StringComparison.Ordinal)
+                    || l.EndsWith(" Tm", StringComparison.Ordinal) || l.EndsWith(" Tj", StringComparison.Ordinal))
+                .Select(l => l.EndsWith(" Tm", StringComparison.Ordinal) ? "Tm"
+                    : l.EndsWith(" Tj", StringComparison.Ordinal) ? "Tj"
+                    : Regex.Replace(l, @"/MCID \d+", "/MCID n"))
+                .ToArray())
+            .Single(lines => lines.Length > 0);
+
+        string[] Link(string text) =>
+            ["/Link <</MCID n>> BDC", "BT", "Tm", $"/Span <</ActualText ({text})>> BDC", "Tj", "EMC", "ET", "EMC"];
+        Assert.Equal([.. Link("one"), .. Link("two")], operators);
+        Assert.Equal(["one", "two"], Contents(read));
+        EveryAnnotationHasItsLink(read);
+    }
 }

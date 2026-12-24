@@ -155,7 +155,7 @@ public sealed partial class ParagraphRenderer
     internal static string AsDescribed(IReadOnlyList<TextRun> runs)
     {
         var replaced = new List<(int Start, int End, RunReplacement By)>();
-        var text = JoinedWords(Tokenise(runs, tabbed: false, out _, as233: false), static _ => true, replaced);
+        var text = JoinedWords(Tokenise(runs, tabbed: false, out _), static _ => true, replaced);
         return Replaced(text, 0, text.Length, replaced);
     }
 
