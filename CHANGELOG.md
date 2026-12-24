@@ -1241,6 +1241,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the heading, or on the table when nothing stands above it. This changes against 2.4.0-preview.1:
   a list whose page ended inside a later group now ends it earlier, which can add a page and change
   the page labels. A list can now settle differently. No stable release has `TableOfContents`.
+
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as
