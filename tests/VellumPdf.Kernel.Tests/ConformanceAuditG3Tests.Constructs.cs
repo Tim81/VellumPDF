@@ -258,6 +258,21 @@ public sealed partial class ConformanceAuditG3Tests
     public void Iso14289_1_7_4_3_VeraPdfAcceptsARoleMappedH7(PdfConformance claim, string flavour) =>
         Assert.Empty(VeraPdfFailures(flavour, Save(NineLevels(claim))));
 
+    // Our preflight reads H8 after H6 as a skip. veraPDF's answer is not measured; a pass here is a
+    // row for docs/conformance-divergences.md.
+    [Fact]
+    public void Iso14289_1_7_4_2_VeraPdfRefusesAnH8AfterAnH6()
+    {
+        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
+        {
+            var style = new TextStyle { FontRef = font, FontSize = 11 };
+            foreach (var level in (int[])[0, 1, 2, 3, 4, 5, 7])
+                d.Add(new Heading("h" + level, style) { Level = level });
+        });
+
+        Assert.Contains("7.4.2-1", VeraPdfFailures("ua1", Save(doc)));
+    }
+
     [Fact]
     public void Iso14289_1_7_4_AHeadingLevelUpToTheSixthWritesNoRoleMap()
     {

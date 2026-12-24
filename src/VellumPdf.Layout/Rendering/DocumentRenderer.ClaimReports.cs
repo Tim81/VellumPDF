@@ -24,7 +24,8 @@ public sealed partial class DocumentRenderer
 
     // Every report this claim makes before the layout: the title and the language, then the language
     // tags, then the heading levels; the list of codes in the Document.Diagnostics remarks is ordered
-    // differently. Returns whether anything was reported.
+    // differently. Returns whether an error was reported: under StrictDiagnostics that stops the save
+    // before the layout, so a warning must not count.
     private bool ReportClaimGaps()
     {
         var reported = false;
@@ -46,7 +47,7 @@ public sealed partial class DocumentRenderer
     // an anchored block, a note block and a generated table of contents hold no Heading and write
     // no Hn. The tag is the one HeadingRenderer chooses. With HeadingNumbering set, the walk of
     // NavigationPlan refuses the same two cases before this runs, so a document that reaches here
-    // with numbering has none to report.
+    // with numbering has neither to report. An unnumbered negative level is still reported.
     private bool ReportHeadingLevels()
     {
         var ua = _pdf.Conformance == PdfConformance.PdfUA1;
@@ -71,7 +72,6 @@ public sealed partial class DocumentRenderer
                         CultureInfo.InvariantCulture,
                         $"The heading \"{Cut(heading.Text, QuotedHeadingLimit)}\" (level {heading.Level}) is tagged H6, ") +
                     "because there is no heading tag for a level below 0. Give it a level of 0 or more.");
-                reported = true;
             }
 
             if (ua && (first ? tag != 0 : tag > previous + 1))

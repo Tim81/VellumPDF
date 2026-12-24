@@ -442,8 +442,8 @@ internal sealed class NavigationPlan
 
         if (heading.Level is < 0 or > 5)
             throw new InvalidOperationException(
-                $"The heading {where} is numbered, but a level below 0 or above 5 has no heading tag a number " +
-                "of that depth could match, because heading numbering stops at the sixth level. Nothing has been laid out, so " +
+                $"The heading {where} is numbered, but heading numbering covers levels 0 to 5 only. " +
+                "Nothing has been laid out, so " +
                 "the document can be saved once the level is between 0 and 5 or Numbered is false.");
 
         var style = CheckNumberStyle(

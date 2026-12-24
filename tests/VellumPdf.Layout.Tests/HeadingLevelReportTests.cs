@@ -142,7 +142,9 @@ public sealed class HeadingLevelReportTests
     {
         var doc = WithLevels(claim, [0, 1, 2, 3, 4, -1], strict: true);
 
-        Save(doc);
+        // A warning does not stop the save: the headings are in the file.
+        var bytes = Save(doc);
+        Assert.Equal(reported ? ["H1", "H2", "H3", "H4", "H5", "H6"] : [], HeadingTypes(bytes));
 
         if (!reported)
         {

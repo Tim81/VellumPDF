@@ -56,7 +56,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// any out-of-sequence H1–H6 heading regardless of whether the document uses strongly-structured
 /// headings; the nesting rule applies to the Hn heading types unconditionally.</para>
 /// <para><strong>FP-safety — null StandardType.</strong> Elements whose /S is non-standard and
-/// unmapped (StandardType == null) are skipped, preserving the invariant that unknown structure
+/// unmapped (StandardType == null) are skipped, H7 and up excepted, preserving the invariant that unknown structure
 /// types do not trigger rules.</para>
 /// <para>Cross-validated against veraPDF 1.30.2 for each probe (violating + compliant fixtures).</para>
 /// <para>Its behaviour was checked against veraPDF's PDF/UA-1 profile, and ISO 14289-1 was not
@@ -108,7 +108,7 @@ internal sealed class UaHeadingNestingRule : IConformanceRule
             if (level is null)
                 continue; // not an Hn heading — skip
 
-            if (level.Value > previousLevel + 1)
+            if (level.Value - 1 > previousLevel)
             {
                 context.Report(
                     "ISO14289-1:7.4.2-1",
