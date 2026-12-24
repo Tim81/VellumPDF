@@ -39,7 +39,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
         ArgumentNullException.ThrowIfNull(heading);
         _heading = heading;
         // The tag of a renderer that no document tags: the one its level gives.
-        Tag = TagIndex(heading.Level, previous: -1, underUa: false);
+        Tag = OwnTag(heading.Level);
         _inner = BuildInner(heading, heading.Runs, Tag);
     }
 
@@ -101,25 +101,18 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     internal long Tag { get; private set; }
 
     /// <summary>
-    /// Decides the tag from the tag of the heading before, -1 for the first, and returns it.
+    /// Sets the tag; <paramref name="pastSixthAsH6"/> writes a level past the sixth as <c>H6</c>.
     /// Called for every heading of every save before anything reads a tag.
     /// </summary>
-    internal long ApplyTag(long previous, bool underUa)
+    internal void ApplyTag(bool pastSixthAsH6)
     {
-        Tag = TagIndex(_heading.Level, previous, underUa);
+        Tag = pastSixthAsH6 && _heading.Level > 5 ? 5 : OwnTag(_heading.Level);
         _inner.StructType = StructTypeOf(Tag);
-        return Tag;
     }
 
-    // The one decision of a heading's tag (#514): the level itself, and H6 for a negative one. Under
-    // PDF/UA-1 a level past the sixth that would skip is H6 too, as 2.3 wrote it: ISO 14289-1, 7.4.3
-    // puts H7 and up under the rules of 7.4.2, so writing the level would turn a file that complied
-    // into one that does not. A long, so that the number of the largest level can be composed.
-    private static long TagIndex(int level, long previous, bool underUa)
-    {
-        if (level < 0) return 5;
-        return underUa && level > 5 && level > previous + 1 ? 5 : level;
-    }
+    // The tag a level has by itself: the level, and H6 for a negative one (#514). A long, so that
+    // the number of the largest level can be composed.
+    internal static long OwnTag(int level) => level < 0 ? 5 : level;
 
     private static string StructTypeOf(long tag) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"H{tag + 1}");

@@ -29,8 +29,8 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, any heading (numbered or not) whose
 /// tag skips a level below the previous heading's, or a first heading whose tag is not <c>H1</c>,
 /// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: level
-/// n is <c>H</c>(n+1), a negative level is <c>H6</c>, and under PDF/UA-1 a level past the sixth that
-/// would skip is <c>H6</c>.
+/// n is <c>H</c>(n+1), a negative level is <c>H6</c>, and under PDF/UA-1, where any level past the
+/// sixth would skip, every level past the sixth is <c>H6</c>.
 /// All throw <see cref="InvalidOperationException"/> naming the
 /// heading. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.

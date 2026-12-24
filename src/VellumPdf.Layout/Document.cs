@@ -352,7 +352,7 @@ public sealed class Document : IDisposable
     /// each piece of text to declare its own; see that code for which text counts.
     /// <b>Do not claim PDF/UA-1</b> without a title and a language; a later major version refuses it.</para>
     /// <para>Under PDF/UA-1 a <see cref="Heading"/> that is the first one and is not level 0, or
-    /// whose tag is more than one level below the previous heading's tag (level n is H(n+1), a negative level is H6, and a level past the sixth that would skip is H6), is written as given and
+    /// whose tag is more than one level below the previous heading's tag (level n is H(n+1), a negative level is H6, and where a level past the sixth would skip, every level past the sixth is H6), is written as given and
     /// reported as <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, which
     /// <see cref="StrictDiagnostics"/> refuses. <b>Do not pass</b> such a sequence of levels, such
     /// as 0, 2; a later major version refuses it. PDF/A-2a reports no skipped level. A heading

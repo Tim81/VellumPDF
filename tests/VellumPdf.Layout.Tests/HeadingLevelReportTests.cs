@@ -19,20 +19,13 @@ public sealed class HeadingLevelReportTests
 {
     private const string Clause = "ISO 14289-1:2014, 7.4.2";
 
-    // The tags under PDF/UA-1, 1 for H1: level n is H(n+1), a level below 0 is H6, and a level past
-    // the sixth that would skip is H6.
+    // The tags under PDF/UA-1, 1 for H1: level n is H(n+1) and a level below 0 is H6. Where any level
+    // past the sixth would skip with those tags, every level past the sixth is H6.
     private static int[] TagsOf(int[] levels)
     {
-        var tags = new int[levels.Length];
-        var previous = 0;
-        for (var i = 0; i < levels.Length; i++)
-        {
-            var own = levels[i] < 0 ? 6 : levels[i] + 1;
-            tags[i] = own > 6 && own > previous + 1 ? 6 : own;
-            previous = tags[i];
-        }
-
-        return tags;
+        var own = levels.Select(l => l < 0 ? 6 : l + 1).ToArray();
+        var skips = own.Where((tag, i) => tag > 6 && tag > (i == 0 ? 0 : own[i - 1]) + 1).Any();
+        return skips ? [.. own.Select(tag => Math.Min(tag, 6))] : own;
     }
 
     // The clause, applied to a list of tags: the headings that are the first and not H1, and those
@@ -59,7 +52,7 @@ public sealed class HeadingLevelReportTests
         { new[] { 0, 1, 2, 2, 1 } },
         // The clause's own notes: H1 H2 H3 H4 H3 H4 H3 H4 H2 H3 is permissible.
         { new[] { 0, 1, 2, 3, 2, 3, 2, 3, 1, 2 } },
-        // H1 to H6 and on to H8, one level at a time; level 7 after level 5 would skip and is H6.
+        // H1 to H6 and on to H8, one level at a time; level 7 after level 5 would skip and makes both H6.
         { new[] { 0, 1, 2, 3, 4, 5, 6, 7 } },
         { new[] { 0, 1, 2, 3, 4, 5, 7 } },
         { new[] { 0, 1, 2, 3, 4, 5 } },
@@ -174,12 +167,15 @@ public sealed class HeadingLevelReportTests
         Assert.Contains("Give it a level of 0 or more.", item.Message);
     }
 
-    // Under PDF/UA-1 a level past the sixth that would skip is H6, as 2.3 wrote it, and the heading
-    // after it is compared with that H6. PDF/A-2a writes the level.
+    // Under PDF/UA-1 one level past the sixth that would skip makes every level past the sixth H6,
+    // as 2.3 wrote it, so headings of one level get one tag. PDF/A-2a writes the level.
     [Theory]
     [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 7 }, "H1 H2 H3 H4 H5 H6 H6")]
     [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 6 }, "H1 H2 H3 H4 H5 H6")]
-    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 7, 6 }, "H1 H2 H3 H4 H5 H6 H6 H7")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 7, 6 }, "H1 H2 H3 H4 H5 H6 H6 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 6, 6 }, "H1 H2 H3 H4 H5 H6 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 6, 7, 9 }, "H1 H2 H3 H4 H5 H6 H6 H6 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 6, 7 }, "H1 H2 H3 H4 H5 H6 H7 H8")]
     [InlineData(PdfConformance.PdfA2a, new[] { 0, 1, 2, 3, 4, 5, 7 }, "H1 H2 H3 H4 H5 H6 H8")]
     [InlineData(PdfConformance.PdfA2a, new[] { 0, 1, 2, 3, 4, 6 }, "H1 H2 H3 H4 H5 H7")]
     public void ALevelPastTheSixthThatWouldSkip_isH6UnderPdfUa1(PdfConformance claim, int[] levels, string tags)
@@ -201,19 +197,24 @@ public sealed class HeadingLevelReportTests
     }
 
     // The heading's element is made where its links are written, and its pieces share it.
-    [Fact]
-    public void ALinkedHeadingPastTheSixth_thatAPageEndSplits_isOneH7()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://example.com/a")]
+    public void AHeadingPastTheSixth_thatAPageEndSplits_isOneH7(string? link)
     {
         var doc = WithLevels(PdfConformance.PdfUA1, [0, 1, 2, 3, 4, 5]);
         var style = new TextStyle
         {
             FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes),
             FontSize = 12,
-            LinkUri = "https://example.com/a",
+            LinkUri = link,
         };
         doc.Add(new Heading(string.Join(' ', Enumerable.Repeat("word", 3000)), style) { Level = 6 });
 
-        Assert.Equal(["H1", "H2", "H3", "H4", "H5", "H6", "H7"], HeadingTypes(Save(doc)));
+        var bytes = Save(doc);
+
+        Assert.True(PlacementLoopSupport.PageCount(bytes) > 1);
+        Assert.Equal(["H1", "H2", "H3", "H4", "H5", "H6", "H7"], HeadingTypes(bytes));
     }
 
     [Fact]

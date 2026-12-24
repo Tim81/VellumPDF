@@ -227,7 +227,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Empty(VeraPdfFailures("ua1", bytes));
     }
 
-    private static Document NineLevels(PdfConformance claim) => G3Fixtures.Probe(claim, (d, font) =>
+    private static LayoutDocument NineLevels(PdfConformance claim) => G3Fixtures.Probe(claim, (d, font) =>
     {
         var style = new TextStyle { FontRef = font, FontSize = 11 };
         for (var level = 0; level <= 8; level++)

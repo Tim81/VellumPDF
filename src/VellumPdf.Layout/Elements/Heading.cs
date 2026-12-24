@@ -101,14 +101,15 @@ public sealed class Heading
     /// PDF/UA-1 it is reported as <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>, a warning,
     /// which <see cref="Document.StrictDiagnostics"/> saves. <b>Do not pass</b> one; 3.0 rejects
     /// it.</para>
-    /// <para><b>Under PDF/UA-1 a level past the sixth that would skip a level is tagged
-    /// <c>H6</c></b>: after level 5, level 6 is <c>H7</c> and level 7 is <c>H6</c>. A file that
-    /// complied with ISO 14289-1, 7.4.2 when both were <c>H6</c> still complies. PDF/A-2a and a
-    /// tagged document without a claim write the level's own tag.</para>
+    /// <para><b>Under PDF/UA-1 one level that would skip past the sixth turns every level past the
+    /// sixth into <c>H6</c></b>. Levels 0 to 6 are tagged <c>H1</c> to <c>H7</c>; add a level 8 and
+    /// the level 6 is <c>H6</c> as well as the level 8. A level skips here when its own tag is more
+    /// than one below the tag of the heading before it. PDF/A-2a and a tagged document without a
+    /// claim write the level's own tag.</para>
     /// <para><b>With <see cref="Document.HeadingNumbering"/> set, a numbered heading at a level
     /// below 0 or above 5 is refused</b> by the save, before any layout, with
     /// <see cref="InvalidOperationException"/> naming the heading; under
-    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> a level that skips is refused for
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> a tag that skips is refused for
     /// every heading. <b>A heading with <see cref="Numbered"/> false is not refused for its
     /// level</b>: the refusal exists because no number can be composed for such a level, and that
     /// heading gets none. It is tagged as without numbering,

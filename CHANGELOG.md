@@ -1382,10 +1382,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A heading past the sixth level keeps its depth (#514).** `Heading.Level` 6 and up is tagged
   `H7` and up, with a role map entry to `H6`, in every tagged document; it was tagged `H6`. Under
-  PDF/UA-1 a level past the sixth that would skip a level is still tagged `H6`, so levels 0 to 5
-  and then 7 are written as before. A level below 0 is still tagged `H6` and is now reported under
+  PDF/UA-1, if any level past the sixth would skip a level, every heading past the sixth level in
+  that document is still tagged `H6`, so headings of one level get one tag and such a document
+  keeps the heading tags it had. A level below 0 is still tagged `H6` and is now reported under
   PDF/A-2a and PDF/UA-1 as a warning (`NegativeHeadingLevel`); 3.0 refuses it. The preflight
-  heading rule reads `H7` and up at their own level. A `PdfStructElem` of your own with such a
+  heading rule reads `H7` and up at their own level, unless the role map sends the type to one
+  other than `H1` to `H6`. A `PdfStructElem` of your own with such a
   type is still refused.
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
@@ -1778,7 +1780,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A PDF/UA-1 save reports a heading level that breaks ISO 14289-1, 7.4.2 (#767).** A first heading
   whose tag is not H1, or a heading whose tag is more than one level below the previous heading's
-  tag (level n is H(n+1), a negative level is H6, and a level past the sixth that would skip is H6), is listed in `Document.Diagnostics`
+  tag (level n is H(n+1), a negative level is H6, and where a level past the sixth would skip, every level past the sixth is H6), is listed in `Document.Diagnostics`
   as the new `LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa` (702), an error that names the
   heading's text (cut after 40 characters), its level and the tag, and `StrictDiagnostics` refuses
   the save before any layout. Without strict mode the file is byte-identical to what the same

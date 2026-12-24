@@ -39,17 +39,28 @@ public sealed partial class DocumentRenderer
         return reported;
     }
 
-    // Each heading's tag depends on the one before it, in the order they are drawn, and on the claim
-    // of this save. See HeadingRenderer.ApplyTag.
+    // The tags of one save are decided together, from the claim of the save and all the headings in
+    // the order they are drawn, so that headings of one level always get one tag (#514). Under
+    // PDF/UA-1, if any level past the sixth would skip when every heading takes its own tag, every
+    // level past the sixth is H6, as 2.3 wrote it: ISO 14289-1, 7.4.3 puts H7 and up under the
+    // rules of 7.4.2, so writing those levels would turn a file that complied into one that does not.
     private void TagHeadings()
     {
-        var underUa = _pdf.Conformance == PdfConformance.PdfUA1;
-        long previous = -1;
-        foreach (var renderer in _renderers)
+        var headings = _renderers.OfType<HeadingRenderer>().ToArray();
+        var pastSixthAsH6 = false;
+        if (_pdf.Conformance == PdfConformance.PdfUA1)
         {
-            if (renderer is HeadingRenderer heading)
-                previous = heading.ApplyTag(previous, underUa);
+            long previous = -1;
+            foreach (var heading in headings)
+            {
+                var own = HeadingRenderer.OwnTag(heading.Element.Level);
+                pastSixthAsH6 |= heading.Element.Level > 5 && own > previous + 1;
+                previous = own;
+            }
         }
+
+        foreach (var heading in headings)
+            heading.ApplyTag(pastSixthAsH6);
     }
 
     // A level below 0 has no heading tag, so it is reported under PDF/A-2a and PDF/UA-1, the claims

@@ -65,7 +65,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// structured, and ISO 32000-1 14.8.4.3.5 gives no decidable test, yet the rule applies it to
 /// every document; an interpretation of the clause would settle that.</para>
 /// <para>An element typed H7 or higher is read at that level, as 7.4.3 subjects it to the same
-/// usage requirements, unless the role map sends it to a type that is not a heading. A name of
+/// usage requirements, unless the role map sends it to a type other than H1 to H6. A name of
 /// another form that reaches H7 through the role map is read at the standard type's level. None of
 /// this is probed against veraPDF.</para>
 /// </remarks>
@@ -75,7 +75,7 @@ internal sealed class UaHeadingNestingRule : IConformanceRule
     public string Clause => "ISO 14289-1:2014, 7.4.2";
 
     // The level of a heading element: its own type where that is H7 or higher (7.4.3) and it maps to
-    // a heading type or to nothing, and otherwise the standard type it resolves to. An H7 that the
+    // one of H1 to H6 or to nothing, and otherwise the standard type it resolves to. An H7 that the
     // role map sends to P is a paragraph (7.1).
     private static long? HnLevel(StructureTreeNode node)
     {
