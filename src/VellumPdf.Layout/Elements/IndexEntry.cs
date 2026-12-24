@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Rendering;
 
 namespace VellumPdf.Layout.Elements;
 
@@ -77,6 +78,47 @@ public sealed class IndexEntry
     /// <summary>The text printed for the entry, as given.</summary>
     /// <remarks>Never null, empty or only white space.</remarks>
     public string Term { get; }
+
+    /// <summary>
+    /// The language of the entry, a language tag such as <c>"nl-NL"</c>, or null, the default, when
+    /// it is the document's. In a tagged document it is written as <c>/Lang</c> on the <c>P</c> of
+    /// the entry's line, so it covers the term and the page labels (ISO 32000-1, 14.9.2.3).
+    /// </summary>
+    /// <remarks>
+    /// <b>A value that is not a well-formed language tag is refused.</b> This <c>init</c> accessor
+    /// throws <see cref="ArgumentException"/> with <c>ParamName</c> <c>Language</c>, whatever the
+    /// document that later holds the entry claims, tagged or not. The form is that of BCP 47 (RFC
+    /// 5646, section 2.1), which <c>ISO 32000-2:2020, 14.9.2.2</c> names. A file with a PDF/A-2
+    /// claim is PDF 1.7, and <c>ISO 32000-1:2008, 14.9.2.2</c> names the older RFC 3066, whose
+    /// grammar also takes <c>en-1</c>. This member holds every document to the newer form, and each
+    /// tag it takes is a tag by RFC 3066 too. The value is read after white space is trimmed from
+    /// both ends; no registry is read, so <c>xx</c> passes. <c>en_US</c>, <c>en-</c> and
+    /// <c>en-1</c> are refused.
+    /// <para><b>What is ignored.</b> Null, an empty string and white space write no <c>/Lang</c>,
+    /// and an untagged document writes none. The value is trimmed where it is written.
+    /// <see cref="IndexElement.Add(string, string[])"/> makes an entry with none; set this on an
+    /// entry you pass to <see cref="IndexElement.Add(IndexEntry)"/>.</para>
+    /// <para><b>A term has one line and one language.</b> A second entry with the same term is
+    /// refused, whatever its language. One spelling in two languages needs two different terms,
+    /// such as <c>chat (fr)</c> beside <c>chat</c>.</para>
+    /// <para><b>Under a PDF/A-2 claim a tag over 32,767 bytes as written is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). The refusal comes after the layout, so the document cannot be
+    /// saved again. <b>Do not pass</b> one.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for a value that is not a well-formed language tag.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this property, under a PDF/A-2 claim, for a tag over 32,767
+    /// bytes as written in a tagged document.
+    /// </exception>
+    public string? Language
+    {
+        get => _language;
+        init => _language = LanguageTags.Require(value, nameof(Language));
+    }
+
+    private readonly string? _language;
 
     /// <summary>The anchors the term is found at, in the order given, each once.</summary>
     /// <remarks>Never empty and never holds a null; each is a valid anchor name.</remarks>

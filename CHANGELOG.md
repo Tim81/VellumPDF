@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A language for an index entry: `IndexEntry.Language` (#814).** In a tagged document the value
+  is written as `/Lang` on the `P` of the entry's line, so it covers the term and the page labels
+  (ISO 32000-1, 14.9.2.3). The `init` accessor refuses a value that is not a well-formed language
+  tag (BCP 47: RFC 5646, section 2.1). Null, an empty string and white space write nothing.
+  `IndexElement.Add(term, anchors)` makes an entry with no language.
+
 - **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
   character from a font's private use area, can name the text a reader extracts or speaks instead.
   The page draws `Text` as before; the run is written inside a `Span` marked-content sequence with
@@ -1382,6 +1388,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A contents line is in its heading's language (#814).** In a tagged document a
+  `TableOfContents` line for a heading with a `Language` now writes it as `/Lang` on the line's `P`
+  (ISO 32000-1, 14.9.2.3; ISO 14289-1, 7.2). Before, the line was read in the document's language.
+  A line that prints a `BookmarkTitle` takes the heading's `Language` too. A line of a heading with no
+  `Language`, and every untagged file, keeps its bytes.
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page

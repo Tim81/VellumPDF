@@ -23,7 +23,8 @@ namespace VellumPdf.Layout.Elements;
 /// placed whole on the page that has room for it, and the index splits between two lines; a line
 /// taller than a page is refused after the layout has started, so the document cannot be saved
 /// again.</para>
-/// <para><b>Tagging.</b> In a tagged document each line is a <c>P</c> structure element. The index
+/// <para><b>Tagging.</b> In a tagged document each line is a <c>P</c> structure element, with the
+/// <see cref="IndexEntry.Language"/> of its entry as <c>/Lang</c> when it has one. The index
 /// is not tagged as <c>Index</c> and the page labels are not <c>Reference</c> or <c>Link</c>
 /// elements, because this library does not write that structure yet.</para>
 /// <para><b>What the save refuses, before any layout, so the document can be saved once it is

@@ -399,6 +399,8 @@ VellumPdf.Layout.Elements.IndexElement.EntryStyle.get -> VellumPdf.Layout.Core.T
 VellumPdf.Layout.Elements.IndexElement.EntryStyle.init -> void
 VellumPdf.Layout.Elements.IndexElement.EntrySpacing.get -> double
 VellumPdf.Layout.Elements.IndexEntry.IndexEntry(string! term, params string![]! anchors) -> void
+VellumPdf.Layout.Elements.IndexEntry.Language.get -> string?
+VellumPdf.Layout.Elements.IndexEntry.Language.init -> void
 VellumPdf.Layout.Elements.IndexElement.EntrySpacing.init -> void
 VellumPdf.Layout.Elements.IndexElement.SpaceAfter.get -> double
 VellumPdf.Layout.Elements.IndexElement.SpaceAfter.init -> void

@@ -170,6 +170,9 @@ public sealed class Heading
     /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
     /// set here is used as given, without the number. A <see cref="TableOfContents"/> line prints the
     /// number before either, so <b>do not put the number in this property</b>.</para>
+    /// <para>A <see cref="TableOfContents"/> line that prints this title is declared in
+    /// <see cref="Language"/>. <b>Do not write one in another language than the heading's
+    /// <see cref="Language"/>.</b></para>
     /// <para><b>Under a PDF/A-2 claim an outline title, from this property or from the text, over 32,767 bytes as
     /// written is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
@@ -333,7 +336,8 @@ public sealed class Heading
     /// Optional per-element language override, a language tag such as <c>"en-US"</c>. A file with no
     /// conformance claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a
     /// PDF/A-2 or PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
-    /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
+    /// When set and the document is tagged, written as <c>/Lang</c> on the struct element, and on
+    /// the struct element of each <see cref="TableOfContents"/> line that lists the heading.
     /// </summary>
     /// <remarks>
     /// The string is trimmed and written as given, so a value that is not a language tag reaches the

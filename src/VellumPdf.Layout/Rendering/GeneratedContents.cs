@@ -180,6 +180,9 @@ internal static class GeneratedContents
             ])
             {
                 Margins = new EdgeInsets(0, 0, 0, indent),
+                // The line prints the heading's title, its BookmarkTitle or its text, and is taken to be
+                // in the heading's language (#814).
+                Language = h.Language,
                 TabStops = [new TabStop(width - indent, TabAlignment.Right, element.Leader)],
             };
 

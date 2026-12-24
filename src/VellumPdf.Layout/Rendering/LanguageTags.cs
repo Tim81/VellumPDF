@@ -1,12 +1,15 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Core;
+
 namespace VellumPdf.Layout.Rendering;
 
 /// <summary>
 /// The check of a language identifier that ISO 32000-1:2008, 14.9.2.2 sets: the empty text string, or
 /// a Language-Tag as RFC 3066, section 2.1 defines it. PDF/A-2 and PDF/UA-1 are built on ISO 32000-1,
-/// which names RFC 3066, so this is the grammar of that RFC and not of its successors.
+/// which names RFC 3066, so <see cref="IsLanguageTag"/> is the grammar of that RFC and not of its
+/// successors. <see cref="Require"/> applies the successor, BCP 47.
 /// </summary>
 /// <remarks>
 /// The grammar, with ALPHA and DIGIT as RFC 2234 defines them (ASCII letters, either case, and the
@@ -23,6 +26,29 @@ namespace VellumPdf.Layout.Rendering;
 internal static class LanguageTags
 {
     private const int MaxSubtag = 8;
+
+    /// <summary>
+    /// The check of a Language member that refuses a bad value (#759, #813), which
+    /// <see cref="Elements.Paragraph.Language"/> and the other older members do not apply.
+    /// Returns <paramref name="value"/> as given. Null, empty and white space pass: nothing is
+    /// written for them. Anything else has to be well-formed by RFC 5646, section 2.1 (BCP 47,
+    /// which ISO 32000-2, 14.9.2.2 names) after the trim the writer applies. Every such tag is
+    /// also a Language-Tag of RFC 3066, which ISO 32000-1, 14.9.2.2 names.
+    /// </summary>
+    internal static string? Require(string? value, string property)
+    {
+        var written = value?.Trim();
+        if (!string.IsNullOrEmpty(written) && !Rfc5646.IsWellFormed(written))
+        {
+            throw new ArgumentException(
+                $"The Language \"{NameRules.Quote(written)}\" is not a well-formed language tag (RFC 5646, section 2.1: BCP 47, " +
+                "which ISO 32000-2:2020, 14.9.2.2 names). Write a tag such as \"en\", \"nl-NL\" or \"zh-Hant-TW\", " +
+                "or leave Language null.",
+                property);
+        }
+
+        return value;
+    }
 
     /// <summary>
     /// Whether <paramref name="tag"/>, as it would be written (after the trim the writer applies), is

@@ -43,7 +43,7 @@ internal sealed class TableOfContentsRenderer : EntryBlockRenderer
         _named = named;
         _entries = new ParagraphRenderer[paragraphs.Length];
         for (var i = 0; i < _entries.Length; i++)
-            _entries[i] = new ParagraphRenderer(paragraphs[i]);
+            _entries[i] = new ParagraphRenderer(paragraphs[i]) { ElementLanguage = paragraphs[i].Language };
     }
 
     /// <summary>

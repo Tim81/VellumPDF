@@ -581,7 +581,10 @@ public enum LayoutDiagnosticCode
     /// a value that is empty or only white space writes no <c>/Lang</c> and is not reported. The members read are <see cref="Document.Language"/> and the
     /// <c>Language</c> of <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>,
     /// <see cref="Elements.ListItem"/> and <see cref="Elements.Table.Cell"/>; those of a
-    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'. A
+    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'.
+    /// <see cref="Elements.IndexEntry.Language"/> is not read: its accessor refuses such a value
+    /// where it is set, so it is never reported. A table of contents line repeats its heading's
+    /// value and adds no item. A
     /// paragraph of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block writes no structure
     /// element, and an item below the second list level writes nothing unless
     /// <see cref="Document.DrawNestedListLevels"/> is on, so a value there is not reported. <b>With
