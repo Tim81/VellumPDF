@@ -491,6 +491,26 @@ public sealed class NavigationTests
     }
 
     [Fact]
+    public void NullAnnotation_onAPageOfTheDocument_isRefusedAtTheCall_andTheDocumentStillSaves()
+    {
+        var document = NewDocument(1, out var pages);
+
+        var refusal = Assert.Throws<ArgumentNullException>(() => document.RegisterLinkAnnotation(pages[0], null!));
+
+        Assert.Equal("annotation", refusal.ParamName);
+        Assert.DoesNotContain("/Subtype /Link", Text(Save(document)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NullAnnotation_afterTheDocumentWasWritten_isAcceptedAndNeverWritten()
+    {
+        var document = NewDocument(1, out var pages);
+        Save(document);
+
+        document.RegisterLinkAnnotation(pages[0], null!);
+    }
+
+    [Fact]
     public void NullAnnotation_onAPageTheDocumentDoesNotOwn_stillSaves()
     {
         var document = NewDocument(1, out _);

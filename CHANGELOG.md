@@ -1454,6 +1454,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`RegisterLinkAnnotation` refuses a null annotation on a page of the document (#613, item 33).** It
+  was stored, and the save then threw `NullReferenceException` after it had marked the document
+  written. The call now throws `ArgumentNullException` and stores nothing, so the document can still be
+  saved.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

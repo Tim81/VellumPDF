@@ -750,7 +750,7 @@ public sealed partial class PdfDocument : IDisposable
                 continue;
             foreach (var link in links)
             {
-                // A null annotation or rectangle fails where it is written, with the exception it has always had.
+                // A null rectangle fails where it is written, with the exception it has always had.
                 if (link?.Rect is null || referenced.Contains((page, link)) || IsExemptFromLinkRules(link.Rect, link.Flags, page.MediaBox))
                     continue;
 
@@ -1160,12 +1160,16 @@ public sealed partial class PdfDocument : IDisposable
     /// The annotation is written as an indirect object during <see cref="Save"/>.
     /// </summary>
     /// <remarks>
-    /// <b>A link that sets <see cref="PdfLinkAnnotation.DestName"/> together with
+    /// <b>A null annotation on one of this document's pages is refused at this call,</b> with
+    /// <see cref="ArgumentNullException"/>, because no save could write it. Nothing is stored, so the document
+    /// can still be saved. <b>Do not pass</b> null for a page of another document or after the save: it is
+    /// accepted today and never written.
+    /// <para><b>A link that sets <see cref="PdfLinkAnnotation.DestName"/> together with
     /// <see cref="PdfLinkAnnotation.Uri"/> (an empty string counts) or
     /// <see cref="PdfLinkAnnotation.DestPage"/> is refused at this call,</b> before the annotation
     /// is stored. ISO 32000-2, Table 176 does not permit <c>Dest</c> beside an <c>A</c> entry, and
     /// a page and a name would both fill <c>Dest</c>. A link without a <c>DestName</c> is not
-    /// checked here.
+    /// checked here.</para>
     /// <para><b>Silently ignored:</b> a link registered on a page that is not one of this
     /// document's pages is never written, <c>DestName</c> included. A
     /// <see cref="PdfLinkAnnotation.DestPage"/> that is not one of the document's pages gives a
@@ -1200,14 +1204,16 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="page"/> is
     /// <see langword="null"/>; its <c>ParamName</c> is <c>key</c>, from the lookup that stores the
     /// link, not <c>page</c>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="annotation"/> is <see langword="null"/>,
+    /// <paramref name="page"/> is one of this document's pages and the document is not written yet
+    /// (<c>ParamName</c> <c>annotation</c>).</exception>
     /// <exception cref="ArgumentException"><paramref name="annotation"/> sets
     /// <see cref="PdfLinkAnnotation.DestName"/> together with <see cref="PdfLinkAnnotation.Uri"/>
     /// or <see cref="PdfLinkAnnotation.DestPage"/> (<c>ParamName</c>
     /// <c>annotation</c>).</exception>
     public void RegisterLinkAnnotation(PdfPage page, PdfLinkAnnotation annotation)
     {
-        // A null annotation is not refused: on a page this document does not own it never reaches a
-        // save loop, so a document that holds one still saves.
+        RefuseNullAnnotation(page, annotation);
         if (annotation is { DestName: not null } named)
         {
             if (named.Uri is not null)
@@ -1222,6 +1228,15 @@ public sealed partial class PdfDocument : IDisposable
             _pageAnnotations[page] = list;
         }
         list.Add(annotation);
+    }
+
+    // A null annotation on a page of this document would fail the save once it had marked the document
+    // written. On another document's page, or after the write, it never reaches a save loop, so it is accepted
+    // there. A method of its own, so that the test for null does not mark the parameters as maybe null.
+    private void RefuseNullAnnotation(PdfPage? page, PdfLinkAnnotation? annotation)
+    {
+        if (annotation is null && !_written && ReferenceEquals(page?.Owner, this))
+            throw new ArgumentNullException(nameof(annotation));
     }
 
     /// <summary>
