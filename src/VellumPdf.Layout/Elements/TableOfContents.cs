@@ -53,7 +53,10 @@ namespace VellumPdf.Layout.Elements;
 /// marked-content sequence, and the leader is drawn outside it as an artifact. A line carries the
 /// <see cref="Heading.Language"/> of its heading as <c>/Lang</c>, which covers the number, the title
 /// and the page label; the table has no language of its own, and a line whose heading has none
-/// is in the document's. The table is not
+/// is in the document's. That holds for a line that prints a <see cref="Heading.BookmarkTitle"/>
+/// too. <b>Do not write one in another language than the heading's
+/// <see cref="Heading.Language"/></b>, because the line would be declared in the wrong one.
+/// The table is not
 /// tagged as <c>TOC</c> and the lines are not <c>TOCI</c>, <c>Reference</c> or <c>Link</c>
 /// elements, and the link annotations are not in the structure tree, because this library does
 /// not write that structure yet.</para>

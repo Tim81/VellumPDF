@@ -170,6 +170,9 @@ public sealed class Heading
     /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
     /// set here is used as given, without the number. A <see cref="TableOfContents"/> line prints the
     /// number before either, so <b>do not put the number in this property</b>.</para>
+    /// <para>A <see cref="TableOfContents"/> line that prints this title is declared in
+    /// <see cref="Language"/>. <b>Do not write one in another language than the heading's
+    /// <see cref="Language"/>.</b></para>
     /// <para><b>Under a PDF/A-2 claim an outline title, from this property or from the text, over 32,767 bytes as
     /// written is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>

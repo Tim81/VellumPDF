@@ -98,8 +98,12 @@ public sealed class IndexEntry
     /// and an untagged document writes none. The value is trimmed where it is written.
     /// <see cref="IndexElement.Add(string, string[])"/> makes an entry with none; set this on an
     /// entry you pass to <see cref="IndexElement.Add(IndexEntry)"/>.</para>
+    /// <para><b>A term has one line and one language.</b> A second entry with the same term is
+    /// refused, whatever its language. One spelling in two languages needs two different terms,
+    /// such as <c>chat (fr)</c> beside <c>chat</c>.</para>
     /// <para><b>Under a PDF/A-2 claim a tag over 32,767 bytes as written is refused by the
-    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
+    /// save</b> (ISO 19005-2, 6.1.13). The refusal comes after the layout, so the document cannot be
+    /// saved again. <b>Do not pass</b> one.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from this <c>init</c> accessor for a value that is not a well-formed language tag.

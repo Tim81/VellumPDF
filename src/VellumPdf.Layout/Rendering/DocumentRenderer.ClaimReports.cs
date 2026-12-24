@@ -294,8 +294,10 @@ public sealed partial class DocumentRenderer
     // is a language identifier, which ISO 32000-1:2008, 14.9.2.2 defines as the empty string or a
     // Language-Tag as RFC 3066 defines it; see LanguageTags. The value read is the one the writer
     // writes, which is the string after Trim, and a value that trims to nothing is not written, so
-    // it is not read. Every Language member of Layout is read: the document's, and those of
-    // Paragraph, Heading, ListItem and Cell, reached through the elements Document.Add creates.
+    // it is not read. Every Language member of Layout that accepts any value is read: the
+    // document's, and those of Paragraph, Heading, ListItem and Cell, reached through the elements
+    // Document.Add creates. IndexEntry.Language is not read, because its accessor refuses a value
+    // that this check would report.
     private bool ReportLanguageTags()
     {
         if (_pdf.Conformance is not (PdfConformance.PdfUA1 or PdfConformance.PdfA2a)) return false;

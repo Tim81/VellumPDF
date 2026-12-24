@@ -54,7 +54,7 @@ public sealed class GeneratedContentsLanguageTests
     }
 
     // A contents list on the first page, then an English heading and a second one on the next.
-    private static Document Contents(string? language)
+    private static Document Contents(string? language, string? bookmarkTitle = null)
     {
         var doc = Page();
         doc.Tagged = true;
@@ -62,23 +62,26 @@ public sealed class GeneratedContentsLanguageTests
         doc.Add(new TableOfContents { EntryStyle = Entry });
         doc.Add(new PageBreak());
         doc.Add(new Heading("Safety", Helv(16)));
-        doc.Add(new Heading("Veiligheid", Helv(16)) { Language = language });
+        doc.Add(new Heading("Veiligheid", Helv(16)) { Language = language, BookmarkTitle = bookmarkTitle });
         return doc;
     }
 
     // ── The table of contents ────────────────────────────────────────────────
 
-    [Fact]
-    public void AContentsLine_hasItsHeadingsLanguage_andNoOtherLineHas()
+    // The language covers the title and the page label. A BookmarkTitle is printed in place of the
+    // text and is declared in the heading's language too.
+    [Theory]
+    [InlineData(null, "Veiligheid 2")]
+    [InlineData("Kort", "Kort 2")]
+    public void AContentsLine_hasItsHeadingsLanguage_andNoOtherLineHas(string? bookmarkTitle, string printed)
     {
-        using var doc = Contents("nl-NL");
+        using var doc = Contents("nl-NL", bookmarkTitle);
 
         var pdf = Save(doc);
 
         Assert.Equal(["H1:nl-NL", "P:nl-NL"], WithLanguage(pdf));
         var line = LineWithLanguage(pdf);
-        Assert.Contains("Veiligheid", line, StringComparison.Ordinal);
-        Assert.DoesNotContain("Safety", line, StringComparison.Ordinal);
+        Assert.Equal(printed, line.Trim());
     }
 
     [Theory]
@@ -131,8 +134,8 @@ public sealed class GeneratedContentsLanguageTests
         doc.Tagged = true;
         doc.Language = "en-US";
         doc.Add(new IndexElement { EntryStyle = Entry }
-            .Add("alpha", "a1")
-            .Add(new IndexEntry("zijde", "a1") { Language = language }));
+            .Add(new IndexEntry("zijde", "a1") { Language = language })
+            .Add("alpha", "a1"));
         doc.Add(new PageBreak());
         doc.Add(new Paragraph("target", Helv(9)) { Anchor = "a1" });
         return doc;
@@ -147,9 +150,7 @@ public sealed class GeneratedContentsLanguageTests
 
         Assert.Equal(["P:nl-NL"], WithLanguage(pdf));
         var line = LineWithLanguage(pdf);
-        Assert.Contains("zijde", line, StringComparison.Ordinal);
-        Assert.Contains("2", line, StringComparison.Ordinal);
-        Assert.DoesNotContain("alpha", line, StringComparison.Ordinal);
+        Assert.Equal("zijde, 2", line.Trim());
     }
 
     [Theory]

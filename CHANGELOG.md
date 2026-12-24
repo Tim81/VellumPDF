@@ -1392,7 +1392,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A contents line is in its heading's language (#814).** In a tagged document a
   `TableOfContents` line for a heading with a `Language` now writes it as `/Lang` on the line's `P`
   (ISO 32000-1, 14.9.2.3; ISO 14289-1, 7.2). Before, the line was read in the document's language.
-  A line of a heading with no `Language`, and every untagged file, keeps its bytes.
+  A line that prints a `BookmarkTitle` takes the heading's `Language` too. A line of a heading with no
+  `Language`, and every untagged file, keeps its bytes.
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
