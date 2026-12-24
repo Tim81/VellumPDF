@@ -185,8 +185,8 @@ internal sealed class StructureChecks
 
 /// <summary>
 /// The lookups the pre-write structure check makes about the document, each in constant time: the 1-based number of a page, how
-/// many times a link is registered on a page, and a form field by name. The tables are built once, from the document's own lists,
-/// and a page's link table only when the check first asks about that page. <see cref="Steps"/> counts the entries inserted and the
+/// many times a link is registered on a page, a form field by name and a radio button by its export value. The tables are built
+/// once, from the document's own lists, a page's link table and a group's button table only when the check first asks about them. <see cref="Steps"/> counts the entries inserted and the
 /// lookups made, so a test can assert that the check grows in proportion to the references it resolves.
 /// </summary>
 internal sealed class StructureLookups
@@ -195,6 +195,7 @@ internal sealed class StructureLookups
     private readonly Dictionary<PdfPage, List<PdfLinkAnnotation>> _pageAnnotations;
     private readonly Dictionary<PdfPage, Dictionary<PdfLinkAnnotation, int>> _linkCounts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, PdfFormField> _fields = new(StringComparer.Ordinal);
+    private readonly Dictionary<PdfFormField, Dictionary<string, RadioOption>> _buttons = new(ReferenceEqualityComparer.Instance);
 
     internal StructureLookups(
         IReadOnlyList<PdfPage> pages,
@@ -249,5 +250,27 @@ internal sealed class StructureLookups
     {
         Steps++;
         return _fields.GetValueOrDefault(name);
+    }
+
+    /// <summary>The first button of <paramref name="group"/> with <paramref name="exportValue"/>, or null when it has none.</summary>
+    internal RadioOption? Button(PdfFormField.RadioGroupField group, string exportValue)
+    {
+        Steps++;
+        if (!_buttons.TryGetValue(group, out var buttons))
+        {
+            buttons = new Dictionary<string, RadioOption>(StringComparer.Ordinal);
+            // By enumeration, as the field builder reads the list.
+            foreach (var option in group.RadioOptions)
+            {
+                // The caller's list can have changed since the call, so a value can be null here.
+                if (option.ExportValue is not null)
+                    buttons.TryAdd(option.ExportValue, option);
+                Steps++;
+            }
+
+            _buttons[group] = buttons;
+        }
+
+        return buttons.TryGetValue(exportValue, out var found) ? found : null;
     }
 }

@@ -336,6 +336,33 @@ public sealed class TableRowCostTests
         Assert.Equal(4, PagesOf(new TableRenderer(t)));
     }
 
+    /// <summary>
+    /// The same span still keeps the rows under it from being cut between their lines, which is read
+    /// in <see cref="long"/> arithmetic: a row under it that is taller than a page is refused. With no
+    /// span the table saves.
+    /// </summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(int.MaxValue, true)]
+    public void ATallRowUnderASpanWhoseLastRowOverflowsIntIsNotCut(int rowSpan, bool refused)
+    {
+        var t = new TableElement { DefaultCellStyle = Helvetica() }.SetColumnWidths(100, 40);
+        for (var i = 0; i < 12; i++)
+        {
+            var row = t.AddRow();
+            if (i == 4) row.AddCell(new Cell("s") { RowSpan = rowSpan });
+            else if (i < 4) row.AddCell("a");
+            row.AddCell(i == 6 ? string.Join(' ', Enumerable.Repeat("aaaa", 14)) : "b");
+        }
+
+        var error = Record.Exception(() => PagesOf(new TableRenderer(t)));
+
+        if (refused)
+            Assert.Contains(
+                "too tall to fit on a single page", Assert.IsType<InvalidOperationException>(error).Message, StringComparison.Ordinal);
+        else Assert.Null(error);
+    }
+
     /// <summary>An empty row added between two pages is a row the facts about the table must cover.</summary>
     [Fact]
     public void ARowAddedBetweenTwoPagesIsDrawn()

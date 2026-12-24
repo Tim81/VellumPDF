@@ -489,8 +489,8 @@ public sealed class TextStyle
     /// <para>Not covered by this property: an entry equal to an earlier one or to
     /// <see cref="FontRef"/> is never reached, but it counts toward the 64 and is looked up; a
     /// combining mark whose base another font draws is positioned for that base, not for the mark's
-    /// own font; a C0 or C1 control character, which a Standard-14 primary counts as covered; the
-    /// fonts' embedding permissions; a font whose outlines the save refuses; a renderer of yours,
+    /// own font; a C0 or C1 control character, which a Standard-14 primary counts as covered; a
+    /// font whose outlines the save refuses; a renderer of yours,
     /// which draws without this list; and <see cref="FontReference.MeasureString"/>, which measures
     /// one font. Line height comes from <see cref="FontSize"/> and <see cref="Leading"/>, and a
     /// zoned band's text box from <see cref="FontRef"/>, so a fallback font with a taller ascent

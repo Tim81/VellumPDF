@@ -33,6 +33,23 @@ public sealed class BarcodeRendererTests
         Assert.Empty(mark.GetMembers());
     }
 
+    // #847: with LayoutContext.FitExactHeights the room may be short by rounding, and by no more.
+    [Theory]
+    [InlineData(5e-10, false, LayoutResult.Outcome.Nothing)]
+    [InlineData(5e-10, true, LayoutResult.Outcome.Full)]
+    [InlineData(1e-7, true, LayoutResult.Outcome.Nothing)]
+    public void Layout_roomShortOfTheBarcode_isTakenOnlyForRoundingWithTheSwitch(
+        double shortBy, bool fit, LayoutResult.Outcome expected)
+    {
+        var renderer = new BarcodeRenderer(new Code128Barcode("X") { ShowText = false, BarHeight = 100 });
+        var height = renderer.Layout(new LayoutContext(new LayoutBox(0, 0, 500, 500))).OccupiedArea!.Value.Height;
+
+        var result = renderer.Layout(
+            new LayoutContext(new LayoutBox(0, 0, 500, height - shortBy)) { FitExactHeights = fit });
+
+        Assert.Equal(expected, result.Status);
+    }
+
     [Fact]
     public void TooTallForRemainingSpace_overflowsToPage2()
     {

@@ -268,7 +268,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _lineHeightTaken = true;
         }
 
-        var maxLines = (int)Math.Floor(area.Height / _lineHeight);
+        var maxLines = (int)Math.Floor((area.Height + context.FitSlack) / _lineHeight);
         if (maxLines <= 0)
             return LayoutResult.Nothing();
 
