@@ -15,8 +15,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </summary>
 /// <remarks>
 /// <para><strong>Predicate — hasCorrectNestingLevel.</strong>
-/// The check applies only to the numbered heading types H1–H6, which ISO 32000-1 14.8.4.3.5 assigns
-/// to the weakly structured paradigm. The type H, which that clause assigns to the strongly
+/// The check applies to the numbered heading types: H1–H6, which ISO 32000-1 14.8.4.3.5 assigns
+/// to the weakly structured paradigm, and H7 and up. The type H, which that clause assigns to the strongly
 /// structured paradigm, is handled by §7.4.4-2/-3 (UaHeadingRule) and is exempt from nesting-level
 /// requirements.
 /// </para>
