@@ -664,6 +664,13 @@ public sealed class Paragraph
     /// enumeration does not name and the font is selected on a page; see
     /// <see cref="TextStyle.FontRef"/>.
     /// </exception>
+    /// <remarks>
+    /// <b>A <see cref="Rendering.ParagraphRenderer"/> that has already wrapped this paragraph does
+    /// not draw the run.</b> A paragraph passed to <see cref="Document.Add(Paragraph)"/> is wrapped
+    /// by the save, so a run added before the save is drawn.
+    /// <para><b>Do not</b> add a run and then use a renderer that was laid out before it. Make a new
+    /// renderer; see <see cref="Rendering.ParagraphRenderer"/>.</para>
+    /// </remarks>
     public Paragraph Add(string text, TextStyle? style = null)
     {
         ArgumentNullException.ThrowIfNull(text);

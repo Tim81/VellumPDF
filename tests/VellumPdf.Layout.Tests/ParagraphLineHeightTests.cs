@@ -174,6 +174,23 @@ public sealed class ParagraphLineHeightTests
         Assert.Equal(FragmentsOf(Words(60)) + 1, renderer.LeadingVisits);
     }
 
+    // What Paragraph.Add documents for 2.x: a renderer that has wrapped does not read the new run.
+    [Fact]
+    public void ALaterLayoutAfterParagraphAdd_readsTheLinesOfTheFirstWrap()
+    {
+        var para = new Paragraph([new TextRun(Words(3), Plain)]);
+        var renderer = new ParagraphRenderer(para);
+        var first = renderer.Layout(Context(100));
+
+        para.Add(Words(200), Plain);
+        var second = renderer.Layout(Context(100));
+        var fresh = new ParagraphRenderer(para).Layout(Context(100));
+
+        Assert.Equal(first.OccupiedArea!.Value.Height, second.OccupiedArea!.Value.Height, 6);
+        Assert.Equal(1, renderer.WrapCalls);
+        Assert.True(fresh.OccupiedArea!.Value.Height > first.OccupiedArea!.Value.Height);
+    }
+
     [Fact]
     public void ANonFiniteStyle_isRefusedOnEveryCall_notOnlyTheFirst()
     {
