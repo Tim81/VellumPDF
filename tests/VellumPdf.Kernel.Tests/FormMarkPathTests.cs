@@ -14,7 +14,7 @@ namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
 /// Under a PDF/A or PDF/UA-1 claim the button marks are paths and an appearance with nothing to show
-/// selects no font, so those files meet the font rules (#671). A field that shows text does not yet.
+/// selects no font, so those files meet the font rules (#671) without a form font.
 /// </summary>
 public sealed class FormMarkPathTests
 {
@@ -35,6 +35,20 @@ public sealed class FormMarkPathTests
         "6.82 5.771 8.759 3.832 11.152 3.832 c",
         "13.545 3.832 15.484 5.771 15.484 8.164 c",
         "f", "Q", "");
+
+    // The documents here have no form font, which NewDocument of the audit support class would give them.
+    private static PdfDocument NewDocument(PdfConformance claim)
+    {
+        var doc = new PdfDocument
+        {
+            Conformance = claim,
+            Timestamp = Pinned,
+            DocumentId = PinnedId,
+            Language = "en-US",
+        };
+        doc.Info.Title = "Form marks";
+        return doc;
+    }
 
     private static PdfRectangle Small(double y) => new(72, y, 92, y + 20);
 
@@ -131,6 +145,8 @@ public sealed class FormMarkPathTests
             doc.AddChoiceField(page, "f", Box(700), [drawn, "x"]);
         else
             doc.AddPushButton(page, "f", Box(700), drawn);
+        if (fonts > 0)
+            TestFormFont.WhenClaimed(doc);
         var p = Scan.Parse(Save(doc));
 
         var stream = NormalAppearances(p, p.FieldNamed("f").Dict!).Single().Value;
@@ -193,6 +209,7 @@ public sealed class FormMarkPathTests
         var doc = NewDocument(claim);
         var page = doc.AddPage();
         doc.AddTextField(page, "f", Box(700), " ");
+        TestFormFont.WhenClaimed(doc);
         var p = Scan.Parse(Save(FormTagging.ForUa1(doc, ("f", null))));
 
         var stream = NormalAppearances(p, p.FieldNamed("f").Dict!).Single().Value;

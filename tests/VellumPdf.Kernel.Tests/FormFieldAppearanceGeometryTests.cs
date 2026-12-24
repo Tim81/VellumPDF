@@ -296,6 +296,7 @@ public sealed class FormFieldAppearanceGeometryTests
     {
         var doc = new PdfDocument { Conformance = claim, Language = "en-US" };
         doc.Info.Title = "Forms";
+        TestFormFont.WhenClaimed(doc);
         if (claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a)
             doc.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
         var page = doc.AddPage();
@@ -406,16 +407,23 @@ public sealed class FormFieldAppearanceGeometryTests
     }
 
     // A viewer draws the state that /AS selects, so the subdictionary of #776 shows the same button.
+    // Both files have the form font, so only the claim differs.
     [Theory]
     [InlineData(PdfConformance.PdfA2b)]
     [InlineData(PdfConformance.PdfA2u)]
     [InlineData(PdfConformance.PdfA2a)]
     public void UnderPdfA_ThePushButtonDrawsTheSamePixels(PdfConformance claim)
     {
-        var rect = Rect(200, 20);
-        var unclaimed = DarkPixelsInside(FileWith(Field.Push, rect, 12));
+        static byte[] Button(PdfConformance declared)
+        {
+            var doc = DocumentWith(Field.Push, Rect(200, 20), 12, claim: declared);
+            doc.SetFormFont(TestFormFont.Bytes);
+            return Save(doc);
+        }
+
+        var unclaimed = DarkPixelsInside(Button(PdfConformance.None));
         Assert.True(unclaimed > 100, $"the unclaimed button shows only {unclaimed} dark pixels");
 
-        Assert.Equal(unclaimed, DarkPixelsInside(FileWith(Field.Push, rect, 12, claim: claim)));
+        Assert.Equal(unclaimed, DarkPixelsInside(Button(claim)));
     }
 }

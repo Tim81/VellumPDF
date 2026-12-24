@@ -67,7 +67,10 @@ public static class SigningExtensions
     /// cannot resolve, as <see cref="PdfDocument.PrepareForSigning"/> describes, which also says which of them can be fixed on the same document.
     /// The same holds under PDF/UA-1 for a form field's widget that is not tagged and described (ISO 14289-1, 7.18.1
     /// and 7.18.4); the document stays usable. The same holds for a link that no <c>Link</c> element references under
-    /// PDF/UA-1 (ISO 14289-1, 7.18.5). It is also thrown, after the document is built, when the CMS
+    /// PDF/UA-1 (ISO 14289-1, 7.18.5).
+    /// The same holds under a PDF/A or PDF/UA-1 claim for a form field that shows
+    /// text without <see cref="PdfDocument.SetFormFont"/>, and for a form font that may not be embedded: call that method
+    /// with a font that may, or remove the claim. It is also thrown, after the document is built, when the CMS
     /// signature or a timestamp token is longer than the reserved <c>/Contents</c> space; under a
     /// PDF/A-2 claim the reserve cannot be raised past 32767 bytes, and the message says so. Under
     /// a PDF/A-2 claim it is also thrown, before anything is written, for a value over a limit of
@@ -78,6 +81,12 @@ public static class SigningExtensions
     /// or above 32767 while <see cref="PdfDocument.Conformance"/> is PDF/A-2 (ISO 19005-2, 6.1.13), or
     /// the signature page is negative or past the last page. <c>ParamName</c> is <c>options</c>;
     /// see <see cref="PdfSignatureSettings.EstimatedSignatureSizeBytes"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised before anything is written, with <c>ParamName</c> <c>value</c>, for a form field's character that the
+    /// <see cref="PdfDocument.SetFormFont"/> font has no glyph for, or that is outside WinAnsiEncoding when that font is
+    /// set, so pass a font that has it or use a new document; and with <c>ParamName</c> <c>fontData</c>, under PDF/A, for a
+    /// form font whose PostScript name cannot be written, so pass another font or remove the claim.
     /// </exception>
     public static void Sign(this PdfDocument doc, Stream output, PdfSignatureSettings settings)
     {
@@ -117,6 +126,12 @@ public static class SigningExtensions
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// Thrown when encryption has already been configured on the document.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised before anything is written, with <c>ParamName</c> <c>value</c>, for a form field's character that the
+    /// <see cref="PdfDocument.SetFormFont"/> font has no glyph for, or that is outside WinAnsiEncoding when that font is
+    /// set, so pass a font that has it or use a new document; and with <c>ParamName</c> <c>fontData</c>, under PDF/A, for a
+    /// form font whose PostScript name cannot be written, so pass another font or remove the claim.
     /// </exception>
     // RS0026 flags multiple overloads with optional parameters as a future-ambiguity risk;
     // PdfDocument and Layout.Document share no implicit conversion, so overload resolution

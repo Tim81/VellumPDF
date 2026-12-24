@@ -44,24 +44,36 @@ internal static class AcroFormBuilder
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
         PdfFontResource helveticaFont,
         PdfConformance claim,
-        StructureAnnotationPlan? tagging = null)
+        StructureAnnotationPlan? tagging = null,
+        FormFont? formFont = null)
     {
         if (fields.Count == 0)
             return null;
 
-        // Write the Helvetica font as an indirect object so /DR and /AP /Resources
-        // can reference it by ref rather than inlining the same dict repeatedly.
-        var helvFontRef = registry.Reserve();
-        registry.SetValue(helvFontRef, helveticaFont.BuildDictionary());
+        // The font of /DR /Helv: the caller's form font where a field takes text (#671), and
+        // Helvetica otherwise. It is an indirect object, so that /DR and /AP /Resources reference it
+        // rather than inlining the same dictionary repeatedly.
+        var textFont = formFont is not null && fields.Any(f => DrawnText(f) is not null) ? formFont : null;
+        PdfIndirectReference helvFontRef;
+        if (textFont is not null)
+        {
+            helvFontRef = textFont.Write(registry);
+        }
+        else
+        {
+            helvFontRef = registry.Reserve();
+            registry.SetValue(helvFontRef, helveticaFont.BuildDictionary());
+        }
 
         // Under a claim every font a content stream takes a glyph from is embedded (ISO 19005-2,
         // 6.2.11.4.1; ISO 14289-1, 7.21.4.1). The button marks are then paths and an empty value
-        // selects no font (#671). Without a claim the file keeps its bytes.
-        var claimed = claim != PdfConformance.None;
+        // selects no font (#671). The same holds where the caller gave a form font. Otherwise the
+        // file keeps its bytes.
+        var embeddedOnly = claim != PdfConformance.None || formFont is not null;
 
-        // ZapfDingbats for the button marks, without a claim only.
+        // ZapfDingbats for the button marks, without a claim and a form font only.
         PdfIndirectReference? zadbFontRef = null;
-        if (!claimed)
+        if (!embeddedOnly)
         {
             var zadbFontResource = new PdfFontResource(Standard14.ZapfDingbats, "ZaDb");
             zadbFontRef = registry.Reserve();
@@ -107,10 +119,10 @@ internal static class AcroFormBuilder
 
                         PdfIndirectReference widgetRef = field switch
                         {
-                            PdfFormField.TextField tf => BuildTextField(tf, registry, helvFontRef, pageRef, claimed),
+                            PdfFormField.TextField tf => BuildTextField(tf, registry, helvFontRef, pageRef, embeddedOnly, textFont),
                             PdfFormField.CheckBoxField cb => BuildCheckBoxField(cb, registry, helvFontRef, zadbFontRef, pageRef),
-                            PdfFormField.ChoiceField ch => BuildChoiceField(ch, registry, helvFontRef, pageRef, claimed),
-                            PdfFormField.PushButtonField pb => BuildPushButtonField(pb, registry, helvFontRef, pageRef, claim),
+                            PdfFormField.ChoiceField ch => BuildChoiceField(ch, registry, helvFontRef, pageRef, embeddedOnly, textFont),
+                            PdfFormField.PushButtonField pb => BuildPushButtonField(pb, registry, helvFontRef, pageRef, claim, embeddedOnly, textFont),
                             _ => throw new InvalidOperationException("Unknown field type"),
                         };
 
@@ -149,7 +161,7 @@ internal static class AcroFormBuilder
     /// the words that name it, or null. A field the builder refuses for another reason is left to
     /// the builder, so that refusal keeps its exception.
     /// </summary>
-    internal static (string What, double Value)? OverLimit(PdfFormField field)
+    internal static (string What, double Value)? OverLimit(PdfFormField field, FormFont? textFont)
     {
         if (!double.IsFinite(field.Options.FontSize))
             return null;
@@ -177,13 +189,13 @@ internal static class AcroFormBuilder
                 var size = field.Options.FontSize;
                 var (text, drawn) = field switch
                 {
-                    PdfFormField.TextField t => (t.Value, TextSize(size, t.Value, width, height, TextInset)),
-                    PdfFormField.ChoiceField c => Choice(c, size, width, height),
+                    PdfFormField.TextField t => (t.Value, TextSize(size, t.Value, width, height, TextInset, textFont)),
+                    PdfFormField.ChoiceField c => Choice(c, size, width, height, textFont),
                     // Under a claim an empty caption selects no font, so no size is drawn (#671).
                     PdfFormField.PushButtonField b =>
                         (b.Caption, string.IsNullOrEmpty(b.Caption)
                             ? 0
-                            : TextSize(size, b.Caption, width, height, CaptionInset)),
+                            : TextSize(size, b.Caption, width, height, CaptionInset, textFont)),
                     _ => (null, CheckSize(size, width, height)),
                 };
                 if (text is not null && !IsDrawable(text))
@@ -197,11 +209,12 @@ internal static class AcroFormBuilder
         }
     }
 
-    private static (string?, double) Choice(PdfFormField.ChoiceField field, double size, double w, double h)
+    private static (string?, double) Choice(
+        PdfFormField.ChoiceField field, double size, double w, double h, FormFont? textFont)
     {
         var shown = field.Selected ?? (field.ChoiceOptions.Count > 0 ? field.ChoiceOptions[0] : null)
             ?? string.Empty;
-        return (shown, TextSize(size, shown, w, h, TextInset));
+        return (shown, TextSize(size, shown, w, h, TextInset, textFont));
     }
 
     /// <summary>
@@ -318,7 +331,8 @@ internal static class AcroFormBuilder
         PdfObjectRegistry registry,
         PdfIndirectReference helvFontRef,
         PdfIndirectReference? pageRef,
-        bool claimed)
+        bool embeddedOnly,
+        FormFont? textFont)
     {
         var opts = field.Options;
         var rect = field.Rect;
@@ -327,9 +341,9 @@ internal static class AcroFormBuilder
         double sz = opts.FontSize;
 
         // Build appearance stream
-        var drawsText = !claimed || field.Value.Length > 0;
+        var drawsText = !embeddedOnly || field.Value.Length > 0;
         var apContent = BuildTextAppearanceContent(
-            field.Value, TextSize(sz, field.Value, w, h, TextInset), w, h, drawsText);
+            field.Value, TextSize(sz, field.Value, w, h, TextInset, textFont), w, h, drawsText);
         var apStream = BuildTextFormXObjectStream(apContent, w, h, helvFontRef, drawsText);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
@@ -443,7 +457,8 @@ internal static class AcroFormBuilder
         PdfObjectRegistry registry,
         PdfIndirectReference helvFontRef,
         PdfIndirectReference? pageRef,
-        bool claimed)
+        bool embeddedOnly,
+        FormFont? textFont)
     {
         var opts = field.Options;
         var rect = field.Rect;
@@ -457,8 +472,8 @@ internal static class AcroFormBuilder
 
         // Build appearance stream (same as text field — shows selected value)
         var shown = selectedValue ?? string.Empty;
-        var drawsText = !claimed || shown.Length > 0;
-        var apContent = BuildTextAppearanceContent(shown, TextSize(sz, shown, w, h, TextInset), w, h, drawsText);
+        var drawsText = !embeddedOnly || shown.Length > 0;
+        var apContent = BuildTextAppearanceContent(shown, TextSize(sz, shown, w, h, TextInset, textFont), w, h, drawsText);
         var apStream = BuildTextFormXObjectStream(apContent, w, h, helvFontRef, drawsText);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
@@ -644,7 +659,9 @@ internal static class AcroFormBuilder
         PdfObjectRegistry registry,
         PdfIndirectReference helvFontRef,
         PdfIndirectReference? pageRef,
-        PdfConformance claim)
+        PdfConformance claim,
+        bool embeddedOnly,
+        FormFont? textFont)
     {
         var opts = field.Options;
         var rect = field.Rect;
@@ -653,9 +670,9 @@ internal static class AcroFormBuilder
         double sz = opts.FontSize;
 
         // Appearance: grey background + border + centred caption text.
-        var drawsText = claim == PdfConformance.None || field.Caption.Length > 0;
+        var drawsText = !embeddedOnly || field.Caption.Length > 0;
         var apContent = BuildPushButtonAppearanceContent(
-            field.Caption, TextSize(sz, field.Caption, w, h, CaptionInset), w, h, drawsText);
+            field.Caption, TextSize(sz, field.Caption, w, h, CaptionInset, textFont), w, h, drawsText);
         var apStream = BuildTextFormXObjectStream(apContent, w, h, helvFontRef, drawsText);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
@@ -963,13 +980,49 @@ internal static class AcroFormBuilder
 
     private static bool IsDrawnAsSpace(char c) => c is < ' ' or (>= '\u007F' and <= '\u009F');
 
+    /// <summary>
+    /// What the appearance of a field that takes text shows, or <see langword="null"/> for a check
+    /// box and a radio group. An empty string is a field with nothing to show.
+    /// </summary>
+    internal static (string What, string Name, string Text)? DrawnText(PdfFormField field) => field switch
+    {
+        PdfFormField.TextField text => ("The text field", text.Name, text.Value),
+        PdfFormField.ChoiceField choice => (
+            "The choice field",
+            choice.Name,
+            choice.Selected ?? (choice.ChoiceOptions.Count > 0 ? choice.ChoiceOptions[0] : null) ?? string.Empty),
+        PdfFormField.PushButtonField push => ("The push button", push.Name, push.Caption),
+        _ => null,
+    };
+
+    /// <summary>
+    /// The first character of <paramref name="text"/> whose glyph <paramref name="font"/> does not have, and
+    /// the character that glyph was looked up for. A character outside WinAnsiEncoding is left to the refusal of
+    /// <see cref="EscapePdfString"/>.
+    /// </summary>
+    internal static (char Written, char LookedUp)? MissingGlyph(string text, FormFont font)
+    {
+        foreach (var c in text)
+        {
+            var drawn = IsDrawnAsSpace(c) ? ' ' : c;
+            if (WinAnsiEncoding.TryGetByte(drawn, out _) && !font.Has(drawn))
+                return (c, FormFont.GlyphCharacter(drawn));
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether <see cref="EscapePdfString"/> would refuse a character of <paramref name="text"/>.</summary>
+    internal static bool IsOutsideWinAnsi(string text) =>
+        text.Any(c => !IsDrawnAsSpace(c) && !WinAnsiEncoding.TryGetByte(c, out _));
+
     // The written token decides: 0.0004 is written as 0, which marks nothing (ISO 32000-2, 9.3.1).
     private static bool IsWrittenAsZero(double size) => Num(size) is "0" or "-0";
 
     // The size a text appearance is drawn at (#781). A size written as zero is taken from the
     // height, and is smaller where the text would not fit the width. A field with no area keeps the
     // size as given. /DA keeps the size as given in every case.
-    private static double TextSize(double size, string text, double w, double h, double inset)
+    private static double TextSize(double size, string text, double w, double h, double inset, FormFont? textFont)
     {
         if (!(w > 0 && h > 0)) return size;
         if (!IsWrittenAsZero(size)) return Math.Abs(size);
@@ -980,7 +1033,7 @@ internal static class AcroFormBuilder
             for (var i = 0; i < span.Length; i++)
                 span[i] = IsDrawnAsSpace(source[i]) ? ' ' : source[i];
         });
-        var unitsPerPoint = Standard14Metrics.MeasureString(Standard14.Helvetica, drawn, 1);
+        var unitsPerPoint = textFont?.Measure(drawn) ?? Standard14Metrics.MeasureString(Standard14.Helvetica, drawn, 1);
         var auto = h * 0.7;
         if (unitsPerPoint > 0) auto = Math.Min(auto, (w - 2 * inset) / unitsPerPoint);
         return Math.Clamp(auto, 4, 12);
@@ -1078,9 +1131,9 @@ internal static class AcroFormBuilder
                         sb.Append((char)b); // 0x80-0x9F punctuation maps to its WinAnsi byte
                     else
                         throw new ArgumentException(
-                            $"Character U+{(int)c:X4} ('{c}') is outside WinAnsiEncoding and " +
-                            "cannot be rendered by the Standard-14 Helvetica appearance font. " +
-                            "Use an embedded font for this field value.",
+                            $"Character U+{(int)c:X4} ('{c}') is outside WinAnsiEncoding, and " +
+                            "a form field's appearance is drawn in that encoding, with or without " +
+                            "PdfDocument.SetFormFont. Use text within WinAnsiEncoding, in a new document.",
                             nameof(value));
                     break;
             }
