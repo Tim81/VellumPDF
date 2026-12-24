@@ -89,7 +89,7 @@ STATUS = {
     "Adobe Systems Incorporated | Adobe PDF Signature Build Dictionary Specification v.1.4": (OUT, "The /Prop_Build dictionary is informational and deliberately not written.", ""),
     "Adobe Systems Incorporated | Adobe XML Architecture XML Forms Architecture (XFA) Specification version 3.3": (OUT, "XFA is deprecated by PDF 2.0 clause 0.3 and forbidden by PDF/UA-2.", ""),
     # Colour
-    "ISO 15076-1": (PART, "ICCBased colour spaces and output intents; synthesized sRGB and CMYK profiles.", "#42"),
+    "ISO 15076-1": (PART, "ICCBased colour spaces and output intents; a synthesized sRGB profile and a CMYK placeholder without colour tables (#1030).", "#42"),
     "IEC 61966-2-1": (IMPL, "sRGB, via a synthesized profile.", "#42"),
     "ISO 18619": (NOT, "Black point compensation — /UseBlackPtComp.", "#256"),
     "ISO 17972-4": (NOT, "CxF/X-4 spot colour characterisation — /SpectralData.", "#253"),

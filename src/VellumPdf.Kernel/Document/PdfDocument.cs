@@ -1408,6 +1408,9 @@ public sealed partial class PdfDocument : IDisposable
     /// </para>
     /// </summary>
     /// <remarks>
+    /// <para><b>The profile is written as given and is not read.</b> <b>Do not pass</b> a CMYK output profile that
+    /// lacks a tag ICC.1:2010, 8.5.2 requires: AToB0 to AToB2, BToA0 to BToA2 and gamut. Without the BToA tags a
+    /// printer has nothing to convert with (ISO 32000-1, 14.11.5), and nothing reports it.</para>
     /// <strong>The identifier is written as a PDF text string.</strong> The identifier and
     /// <paramref name="info"/> (ISO 32000-2, Table 401) made only of U+0009, U+000A, U+000D,
     /// U+0020 to U+007E, and U+00A1 to U+00FF except U+00AD are written one byte per character,
@@ -1445,19 +1448,30 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
-    /// Convenience method: sets the PDF/A OutputIntent to the built-in generic CMYK
-    /// ICC profile (4 components). Use this when the document uses DeviceCMYK
-    /// (<c>k</c>/<c>K</c>) operators under a PDF/A conformance level.
+    /// Sets the PDF/A OutputIntent to the built-in CMYK ICC profile (4 components), a placeholder
+    /// that holds no colour tables.
     /// </summary>
     /// <remarks>
+    /// <para><b>The built-in profile cannot convert a colour.</b> It holds a name, a copyright text and a white
+    /// point, and none of the seven tables that ICC.1:2010, 8.5.2 requires of a CMYK output profile: AToB0 to
+    /// AToB2, BToA0 to BToA2 and gamut. A printer has nothing to convert with, because the output transformation
+    /// uses BToA (ISO 32000-1, 14.11.5). Where a page has transparency, a reader takes the output intent as the
+    /// default blending space (ISO 19005-2, 6.2.10), and that needs both AToB and BToA (ISO 32000-1, 11.3.4).
+    /// veraPDF accepts the profile all the same: its rules ask for the device class, colour space, version
+    /// and component count, not for the tables. A file that claims PDF/A with this profile does not comply
+    /// (ISO 19005-2, 6.2.3).</para>
+    /// <para><b>Do not use this method for a file that will be printed or archived.</b> Pass the profile of your
+    /// printing condition, which your print provider can name, to <see cref="SetPdfAOutputIntent"/>.
+    /// <paramref name="outputConditionIdentifier"/> does not choose a profile. <b>Do not pass</b> the name of a
+    /// printing condition, such as <c>FOGRA39</c>, here: the file would name a condition that its profile does not
+    /// describe.</para>
     /// <strong>The identifier is written as a PDF text string.</strong> The identifier (ISO
     /// 32000-2, Table 401), when made only of U+0009, U+000A, U+000D, U+0020 to U+007E, and U+00A1
     /// to U+00FF except U+00AD is written one byte per character, unless it begins with U+00FE
     /// U+00FF or U+00EF U+00BB U+00BF; any other value, one with a control code PDFDocEncoding
     /// leaves undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to U+0017) included, is written as
     /// UTF-16BE with a byte order mark and keeps its characters. <b>Do not pass</b> a lone UTF-16
-    /// surrogate: it is written as U+FFFD today, and version 3.0 will refuse it. Nothing is refused on this account, though Table 401 gives the name of a
-    /// condition in an industry-standard registry as the typical value.
+    /// surrogate: it is written as U+FFFD today, and version 3.0 will refuse it. Nothing is refused on this account.
     /// <para><b>Under a PDF/A-2 claim an identifier over 32,767 bytes as written is refused by the save</b> (ISO
     /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
@@ -1496,6 +1510,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>Do not pass</b> a character above U+00FF, or one from U+0080 to U+00FF. The first is written as
     /// the closest Latin-1 byte or <c>?</c>, the second as one Latin-1 byte (<c>#XX</c>), which is not UTF-8. Both are accepted today, and
     /// version 3.0 will refuse them.</para>
+    /// <para><b>Do not pass</b> a CMYK profile without AToB information, such as <see cref="IccProfiles.GenericCmyk"/>:
+    /// the profile is not read, and a reader cannot compute a colour with it (ISO 32000-1, 8.6.5.5).</para>
     /// </remarks>
     /// <param name="page">The page on which the colour space will be used.</param>
     /// <param name="iccProfile">The raw ICC profile bytes.</param>
