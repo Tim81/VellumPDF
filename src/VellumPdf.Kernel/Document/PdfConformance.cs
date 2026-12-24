@@ -79,5 +79,7 @@ public enum PdfConformance
     /// a document title with /ViewerPreferences /DisplayDocTitle true, and decorative content
     /// marked as /Artifact. Distinct from PDF/A (uses the pdfuaid XMP schema, not pdfaid).
     /// </summary>
+    /// <remarks><b>Setting it does not make a document meet these requirements.</b> See
+    /// <see cref="PdfDocument.Conformance"/>.</remarks>
     PdfUA1,
 }

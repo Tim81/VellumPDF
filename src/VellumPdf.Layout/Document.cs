@@ -324,8 +324,13 @@ public sealed class Document : IDisposable
     /// PDF/A-2a and PDF/UA-1 imply <see cref="Tagged"/> = true.
     /// </summary>
     /// <remarks>
-    /// Setting a level does not run the rules. A document can declare PDF/A and still fail a
-    /// preflight; the stamp is written either way (#474).
+    /// <b>A level is a claim, and setting it does not validate the document.</b> The save refuses
+    /// some documents that break a rule of the standard, not all. Every file it writes holds the
+    /// identification, whether or not it meets the standard, so a document can declare PDF/A and
+    /// still fail a preflight (#474). A paragraph in a Standard 14 font, which is not embedded, is
+    /// one such case, described below. To check a saved file, run <c>PdfPreflight.Validate</c> from
+    /// the VellumPdf.Conformance package, or another validator. A clean result is no proof of
+    /// conformance either.
     /// <para>A value the enumeration does not name is accepted and stamped as PDF/A-2b.</para>
     /// <para>Do not pass a value the enumeration does not name. A later major version will refuse
     /// it.</para>
@@ -362,10 +367,11 @@ public sealed class Document : IDisposable
     /// back to, as <see cref="LayoutDiagnosticCode.UnembeddedFont"/>, and a character an embedded
     /// font has no glyph for as <see cref="LayoutDiagnosticCode.NotdefGlyph"/>. Both save unless
     /// <see cref="StrictDiagnostics"/> is set; see <see cref="Diagnostics"/>.
-    /// <see cref="SetDefaultFont"/> does not reach those elements. <b>Do not pass</b> a style with
-    /// a Standard 14 font, or text the font cannot draw, to a PDF/A or PDF/UA document. A later
-    /// major version refuses text the font cannot draw, and a Standard 14 font, under either
-    /// claim.</para>
+    /// <see cref="SetDefaultFont"/> does not reach those elements. A
+    /// <see cref="Elements.Preformatted"/> element, and a band of a page-label range that draws text,
+    /// in a Standard 14 font are refused instead. <b>Do not pass</b> a style with a Standard 14
+    /// font, or text the font cannot draw, to a PDF/A or PDF/UA document. A later major version
+    /// refuses text the font cannot draw, and a Standard 14 font, under either claim.</para>
     /// <para>Under PDF/A-2u, PDF/A-2a and PDF/UA-1 a glyph that only U+FEFF reaches is named U+2060
     /// in the font's ToUnicode map, and one that only U+FFFE or U+0000 reaches is named U+FFFD,
     /// because the clauses that need the map allow no other value. The text is drawn, and each such

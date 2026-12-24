@@ -632,7 +632,7 @@ doc.Conformance = PdfConformance.PdfA2b;
 
 // Levels available:
 // PdfConformance.None    — standard PDF 2.0 (default)
-// PdfConformance.PdfA2b  — PDF/A-2b (no transparency allowed in content)
+// PdfConformance.PdfA2b  — PDF/A-2b (visual appearance preserved)
 // PdfConformance.PdfA2u  — PDF/A-2u (Unicode mapping required)
 // PdfConformance.PdfA2a  — PDF/A-2a (full tagged PDF required)
 ```
@@ -644,6 +644,11 @@ When any PDF/A level is set the document:
 - Writes `pdfaid:part` / `pdfaid:conformance` in the XMP metadata stream.
 - Sets `/MarkInfo /Marked true` in the catalog.
 - Rejects `doc.Encrypt(...)` (encryption is forbidden by PDF/A).
+
+A level is a claim. The save refuses some documents that break a rule of the standard, not all, and
+writes the identification for every document it does not refuse. To check a saved file, run
+`PdfPreflight.Validate` from the `VellumPdf.Conformance` package, or another validator. A clean
+result is no proof of conformance either.
 
 Fonts must be embedded for PDF/A compliance.  Standard-14 fonts are **not**
 embedded and will cause a preflight failure; use `doc.UseTrueTypeFont` for
