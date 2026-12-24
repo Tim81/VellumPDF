@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
+  character from a font's private use area, can name the text a reader extracts or speaks instead.
+  The page draws `Text` as before; the run is written inside a `Span` marked-content sequence with
+  `/ActualText` (ISO 32000-1, 14.9.4), in tagged and untagged files. In a run that has one, a
+  character in the private use area has the entry ISO 19005-2, 6.2.11.7.3 asks for under PDF/A-2a,
+  and a fallback chain accepts it. The heading's bookmark, a band's `{chapter}` and a link's
+  description take the replacement, and a table of contents line and a heading reference with a
+  title write it on the title they print. `ExtractText` of `VellumPdf.Reader` reads neither
+  `/ActualText` nor Type0 fonts (#98). A `BandZone` refuses a run that has one and holds a `{page}`, `{pages}`, `{chapter}` or
+  `{rangepages}` token. The `init` accessor refuses an empty string, a private-use or
+  control character, U+FEFF, U+FFFE, an unpaired surrogate, more than 16,381 UTF-16 code units, and
+  a run that draws no character. A run with a replacement is not kerned with its neighbours.
+  A character in the private use area with no `ActualText` still fails 6.2.11.7.3 under PDF/A-2a.
+  Outside a fallback chain and a `Preformatted` block, the save does not report it.
+
 - **A structure element can hold marked content, links and form fields together (#604, #569).**
   `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
   only other elements. Four members add what ISO 32000-1, 14.7.4 allows. `AddMarkedContent(page, mcid)`
@@ -286,7 +301,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     enumeration does not name, and under a PDF/A or PDF/UA claim a Standard 14 `FontRef`, a character
     no font of the chain covers (ISO 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or
     U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
-    under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
+    without an `ActualText` under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
     read before the layout too, on the document or on a page-label range, and so are the items of a
     list below its second level, with `DrawNestedListLevels` on. Which lists and which items it
     reads, and what it does past the limits of the walk, is stated once on
@@ -637,8 +652,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     the template is drawn as written. A heading that splits over a page break counts on the page
     it starts on. A page where the next chapter starts partway down shows that next chapter, and
     the blank page a recto break inserts has no band, so it shows no title. The title is the
-    heading's `BookmarkTitle` when set, otherwise its text. A tab, line break, form feed or other
-    control white space in it is drawn as a space.
+    heading's `BookmarkTitle` when set, otherwise its text, with a run's `ActualText` in that run's
+    place. A tab, line break, form feed or other control white space in it is drawn as a space.
   - The save refuses a title with an unpaired surrogate when the band's font is embedded
     (`ArgumentException`), and a template that repeats `{chapter}` until the text passes
     `int.MaxValue` characters (`InvalidOperationException`).
@@ -1197,8 +1212,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Under PDF/UA-1, a link in a paragraph, heading, list, caption or note is now tagged (#550).** Each
   such link, in an anchored block too, is a `Link` structure element that holds its text and an object
   reference to its annotation, and the annotation has `/Contents` and `/StructParent` (ISO 14289-1,
-  7.18.1 and 7.18.5; ISO 32000-1, 14.8.4.4.2). The description is the linked text, or the URI or anchor
-  name when that text is blank; white space and control characters become single spaces. A link to an
+  7.18.1 and 7.18.5; ISO 32000-1, 14.8.4.4.2). The description is the linked text, with a run's
+  `ActualText` in its place, or the URI or anchor name when that text is blank; white space and control characters become single spaces. A link to an
   anchor, a page reference, and a heading or caption reference in these places are now accepted under
   the claim, except a heading or caption reference inside a heading, which every document refuses.
   **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
@@ -1358,6 +1373,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
+  sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
+  of the element of the sequence round it. Where only that structure element states the language, a
+  `PdfUA1` check reported 7.2-30, 7.2-31, 7.2-32 or 7.2-34 for it (ISO 14289-1, 7.2; ISO
+  32000-1, 14.9.2.3). A file from any producer no longer gets these findings for such a sequence,
+  and `IsCompliant` can turn from `false` to `true` (#602).
 
 - **A paragraph, heading or preformatted block that splits over pages is one structure element
   (#285).** A tagged file held one `P` or `Hn` for each page the text was on, so a reader of the
@@ -1943,8 +1965,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
   `InvalidOperationException` before any layout, naming the character, its index and its line. The
   private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO
-  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and the
-  library writes none. 2.4.0-preview.1 saved such a block. The refusal comes before layout, so the
+  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and a
+  `Preformatted` block cannot carry one: use a `TextRun` with `ActualText` in a `Paragraph`. 2.4.0-preview.1 saved such a block. The refusal comes before layout, so the
   same document saves once `Conformance` is set to `PdfA2u`.
 
 - **Saving a tagged document no longer walks the whole structure tree once per page (#728).** The
