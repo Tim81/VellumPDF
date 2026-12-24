@@ -322,12 +322,13 @@ internal sealed class AskedAppearances
     public HashSet<object> Seen { get; } = [];
 
     /// <summary>
-    /// The streams without <c>/Resources</c> that apply <c>gs</c>, with the names they apply.
+    /// The names applied with <c>gs</c> by each stream without <c>/Resources</c>, under its object and
+    /// generation number, and by all such streams of an <c>/N</c> dictionary, under that dictionary.
     /// </summary>
-    public Dictionary<(int, int), HashSet<string>> FromPage { get; } = [];
+    public Dictionary<object, HashSet<string>> Applied { get; } = [];
 
-    /// <summary>The graphics states of a page already checked for the names of such a stream.</summary>
-    public HashSet<(HashSet<string>, PdfDictionary)> Checked { get; } = [];
+    /// <summary>The names of each <c>/ExtGState</c> dictionary whose state has a soft mask.</summary>
+    public Dictionary<PdfDictionary, HashSet<string>> Masked { get; } = [];
 }
 
 /// <summary>
@@ -520,30 +521,40 @@ internal static class ContentStreamUsage
                     || ap.Get(_n) is not { } normal)
                     return false;
 
+                // What the streams of /N take from the page is kept under the /N object.
                 List<PdfObject> states;
-                PdfDictionary? added = null;
+                object? target;
                 if (context.ResolveStream(normal) is not null)
+                {
                     states = [normal];
+                    target = normal is PdfIndirectReference single
+                        ? (single.ObjectNumber, single.Generation)
+                        : null;
+                }
                 else if (context.Resolve(normal) is PdfDictionary byState)
                 {
-                    added = seen.Add(byState) ? byState : null;
-                    states = added is null ? [] : [.. added.Entries.Select(e => e.Value)];
+                    target = byState;
+                    states = asked.Applied.ContainsKey(byState) || !seen.Add(byState)
+                        ? []
+                        : [.. byState.Entries.Select(e => e.Value)];
                 }
                 else
                 {
                     return false;
                 }
 
-                var fromPage = false;
+                var copied = false;
+                if (target is not null && asked.Applied.TryGetValue(target, out var applied))
+                    states = [];
+                else
+                    applied = null;
 
                 foreach (var state in states)
                 {
                     if (state is PdfIndirectReference known
-                        && asked.FromPage.TryGetValue((known.ObjectNumber, known.Generation), out var names))
+                        && asked.Applied.TryGetValue((known.ObjectNumber, known.Generation), out var names))
                     {
-                        if (TakesSoftMask(context, page, names, asked))
-                            return false;
-                        fromPage = true;
+                        Add(ref applied, ref copied, names);
                         continue;
                     }
 
@@ -562,11 +573,9 @@ internal static class ContentStreamUsage
                         if (usage.AppliedExtGStates.Count == 0)
                             continue;
 
-                        if (TakesSoftMask(context, page, usage.AppliedExtGStates, asked))
-                            return false;
-                        fromPage = true;
                         if (state is PdfIndirectReference own)
-                            asked.FromPage[(own.ObjectNumber, own.Generation)] = usage.AppliedExtGStates;
+                            asked.Applied[(own.ObjectNumber, own.Generation)] = usage.AppliedExtGStates;
+                        Add(ref applied, ref copied, usage.AppliedExtGStates);
                     }
                     else if (context.Resolve(given) is not PdfDictionary resources
                         || !ReadsInFull(context, resources, usage))
@@ -575,14 +584,17 @@ internal static class ContentStreamUsage
                     }
                 }
 
-                // Another page can give the same gs names another meaning, so it reads this again.
-                if (fromPage)
-                {
-                    if (annots[i] is PdfIndirectReference again)
-                        seen.Remove((again.ObjectNumber, again.Generation));
-                    if (added is not null)
-                        seen.Remove(added);
-                }
+                if (applied is null)
+                    continue;
+
+                if (target is not null)
+                    asked.Applied[target] = applied;
+                if (TakesSoftMask(context, page, applied, asked))
+                    return false;
+
+                // Another page can give the same names another meaning, so it looks at this again.
+                if (annots[i] is PdfIndirectReference again)
+                    seen.Remove((again.ObjectNumber, again.Generation));
             }
 
             return true;
@@ -648,21 +660,49 @@ internal static class ContentStreamUsage
         => AppliedStates(context, resources, usage)
             .Any(state => context.Resolve(state.Get(_softMask)) is PdfDictionary);
 
+    // Adds the names one stream applies. A single set is shared, and copied only for a second one.
+    private static void Add(ref HashSet<string>? union, ref bool copied, HashSet<string> names)
+    {
+        if (union is null)
+        {
+            union = names;
+            return;
+        }
+
+        if (ReferenceEquals(union, names))
+            return;
+
+        if (!copied)
+        {
+            union = new HashSet<string>(union, StringComparer.Ordinal);
+            copied = true;
+        }
+
+        union.UnionWith(names);
+    }
+
     // Whether one of the names is a graphics state of the page's resources with a soft mask.
     private static bool TakesSoftMask(
         PreflightContext context, PdfDictionary page, HashSet<string> names, AskedAppearances asked)
     {
         var resources = context.ResolveInherited(page, _resources) as PdfDictionary;
-        if (context.Resolve(resources?.Get(_extGState)) is not PdfDictionary states
-            || !asked.Checked.Add((names, states)))
+        if (context.Resolve(resources?.Get(_extGState)) is not PdfDictionary states)
             return false;
 
-        var taken = states.Entries.Count < names.Count
-            ? states.Entries.Where(e => names.Contains(e.Key.Value)).Select(e => e.Value)
-            : names.Where(n => n.Length > 0).Select(n => states.Get(new PdfName(n)));
-        return taken.Any(
-            entry => context.Resolve(entry) is PdfDictionary state
-                && context.Resolve(state.Get(_softMask)) is PdfDictionary);
+        if (!asked.Masked.TryGetValue(states, out var masked))
+        {
+            asked.Masked[states] = masked =
+            [
+                .. states.Entries
+                    .Where(e => context.Resolve(e.Value) is PdfDictionary state
+                        && context.Resolve(state.Get(_softMask)) is PdfDictionary)
+                    .Select(e => e.Key.Value),
+            ];
+        }
+
+        // Overlaps walks its argument, so the smaller set is given.
+        return masked.Count > 0
+            && (masked.Count < names.Count ? names.Overlaps(masked) : masked.Overlaps(names));
     }
 
     private static bool IsImage(PreflightContext context, PdfObject? entry)
