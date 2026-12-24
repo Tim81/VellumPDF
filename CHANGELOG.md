@@ -1973,6 +1973,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   annotation dictionary (ISO 32000-1:2008, 14.9.3). veraPDF 1.30.4 reports it too. A file that
   passed with such an annotation now fails.
 
+- **Preflight no longer takes an empty `/Lang` for a language (#948).** ISO 32000-1:2008, 14.9.2.2
+  reads the empty string as an unknown language. Under PDF/UA-1, an empty catalog `/Lang` no longer
+  ends the checks 7.2-30, 31, 32 and 34. An empty `/Lang` on a structure element or in a
+  marked-content property list now counts as no language for 7.2-21 to 25 and 30 to 34, and hides
+  a language given further out. A `/Lang null` is no entry (7.3.9). A `/Lang` in a property list
+  named in the page's resources is now read. A file that passed with an empty `/Lang` can now fail;
+  veraPDF takes such an entry for a language.
+
 - **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
   `InvalidOperationException` before any layout, naming the character, its index and its line. The
   private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO

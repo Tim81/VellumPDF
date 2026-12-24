@@ -150,6 +150,30 @@ public sealed class UaEmptyTextTests
         AssertBothAnswer(editor.Append(), (rule, "7.2", test), described: false, veraReports);
     }
 
+    // ISO 32000-1, 14.9.2.2: the empty string says that the language is unknown. veraPDF takes the
+    // entry for a language.
+    [Theory]
+    [InlineData("catalog", "ISO14289-1:7.2-30", 30)]
+    [InlineData("element", "ISO14289-1:7.2-22", 22)]
+    [InlineData("property list", "ISO14289-1:7.2-30", 30)]
+    public void AnEmptyLanguageIsNone(string place, string rule, int test)
+    {
+        var editor = new Editor(Written(
+            span: place != "element",
+            spanLanguage: place == "property list" ? "" : null,
+            noLanguage: place != "catalog"));
+        var empty = new PdfLiteralString(Array.Empty<byte>());
+        if (place == "catalog")
+            editor.Catalog().Set(new PdfName("Lang"), empty);
+        if (place == "element")
+        {
+            editor.Element("Figure").Set(new PdfName("Lang"), empty);
+            editor.Element("Formula").Set(new PdfName("Lang"), empty);
+        }
+
+        AssertBothAnswer(editor.Append(), (rule, "7.2", test), described: false, veraReports: false);
+    }
+
     // Two names that are the same lone mark break both tests of 6.9. Preflight does not compare
     // two empty strings, where veraPDF does: the file fails 6.9-1 in both.
     [Theory]
@@ -228,16 +252,30 @@ public sealed class UaEmptyTextTests
     }
 
     // A tagged figure, a formula element and one link, each with a description unless a case says otherwise.
-    private static byte[] Written(string? emptyAltOn = null, string linkContents = "A link", bool tagLink = true)
+    private static byte[] Written(
+        string? emptyAltOn = null,
+        string linkContents = "A link",
+        bool tagLink = true,
+        bool span = false,
+        string? spanLanguage = null,
+        bool noLanguage = false)
     {
-        using var d = new PdfDocument { Conformance = KernelConformance.PdfUA1, Language = "en-US" };
+        using var d = new PdfDocument
+        {
+            Conformance = KernelConformance.PdfUA1,
+            Language = noLanguage ? null : "en-US",
+        };
         d.Info.Title = "Alternative descriptions";
         var page = d.AddPage();
 
         var image = d.RegisterImageXObject(page, BmpImageLoader.Load(OnePixelBmp()), "Im0");
         var canvas = new PdfCanvas(page);
         var mcid = canvas.BeginMarkedContent("Figure");
+        if (span)
+            canvas.BeginSpanMarkedContent(spanLanguage, "picture");
         canvas.SaveState().Concat(40, 0, 0, 40, 100, 600).DoXObject(image).RestoreState();
+        if (span)
+            canvas.EndMarkedContent();
         canvas.EndMarkedContent();
         canvas.Finish();
 

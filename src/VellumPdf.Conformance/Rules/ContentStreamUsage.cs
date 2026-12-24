@@ -88,10 +88,11 @@ internal sealed class MarkedContentSequence
         string tag,
         int? mcid,
         string? lang,
+        LangState langState,
         string? actualText,
         string? alt,
         string? expansion,
-        string? inheritedLang,
+        MarkedContentSequence? parent,
         bool hasArtifactAncestor,
         int? ancestorMcid)
     {
@@ -101,7 +102,11 @@ internal sealed class MarkedContentSequence
         ActualText = actualText;
         Alt = alt;
         Expansion = expansion;
-        InheritedLang = inheritedLang;
+        NearLang = langState != LangState.Absent || mcid is not null
+            ? langState : parent?.NearLang ?? LangState.Absent;
+        OuterLang = mcid is null ? parent?.OuterLang ?? LangState.Absent
+            : parent is null ? LangState.Absent
+            : parent.NearLang != LangState.Absent ? parent.NearLang : parent.OuterLang;
         IsArtifact = string.Equals(tag, "Artifact", StringComparison.Ordinal);
         HasArtifactAncestor = hasArtifactAncestor;
         AncestorMcid = ancestorMcid;
@@ -113,8 +118,6 @@ internal sealed class MarkedContentSequence
     /// <summary>The /MCID integer from the BDC inline property dict, or null.</summary>
     public int? Mcid { get; }
 
-    /// <summary>The /Lang string from the BDC inline property dict, or null.</summary>
-    public string? Lang { get; }
 
     /// <summary>The /ActualText string from the BDC inline property dict, or null.</summary>
     public string? ActualText { get; }
@@ -125,11 +128,21 @@ internal sealed class MarkedContentSequence
     /// <summary>The /E (expansion) string from the BDC inline property dict, or null.</summary>
     public string? Expansion { get; }
 
+    /// <summary>The /Lang string from the BDC inline property dict, or null.</summary>
+    public string? Lang { get; }
+
     /// <summary>
-    /// The /Lang inherited from the nearest enclosing BDC ancestor that carries /Lang,
-    /// or null if no ancestor has /Lang. Does not include <see cref="Lang"/> itself.
+    /// The nearest /Lang of this sequence and those round it, up to and including the nearest one
+    /// with an MCID, from the inline or named property list. It overrides the structure element's
+    /// language (ISO 32000-1, 14.9.2.3).
     /// </summary>
-    public string? InheritedLang { get; }
+    public LangState NearLang { get; }
+
+    /// <summary>
+    /// The nearest /Lang of the sequences round the nearest one with an MCID. The
+    /// structure element's language takes precedence over it (14.9.2.3).
+    /// </summary>
+    public LangState OuterLang { get; }
 
     /// <summary>True when <see cref="Tag"/> is "Artifact".</summary>
     public bool IsArtifact { get; }
@@ -159,8 +172,8 @@ internal sealed class MarkedContentSequence
 internal sealed record TextShowMcContext(
     int ShowIndex,   // zero-based index into ContentUsage.TextShows
     int? Mcid,       // MCID of the nearest BDC round the show that has one, or null
-    string? DirectLang,    // /Lang from the innermost BDC's own property dict, or null
-    string? InheritedLang); // /Lang inherited from any ancestor BDC, or null
+    LangState NearLang,   // MarkedContentSequence.NearLang of the innermost sequence
+    LangState OuterLang); // MarkedContentSequence.OuterLang of the innermost sequence
 
 /// <summary>
 /// One "simple content item" as defined by ISO 14289-1 §7.1-3: an operator that creates a
@@ -367,9 +380,9 @@ internal static class ContentStreamUsage
         // Each entry is the sequence descriptor for the currently-open MC region.
         var mcStack = new Stack<MarkedContentSequence>();
 
-        // Pre-build the named-Properties MCID map for this page (ISO 32000-1 §8.7.3.3).
-        // Resolves /Resources /Properties /Name → /MCID for the named-reference BDC form.
-        var namedPropertiesMcids = BuildNamedPropertiesMcids(context, page);
+        // Pre-build the named-Properties map for this page (ISO 32000-1 §8.7.3.3).
+        // Resolves /Resources /Properties /Name → /MCID and /Lang for the named-reference BDC form.
+        var namedProperties = BuildNamedProperties(context, page);
 
         // Pre-build the XObject subtype map: XObject resource name → true when /Subtype == /Image.
         // Used by the Do-operator content-item check (§7.1-3): only image Do ops create content items.
@@ -687,8 +700,8 @@ internal static class ContentStreamUsage
                                 if (lastName is not null)
                                 {
                                     var seq = new MarkedContentSequence(
-                                        lastName, null, null, null, null, null,
-                                        FindInheritedLang(mcStack),
+                                        lastName, null, null, LangState.Absent, null, null, null,
+                                        mcStack.TryPeek(out var around) ? around : null,
                                         FindHasArtifactAncestor(mcStack),
                                         FindAncestorMcid(mcStack));
                                     mcStack.Push(seq);
@@ -716,12 +729,12 @@ internal static class ContentStreamUsage
                                         // (For /Tag BDC with a single name, prevName is null and
                                         // lastName is the tag — use lastName as fallback.)
                                         bdcTag = prevName ?? lastName;
-                                        // Resolve the named Properties resource to get its MCID
+                                        // Resolve the named Properties resource to get its MCID and /Lang
                                         // (ISO 32000-1 §8.7.3.3: /Resources /Properties /Name → dict).
                                         if (lastName is not null && prevName is not null
-                                            && namedPropertiesMcids.TryGetValue(lastName, out var namedMcid))
+                                            && namedProperties.TryGetValue(lastName, out var named))
                                         {
-                                            props = new InlineDictProps { Mcid = namedMcid };
+                                            props = new InlineDictProps { Mcid = named.Mcid, LangState = named.Lang };
                                         }
                                         else
                                         {
@@ -740,10 +753,11 @@ internal static class ContentStreamUsage
                                             bdcTag,
                                             props?.Mcid,
                                             props?.Lang,
+                                            props?.LangState ?? LangState.Absent,
                                             props?.ActualText,
                                             props?.Alt,
                                             props?.E,
-                                            FindInheritedLang(mcStack),
+                                            mcStack.TryPeek(out var outer) ? outer : null,
                                             FindHasArtifactAncestor(mcStack),
                                             FindAncestorMcid(mcStack));
                                         mcStack.Push(seq);
@@ -809,12 +823,10 @@ internal static class ContentStreamUsage
     private static TextShowMcContext BuildMcContext(int showIndex, Stack<MarkedContentSequence> mcStack)
     {
         if (mcStack.Count == 0)
-            return new TextShowMcContext(showIndex, null, null, null);
+            return new TextShowMcContext(showIndex, null, LangState.Absent, LangState.Absent);
         var top = mcStack.Peek();
-        // DirectLang = /Lang on the innermost BDC itself.
-        // InheritedLang = /Lang from any ancestor (stored on each MarkedContentSequence at push time).
         // A sequence with no MCID of its own belongs to the element of the sequence round it.
-        return new TextShowMcContext(showIndex, top.Mcid ?? top.AncestorMcid, top.Lang, top.InheritedLang);
+        return new TextShowMcContext(showIndex, top.Mcid ?? top.AncestorMcid, top.NearLang, top.OuterLang);
     }
 
     // Builds a SimpleContentItem from the current MC stack for §7.1-3.
@@ -828,19 +840,6 @@ internal static class ContentStreamUsage
         var effectiveMcid = top.Mcid ?? top.AncestorMcid;
         var isInsideArtifact = top.IsArtifact || top.HasArtifactAncestor;
         return new SimpleContentItem(effectiveMcid, isInsideArtifact);
-    }
-
-    // Returns the first /Lang found in the ancestor chain (not including the element itself).
-    private static string? FindInheritedLang(Stack<MarkedContentSequence> mcStack)
-    {
-        foreach (var ancestor in mcStack)
-        {
-            if (ancestor.Lang is not null)
-                return ancestor.Lang;
-            if (ancestor.InheritedLang is not null)
-                return ancestor.InheritedLang;
-        }
-        return null;
     }
 
     // Returns true when any ancestor BDC/BMC in the stack has tag "Artifact".
@@ -882,8 +881,9 @@ internal static class ContentStreamUsage
             case "MCID" when intVal is not null:
                 props.Mcid = intVal;
                 break;
-            case "Lang" when strVal is not null:
+            case "Lang":
                 props.Lang = strVal;
+                props.LangState = strVal is null ? LangState.Unknown : NaturalLanguage.Of(strVal);
                 break;
             case "ActualText" when strVal is not null:
                 props.ActualText = strVal;
@@ -902,29 +902,30 @@ internal static class ContentStreamUsage
     {
         public int? Mcid;
         public string? Lang;
+        public LangState LangState;
         public string? ActualText;
         public string? Alt;
         public string? E;
     }
 
-    // Builds a map of resource name → MCID for every entry in the page's
-    // /Resources /Properties that resolves to a dict carrying /MCID (integer).
-    // Empty when the page has no /Resources/Properties or no MCID entries.
-    private static Dictionary<string, int> BuildNamedPropertiesMcids(
+    // Builds a map of resource name → MCID and /Lang for every entry in the page's
+    // /Resources /Properties that resolves to a dict carrying either.
+    private static Dictionary<string, (int? Mcid, LangState Lang)> BuildNamedProperties(
         PreflightContext context, PdfDictionary page)
     {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        var map = new Dictionary<string, (int? Mcid, LangState Lang)>(StringComparer.Ordinal);
         if (context.ResolveInherited(page, _resources) is not PdfDictionary resources)
             return map;
         if (context.Resolve(resources.Get(_properties)) is not PdfDictionary properties)
             return map;
         foreach (var entry in properties.Entries)
         {
-            if (context.Resolve(entry.Value) is PdfDictionary propDict
-                && context.Resolve(propDict.Get(_mcidKey)) is PdfInteger mcidInt)
-            {
-                map[entry.Key.Value] = (int)mcidInt.Value;
-            }
+            if (context.Resolve(entry.Value) is not PdfDictionary propDict)
+                continue;
+            var mcid = context.Resolve(propDict.Get(_mcidKey)) is PdfInteger i ? (int?)i.Value : null;
+            var lang = NaturalLanguage.Of(context, propDict);
+            if (mcid is not null || lang != LangState.Absent)
+                map[entry.Key.Value] = (mcid, lang);
         }
         return map;
     }

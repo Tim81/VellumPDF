@@ -26,7 +26,8 @@ standard and the tool at once, so nothing holds it back but the care it needs, w
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
-D10 is a disagreement on edited files that no corpus fixture holds.
+D10 is a disagreement on edited files. The one corpus fixture among them, `pdfua1-lang-empty`, is
+non-compliant to both, so the aggregate oracle does not see it.
 
 ---
 
@@ -227,19 +228,22 @@ standard on 2026-12-22 and is not held, so the clause side is a reading, not a q
 
 ## D10 — Empty strings and the natural language
 
-- Rules: `UaNaturalLanguageRule`, `UaOutlineLangRule`
-- Clauses: ISO 14289-1:2014, 7.2; ISO 32000-1:2008, 14.9.2.2
-- Status: not gated · no corpus fixture holds either file
+- Rules: `UaNaturalLanguageRule`, `UaOutlineLangRule`, `UaMarkedContentLangRule`
+- Clauses: ISO 14289-1:2014, 7.2; ISO 32000-1:2008, 14.9.2.2 and 14.9.2.3
+- Status: not gated
 
 An annotation with an empty `Contents` holds no text, and 7.2 asks for the natural language of
 text. veraPDF 1.30.4 asks for a language of such an annotation when the catalog has no `Lang`
 (7.2-24). This library does not.
 
-An empty language identifier says that the language is unknown (14.9.2.2). veraPDF 1.30.4 takes a
-catalog `Lang` that is an empty string as a declared language and reports neither 7.2-24 nor
-7.2-33. This library reports both.
+An empty language identifier says that the language is unknown (14.9.2.2). veraPDF takes a `Lang`
+that is an empty string for a declared language, in the catalog and on a structure element. For a
+property list that answer is expected, and the test asks veraPDF for it, but CI has not shown it
+yet. This library reports 7.2-2, 21 to 25 and 30 to 34 when the innermost `Lang` that is not null
+is empty.
 
-Checkable: yes, both sides, with `UaEmptyTextTests`. The clauses are in the held copies.
+Checkable: yes, both sides, with `UaEmptyTextTests`, for one rule in each of the three places. The
+clauses are in the held copies.
 
 ---
 

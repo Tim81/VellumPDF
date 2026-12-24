@@ -55,20 +55,14 @@ internal sealed class UaOutlineLangRule : IConformanceRule
 
     public string Clause => "ISO 14289-1:2014, 7.2";
 
-    private static readonly PdfName _lang = new("Lang");
     private static readonly PdfName _outlines = new("Outlines");
     private static readonly PdfName _first = new("First");
     private static readonly PdfName _metadata = new("Metadata");
 
     public void Evaluate(PreflightContext context)
     {
-        // ── gContainsCatalogLang short-circuit ────────────────────────────────
-        // If the catalog has a non-empty /Lang, every lang-determination rule
-        // passes unconditionally (gContainsCatalogLang == true in veraPDF terms).
-        // This is the dominant, FP-safe path: a conformant PDF/UA-1 document
-        // always has a catalog /Lang (UaLangRule), so this rule emits nothing.
-        var catalogLangObj = context.Resolve(context.Catalog.Get(_lang));
-        if (IsNonEmptyString(catalogLangObj))
+        // A catalog language settles both checks; an empty one, or null, is none.
+        if (NaturalLanguage.Of(context, context.Catalog) == LangState.Given)
             return;
 
         // ── 7.2-2: document outline requires determinable language ─────────────
@@ -96,7 +90,7 @@ internal sealed class UaOutlineLangRule : IConformanceRule
             Clause,
             PreflightSeverity.Error,
             "The document outline (catalog /Outlines) requires a determinable natural language, "
-            + "but the document catalog has no /Lang entry (ISO 14289-1:2014, 7.2, testNumber 2).");
+            + "but the document catalog declares no language (ISO 14289-1:2014, 7.2, testNumber 2).");
     }
 
     private void Check72_33(PreflightContext context)
@@ -122,14 +116,6 @@ internal sealed class UaOutlineLangRule : IConformanceRule
             PreflightSeverity.Error,
             "The catalog XMP metadata contains a language-alternative array (rdf:Alt) with an "
             + "x-default item, which requires a determinable natural language, but the document "
-            + "catalog has no /Lang entry (ISO 14289-1:2014, 7.2, testNumber 33).");
+            + "catalog declares no language (ISO 14289-1:2014, 7.2, testNumber 33).");
     }
-
-    // Returns true when the PDF object is a non-empty literal or hex string.
-    private static bool IsNonEmptyString(PdfObject? obj) => obj switch
-    {
-        PdfLiteralString s => s.Bytes.Length > 0,
-        PdfHexString h => h.Bytes.Length > 0,
-        _ => false,
-    };
 }

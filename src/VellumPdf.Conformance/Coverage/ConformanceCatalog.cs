@@ -925,14 +925,13 @@ public static class ConformanceCatalog
         // 7.18.8-1 moved to PdfUaImplemented (Batch B5 — UaAnnotStructureRule: PrinterMark must
         //   not be in the structure tree).
         // 7.2-21/-22/-23 moved to PdfUaImplemented (Batch B6 — UaNaturalLanguageRule: StructElem
-        //   /ActualText, /Alt, /E require element or ancestor /Lang; gContainsCatalogLang
-        //   short-circuit; empty /Lang () counts as containsLang=true per veraPDF probe).
+        //   /ActualText, /Alt, /E require a language from the element, an ancestor or the
+        //   catalog; an empty /Lang is none since #948).
         // 7.2-24 moved to PdfUaImplemented (Batch B6 — UaNaturalLanguageRule: Annot /Contents
-        //   requires direct struct-elem /Lang via /StructParent→/ParentTree; gContainsCatalogLang
-        //   short-circuit; annotation-dict /Lang does not satisfy per veraPDF probe).
+        //   requires direct struct-elem /Lang via /StructParent→/ParentTree; annotation-dict /Lang does not satisfy per veraPDF probe).
         // 7.2-25 moved to PdfUaImplemented (Batch B6 — UaNaturalLanguageRule: FormField /TU
-        //   requires Widget's struct-elem /Lang via /StructParent→/ParentTree; gContainsCatalogLang
-        //   short-circuit; field-dict /Lang does not satisfy per veraPDF probe).
+        //   requires Widget's struct-elem /Lang via /StructParent→/ParentTree or the catalog's;
+        //   field-dict /Lang does not satisfy per veraPDF probe).
         // 7.2-15/-41/-42/-43 moved to PdfUaImplemented (Batch B7 — UaTableGridRule: table cell
         //   intersection check and column/row span consistency; skip-occupied-cell placement
         //   algorithm verified against veraPDF 1.30.2 probe series).
@@ -953,7 +952,7 @@ public static class ConformanceCatalog
         // 7.2-30/-31/-32/-34 moved to PdfUaImplemented (Batch C1 — UaMarkedContentLangRule: /Span
         //   7.2-30, 7.2-31, 7.2-32, 7.2-34 are now Partial, see PdfUaPartial.
         //   BDC with /ActualText, /Alt, /E, and text-show operators require determinable language;
-        //   gContainsCatalogLang short-circuit; content-stream BMC/BDC/EMC stack + inline-dict
+        //   content-stream BMC/BDC/EMC stack + inline-dict
         //   property parser added to ContentStreamUsage; veraPDF 1.30.2 probe confirmed).
         // 7.1-1/-2 moved to PdfUaImplemented (Batch C2 — UaArtifactTaggingRule: Artifact BDC inside
         //   7.1-1, 7.1-2 are now Partial, see PdfUaPartial.

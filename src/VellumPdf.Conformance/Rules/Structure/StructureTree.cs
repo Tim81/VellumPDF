@@ -172,7 +172,6 @@ internal sealed class StructureTree
     private readonly Dictionary<PdfDictionary, StructureTreeNode>? _dictToNode;
 
     private static readonly PdfName _structParents = new("StructParents");
-    private static readonly PdfName _lang = new("Lang");
 
     /// <summary>
     /// Returns the <see cref="StructureTreeNode"/> whose StructElem is the parent of the
@@ -256,21 +255,34 @@ internal sealed class StructureTree
         return node;
     }
 
+    private readonly Dictionary<StructureTreeNode, LangState> _nearestLang = [];
+
     /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="node"/> or any of its ancestors
-    /// carries a /Lang key (any value — veraPDF treats /Lang () as containsLang=true).
-    /// Returns <see langword="false"/> when <paramref name="node"/> is null.
+    /// What the nearest <c>/Lang</c> entry of <paramref name="node"/> and its ancestors says
+    /// (ISO 32000-1, 14.9.2.3); <see cref="LangState.Absent"/> when none has one or the node is null.
+    /// Each node is read once.
     /// </summary>
-    public static bool HasLangInHierarchy(StructureTreeNode? node)
+    public LangState NearestLang(Rules.PreflightContext context, StructureTreeNode? node)
     {
-        var current = node;
-        while (current is not null)
+        var state = LangState.Absent;
+        var passed = new List<StructureTreeNode>();
+        for (var current = node; current is not null; current = current.Parent)
         {
-            if (current.Dict.Get(_lang) is not null)
-                return true;
-            current = current.Parent;
+            if (_nearestLang.TryGetValue(current, out var known))
+            {
+                state = known;
+                break;
+            }
+
+            passed.Add(current);
+            state = NaturalLanguage.Of(context, current.Dict);
+            if (state != LangState.Absent)
+                break;
         }
-        return false;
+
+        foreach (var each in passed)
+            _nearestLang[each] = state;
+        return state;
     }
 
     private StructureTree(Rules.PreflightContext context)
