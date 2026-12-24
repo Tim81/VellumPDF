@@ -33,11 +33,16 @@ public sealed class Heading
     /// runs <c>De </c>, <c>Save</c> and <c>-methode</c> give <c>De Save-methode</c>. Nothing is
     /// added at a run boundary and nothing is collapsed, whatever is drawn there.</para>
     /// <para><b>An unpaired surrogate in a Standard 14 font gives the outline title U+FFFD.</b> The
-    /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
+    /// title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
     /// be part of, and the save succeeds, unless a running band prints the title in an embedded
     /// font, as below. In an embedded font the save throws, as below. <b>Do not pass</b> one:
     /// version 3.0 will refuse it in both.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from this text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, when the text holds an unpaired surrogate and is measured in an embedded
@@ -371,7 +376,12 @@ public sealed class Heading
     /// style out</b> of an element in a PDF/A or PDF/UA document; give it a style with an embedded
     /// font. A later major version refuses an element that falls back to Helvetica under either
     /// claim.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from the text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from here, under a PDF/A-2 claim, for
+    /// the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> is <see langword="null"/>.
     /// </exception>
@@ -429,7 +439,12 @@ public sealed class Heading
     /// <para>A tagged document gets one <c>Hn</c> structure element, and <see cref="Language"/>
     /// applies to all of the heading. <b>Per-run language is not written.</b> Do not build a
     /// heading from runs in other languages expecting each to be marked as such.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from the text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from here, under a PDF/A-2 claim, for
+    /// the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="runs"/> is <see langword="null"/> or contains <see langword="null"/>.
     /// </exception>

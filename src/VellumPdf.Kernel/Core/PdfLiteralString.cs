@@ -18,7 +18,8 @@ public sealed class PdfLiteralString : PdfObject
     /// <summary>
     /// Encodes <paramref name="value"/> as UTF-16BE with a byte order mark, the form of a PDF text
     /// string (ISO 32000-2, 7.9.2.2.1) the document information, outline titles, page-label
-    /// prefixes, the catalog's and a structure element's <c>/Lang</c>, and <c>/Alt</c> use.
+    /// prefixes, the catalog's and a structure element's <c>/Lang</c>, and <c>/Alt</c> use, except where
+    /// <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/> says one byte a character.
     /// </summary>
     /// <remarks>
     /// <strong>An unpaired surrogate is written as U+FFFD.</strong> It is not a character, and its

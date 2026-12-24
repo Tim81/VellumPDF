@@ -822,6 +822,8 @@ public sealed partial class PdfCanvas
     /// those are. A PDF/A-2 or PDF/UA-1 file must not reference glyph 0 (ISO 19005-2, 6.2.11.8; ISO
     /// 14289-1, 7.21.8). <b>Do not pass</b> glyph 0 for either claim; the save accepts it, and a
     /// validator then reports the file.
+    /// <para>A file with a PDF/A-2 claim holds a shown string over 32,767 bytes as several <c>Tj</c> operators (ISO
+    /// 19005-2, 6.1.13), except in content bytes a caller sets (<see cref="Document.PdfPage.ContentBytes"/>).</para>
     /// </remarks>
     public PdfCanvas ShowGlyphs(ReadOnlySpan<ushort> glyphIds)
     {
@@ -914,6 +916,8 @@ public sealed partial class PdfCanvas
     /// one. <see cref="Fonts.Standard14Metrics"/> measures them the same way, so the width measured
     /// for a string is the width drawn.
     /// <para><b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no text to write).</para>
+    /// <para>A file with a PDF/A-2 claim holds a shown string over 32,767 bytes as several <c>Tj</c> operators (ISO
+    /// 19005-2, 6.1.13), except in content bytes a caller sets (<see cref="Document.PdfPage.ContentBytes"/>).</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public PdfCanvas ShowText(string text)

@@ -946,7 +946,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>A link that a structure element references through <see cref="PdfStructElem.AddLinkReference"/> shall be registered
     /// exactly once on that page.</b> Registering it twice, or not at all, is refused later by the same three calls with
     /// <see cref="InvalidOperationException"/>, not here, because the link may still be registered.</para>
+    /// <para><b>Under a PDF/A-2 claim a <see cref="PdfLinkAnnotation.Uri"/> over 32,767 bytes as written, which is
+    /// percent-encoded, is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <param name="page">The page that holds the link.</param>
     /// <param name="annotation">The link.</param>
     /// <exception cref="ArgumentNullException"><paramref name="page"/> is

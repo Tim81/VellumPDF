@@ -14,8 +14,8 @@ public sealed class PdfOutlineEntry
 {
     /// <summary>Bookmark title displayed in the reader's outline panel.</summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> The title is a text string written as
-    /// UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> The title is a text string
+    /// (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so
     /// <c>Save</c> writes U+FFFD in its place. A title without one keeps its characters.
     /// <para><b>A null title is accepted here and makes the save throw.</b> The property is
     /// <c>required</c> and not nullable, but a null-forgiving assignment compiles, and

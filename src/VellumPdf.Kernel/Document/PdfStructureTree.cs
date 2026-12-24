@@ -62,7 +62,7 @@ public sealed class PdfStructElem
     /// when non-null. Used primarily for <c>Figure</c> elements (PDF/UA and PDF/A-2a).
     /// </summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> The value is a text string written as UTF-16BE
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> The value is a text string written as UTF-16BE (one byte a character where <c>Save</c> says so)
     /// (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so <c>Save</c>
     /// writes U+FFFD in its place. A well-formed value keeps its characters.
     /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
@@ -648,10 +648,6 @@ internal sealed class PdfStructureTree
         return longest;
     }
 
-    /// <summary>
-    /// The first element, in document order, whose <see cref="PdfStructElem.BoundingBox"/> holds a
-    /// number beyond the largest real of a PDF/A claim, with that number, or null.
-    /// </summary>
     /// <summary>Set by the save that claims PDF/A, ahead of <c>Build</c>.</summary>
     internal bool LimitsApply { get; set; }
 
