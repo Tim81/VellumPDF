@@ -40,6 +40,9 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
     // positioning between them: 4,096 scalars are at most 8,192 bytes in either encoding.
     private const int MaxScalarsPerShow = 4096;
 
+    // ISO 32000-1, Table 338: a fragment of computer program text.
+    private const string CodeType = "Code";
+
     private readonly Preformatted _element;
 
     private List<PreformattedLine>? _lines;
@@ -173,7 +176,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         // Tagged PDF: BDC must open before BeginText so the BDC...EMC encloses BT...ET.
         var mcid = -1;
         if (ctx.Tagged)
-            mcid = canvas.BeginMarkedContent(StructType);
+            mcid = canvas.BeginMarkedContent(_element.IsCode ? CodeType : StructType);
 
         canvas.BeginText();
 
@@ -211,20 +214,32 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         }
     }
 
-    // The element of this block, or of the whole split it is a piece of (#285).
+    // The element of this block, or of the whole split it is a piece of (#285). Of a block that
+    // holds code (#663) the content stands in a Code under the block's element, and the pieces
+    // share that Code.
     private void Register(DrawContext ctx, int mcid)
     {
         if (SplitTags.For(_tags, ctx) is not { } tags)
         {
-            ctx.RegisterStructElem(new PdfStructElem(StructType) { Mcid = mcid });
+            if (!_element.IsCode)
+            {
+                ctx.RegisterStructElem(new PdfStructElem(StructType) { Mcid = mcid, Language = _element.Language });
+                return;
+            }
+
+            var block = new PdfStructElem(StructType) { Language = _element.Language };
+            var leaf = block.AddChild(new PdfStructElem(CodeType) { Mcid = mcid });
+            ctx.StampStructElemPage(leaf);
+            ctx.RegisterStructElem(block);
             return;
         }
 
         var element = tags.Continued(ctx, null, _pieceNumber);
         if (element is null)
         {
-            element = new PdfStructElem(StructType);
-            ctx.RegisterStructElem(element);
+            var block = new PdfStructElem(StructType) { Language = _element.Language };
+            ctx.RegisterStructElem(block);
+            element = _element.IsCode ? block.AddChild(new PdfStructElem(CodeType)) : block;
         }
 
         element.AddMarkedContent(ctx.Page!, mcid);

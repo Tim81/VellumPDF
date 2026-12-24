@@ -584,7 +584,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_2_APreformattedBlockThatSplitsIsOnePAndNeverACode(PdfConformance claim)
+    public void Iso14289_1_7_2_APreformattedBlockNotMarkedAsCodeIsOnePAndNoCode(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(claim, links: false));
         var (scan, structure) = Read(pdf);
@@ -595,8 +595,8 @@ public sealed partial class ConformanceAuditG3Tests
             && TextOfAll(pdf, scan, c).Contains("code()"));
 
         // One P for the block, with one sequence tagged P on each page, in the Document as a block
-        // paragraph is. The type is P and not Code (#663): ISO 14289-1 7.2 asks for the most appropriate
-        // tag, which no validator checks. The lines are separate show strings in one text object a page.
+        // paragraph is. The block is not marked as code (#663), so there is no Code under it. The
+        // lines are separate show strings in one text object a page.
         Assert.Equal(0, block.Page);
         var sequences = SequencesOf(scan, block);
         Assert.Equal([0, 1], sequences.Select(q => q.Page));
@@ -606,14 +606,35 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(40, System.Text.RegularExpressions.Regex.Matches(all, @"line \d\d  code\(\)").Count);
     }
 
-    [Fact(Skip = "Gap #663: a Preformatted block that holds code is P > MCID and not P > Code > MCID; " +
-        "ISO 14289-1 7.2 asks for the most appropriate tag.")]
-    public void Iso14289_1_7_2_ACodeBlockIsAPHoldingACode()
+    [Theory]
+    [MemberData(nameof(TaggedClaimData))]
+    public void Iso14289_1_7_2_ACodeBlockIsAPHoldingACode(PdfConformance claim)
     {
-        using var pdf = new Pdf(G3Fixtures.MainFile(PdfConformance.PdfUA1, links: false));
-        var (_, structure) = Read(pdf);
-        Assert.NotEmpty(structure.OfType("Code"));
-        Assert.All(structure.OfType("Code"), c => Assert.Equal("P", c.Parent!.Type));
+        using var document = new LayoutDocument { Conformance = claim, Language = "en-US" };
+        document.Info.Title = "t";
+        document.Tagged = true;
+        var mono = document.UseTrueTypeFont(EmbeddedFontFixtures.Load("LiberationMono-Regular.ttf"));
+        var text = string.Join('\n', Enumerable.Range(1, 160).Select(i => $"line {i:000}  code()"));
+        document.Add(new Preformatted(text, new TextStyle { FontRef = mono, FontSize = 10 }) { IsCode = true });
+        using var stream = new MemoryStream();
+        document.Save(stream);
+
+        using var pdf = new Pdf(stream.ToArray());
+        var (scan, structure) = Read(pdf);
+
+        // The construct: a block that pages cut.
+        Assert.True(pdf.Reader.PageCount > 1);
+        var code = Assert.Single(structure.OfType("Code"));
+        var block = Assert.Single(structure.OfType("P"));
+        Assert.Same(block, code.Parent);
+        Assert.Same(code, Assert.Single(block.Children));
+        Assert.Empty(block.Mcids);
+
+        // One sequence on each page, all of them the Code's.
+        var sequences = SequencesOf(scan, code);
+        Assert.Equal(Enumerable.Range(0, pdf.Reader.PageCount), sequences.Select(q => q.Page));
+        Assert.Equal(160, sequences.Sum(q => q.Ops.Count(o => o == "Tj")));
+        Assert.Empty(Table5Violations(structure));
     }
 
     [Theory]

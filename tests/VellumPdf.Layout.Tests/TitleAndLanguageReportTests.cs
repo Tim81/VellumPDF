@@ -162,8 +162,12 @@ public sealed class TitleAndLanguageReportTests
             (d, s) => d.Add(new AnchoredBlock(100) { IsArtifact = true }.Add(P("a", s, "en"))));
         yield return Reported("anchored block with an undeclared paragraph", LayoutElementKind.AnchoredBlock, 0,
             (d, s) => d.Add(new AnchoredBlock(100).Add(P("a", s))));
-        yield return Reported("preformatted block, which has no Language", LayoutElementKind.Preformatted, 0,
+        yield return Reported("preformatted block with no language", LayoutElementKind.Preformatted, 0,
             (d, s) => d.Add(new Preformatted("code", s)), plain: true);
+        yield return NotReported("preformatted block with its own language",
+            (d, s) => d.Add(new Preformatted("code", s) { Language = "nl-NL" }));
+        yield return Reported("preformatted block whose language is white space", LayoutElementKind.Preformatted, 0,
+            (d, s) => d.Add(new Preformatted("code", s) { Language = "  " }));
         yield return NotReported("preformatted block of white space",
             (d, s) => d.Add(new Preformatted(" ", s)));
         // An image's Figure always carries alternate text, "Figure" when AltText is null.
