@@ -60,6 +60,12 @@ public sealed class TaggedLinkLanguageReportTests
                 table.AddRow().AddCell(new Cell("x") { Style = style, Language = "en-US" });
                 doc.Add(table);
                 break;
+            case "cell":
+                kind = LayoutElementKind.Table;
+                var holding = new TableElement();
+                holding.AddRow().AddCell(new Cell(Runs()) { Language = language });
+                doc.Add(holding);
+                break;
             case "list caption":
                 kind = LayoutElementKind.List;
                 doc.Add(new ListElement { Caption = new Caption(Runs()) });
@@ -84,7 +90,7 @@ public sealed class TaggedLinkLanguageReportTests
     public static TheoryData<string, string, bool> Holders()
     {
         var data = new TheoryData<string, string, bool>();
-        foreach (var holder in new[] { "paragraph", "note", "anchored", "table caption", "list caption" })
+        foreach (var holder in new[] { "paragraph", "note", "anchored", "cell", "table caption", "list caption" })
             foreach (var reference in new[] { "page", "heading", "caption" })
                 foreach (var titled in new[] { false, true })
                     data.Add(holder, reference, titled);
@@ -108,6 +114,7 @@ public sealed class TaggedLinkLanguageReportTests
     [InlineData("paragraph")]
     [InlineData("note")]
     [InlineData("anchored")]
+    [InlineData("cell")]
     public void AReferenceInAnElementWithALanguage_isNotReported(string holder)
     {
         using var doc = Build(holder, "page", "nl", "t", out var kind);
@@ -123,6 +130,7 @@ public sealed class TaggedLinkLanguageReportTests
     [InlineData("heading")]
     [InlineData("list item")]
     [InlineData("note")]
+    [InlineData("cell of runs")]
     public void ALinkTakesTheLanguageOfItsElement(string holder)
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
@@ -145,6 +153,11 @@ public sealed class TaggedLinkLanguageReportTests
             case "heading": doc.Add(new Heading(Runs()) { Level = 0, Language = "nl" }); break;
             case "list item": doc.Add(new ListElement().Add(new ListItem(Runs()) { Language = "nl" })); break;
             case "note": doc.Add(new NoteBlock().Add(new Paragraph(Runs()) { Language = "nl" })); break;
+            case "cell of runs":
+                var table = new TableElement();
+                table.AddRow().AddCell(new Cell(Runs()) { Language = "nl" });
+                doc.Add(table);
+                break;
         }
 
         doc.Add(new Paragraph("target", style) { Anchor = "target", Language = "nl" });

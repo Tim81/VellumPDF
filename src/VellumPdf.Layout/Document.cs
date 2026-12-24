@@ -135,8 +135,8 @@ public sealed class Document : IDisposable
     /// selects a Standard 14 font under a conformance claim),
     /// <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> (a JP2 image whose colour
     /// specifications, colour method, colour-channel count or colour-channel bit depths PDF/A-2 does not allow),
-    /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (a link in the style of a table cell or a
-    /// running band that a PDF/UA-1 claim left unwritten),
+    /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (a link in the style of a
+    /// running band, or a blank one in a string table cell, that a PDF/UA-1 claim left unwritten),
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> (a first heading below H1,
     /// or a descent that skips a level, under a PDF/UA-1 claim),
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
@@ -329,15 +329,16 @@ public sealed class Document : IDisposable
     /// <para>A value the enumeration does not name is accepted and stamped as PDF/A-2b.</para>
     /// <para>Do not pass a value the enumeration does not name. A later major version will refuse
     /// it.</para>
-    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, caption, note block or
-    /// anchored block is tagged. A link to an anchor or a page reference in a table cell or running
-    /// band is refused (see <see cref="TextStyle.LinkAnchor"/> and
-    /// <see cref="TextRun.PageReference(string, TextStyle)"/>), and a
-    /// <see cref="TextStyle.LinkUri"/> in the style of a table cell or running band is left out and
-    /// reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (see
-    /// <see cref="TextStyle.LinkUri"/>). A tagged link with no text and a blank URI is refused by the
-    /// save while it is drawn, after which the document cannot be saved again, because it has no
-    /// description (ISO 14289-1, 7.18.5).</para>
+    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, table cell, caption, note
+    /// block or anchored block is tagged. A link to an anchor in a running band is refused (see
+    /// <see cref="TextStyle.LinkAnchor"/>), and a <see cref="TextStyle.LinkUri"/> in the style of a
+    /// running band is left out and reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/>
+    /// (see <see cref="TextStyle.LinkUri"/>). A tagged link with no text and a blank URI is refused by
+    /// the save while it is drawn, after which the document cannot be saved again, because it has no
+    /// description (ISO 14289-1, 7.18.5); one that lies wholly outside the page, or only touches its
+    /// edge, is exempt (7.18.1) and is not refused. Nor is the link of a string table cell
+    /// whose text and URI are both blank: that link is left out, and each line the cell draws inside itself,
+    /// with a width, counts in <see cref="LayoutDiagnosticCode.LinkNotWritten"/>.</para>
     /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
     /// error before any layout, which <see cref="StrictDiagnostics"/> refuses. A title is missing
     /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
@@ -407,10 +408,7 @@ public sealed class Document : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is
     /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a
-    /// heading's tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
-    /// <see cref="HeadingNumbering"/> is set, a
-    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or
-    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is in a table cell; see
+    /// heading's tag skips a level or the first heading's tag is not <c>H1</c>; see
     /// <see cref="Elements.HeadingNumbering"/>.
     /// </exception>
     public PdfConformance Conformance
@@ -2345,7 +2343,7 @@ public sealed class Document : IDisposable
     /// <see cref="PageBreak.PageLabel"/> with no element after it, or a <see cref="PageLabelRange"/>
     /// band cannot be drawn in this document (a zoned band whose logos do not fit, a Standard 14
     /// font that draws text under a PDF/A or PDF/UA claim, a URI link under PDF/UA-1), all before
-    /// any layout, so the document stays saveable; for a tagged link with no description under
+    /// any layout, so the document stays saveable; for a tagged link with no description on the page under
     /// PDF/UA-1 (ISO 14289-1, 7.18.5; see <see cref="TextStyle.LinkUri"/>), while it is drawn, so the
     /// document cannot be saved again; and when an anchor's element or line was never
     /// drawn, after the layout, so the document cannot be saved again. It is also raised when

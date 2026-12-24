@@ -479,17 +479,17 @@ public sealed class HeadingNumberingTests
     }
 
     [Fact]
-    public void UnderUa_aReference_getsTheInternalLinkRefusal_beforeTheOthers()
+    public void UnderUa_aReferenceInATableCell_toAnUnknownName_getsTheUnknownNameRefusal()
     {
         using var doc = NewDoc();
         doc.Conformance = PdfConformance.PdfUA1;
-        // A table cell is where a reference is still refused for the claim (#550).
+        // The link of a reference in a cell is tagged (#550), so the claim adds no refusal of its own.
         var table = new Elements.Table.TableElement();
         table.AddRow().AddCell(new Elements.Table.Cell([TextRun.HeadingReference("none", Plain)]));
         doc.Add(table);
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Contains("PDF/UA-1", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("untagged", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("\"none\"", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("untagged", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

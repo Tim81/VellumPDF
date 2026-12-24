@@ -585,8 +585,8 @@ public sealed partial class DocumentRenderer
         // What the elements alone decide about anchors and label ranges is refused here too, so the
         // document stays saveable: a repeated anchor, and a labelled break with nothing after it.
         // The same walk reads every link to an anchor and every page reference, so a name no
-        // element holds, and under a PDF/UA-1 claim a link that cannot be tagged and described, are
-        // refused here too.
+        // element holds, and under a PDF/UA-1 claim a link to an anchor where links are not tagged, are
+        // refused here too. A link with nothing to describe it is refused when it is drawn.
         _navigation = NavigationPlan.Build(
             _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites,
             HeadingNumbering, CaptionNumbering);

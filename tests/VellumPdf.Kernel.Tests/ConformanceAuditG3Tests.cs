@@ -61,11 +61,6 @@ public sealed partial class ConformanceAuditG3Tests
         return data;
     }
 
-    /// <summary>What veraPDF fails, pinned per fixture. Only the file that holds links fails, and only under
-    /// PDF/UA-1 (#550).</summary>
-    private static string[] ExpectedVeraPdfFailures(string name, PdfConformance claim) =>
-        name == "main" && claim == PdfConformance.PdfUA1 ? ["7.18.1-2", "7.18.5-1", "7.18.5-2"] : [];
-
     private static readonly HashSet<string> StandardTypes =
     [
         "Document", "Part", "Art", "Sect", "Div", "BlockQuote", "Caption", "TOC", "TOCI", "Index", "NonStruct",

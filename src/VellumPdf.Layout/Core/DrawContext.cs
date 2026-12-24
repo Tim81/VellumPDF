@@ -256,7 +256,7 @@ public sealed class DrawContext
     /// the direct form.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The document claims PDF/UA-1 and the owner is not a run of text, because an untagged link
+    /// The document claims PDF/UA-1 and the owner is a running band, because an untagged link
     /// breaks ISO 14289-1, 7.18.5; or the layout in progress is for this document and no element of
     /// it holds the anchor.
     /// </exception>
@@ -321,10 +321,11 @@ public sealed class DrawContext
     /// quadrilaterals, from the same numbers, so none lies outside it.
     /// </summary>
     internal void AddTaggedLinkAnnotation(
-        PdfStructElem link, IReadOnlyList<LayoutBox> boxes, string? uri, string? anchor, string contents)
+        PdfStructElem link, IReadOnlyList<LayoutBox> boxes, string? uri, string? anchor, string contents,
+        LinkOwner owner = LinkOwner.Run)
     {
         if (uri is null)
-            GuardAnchorLink(anchor!, LinkOwner.Run);
+            GuardAnchorLink(anchor!, owner);
 
         var quads = new double[boxes.Count * 8];
         double left = double.MaxValue, bottom = double.MaxValue, right = double.MinValue, top = double.MinValue;
@@ -358,14 +359,14 @@ public sealed class DrawContext
         _ => "a run of text",
     };
 
-    // A link to an anchor from a table cell or a band is refused under PDF/UA-1, whose links need a
-    // Link structure element this library does not write there yet (#550). Any link to an anchor is
+    // A link to an anchor from a running band is refused under PDF/UA-1, whose links need a Link
+    // structure element this library does not write there (#550). Any link to an anchor is
     // refused when the layout of this document knows the names its elements hold and this is not
     // one of them. With no layout in progress for this document the name is left to the kernel
     // document's save check.
     private void GuardAnchorLink(string name, LinkOwner owner)
     {
-        if (_document.Conformance == VellumPdf.Document.PdfConformance.PdfUA1 && owner != LinkOwner.Run)
+        if (_document.Conformance == VellumPdf.Document.PdfConformance.PdfUA1 && owner == LinkOwner.Band)
             throw new InvalidOperationException(
                 $"A link in {Describe(owner)} to the anchor \"{name}\" is refused under a PDF/UA-1 claim, because it would be an " +
                 "untagged link, which ISO 14289-1, 7.18.5 does not allow. Remove the link, or the claim.");
@@ -595,7 +596,7 @@ internal enum LinkOwner
     /// <summary>A run of text in a paragraph, heading or list item.</summary>
     Run,
 
-    /// <summary>A table cell's own style, over a line of a string cell.</summary>
+    /// <summary>A table cell.</summary>
     Cell,
 
     /// <summary>A running band.</summary>

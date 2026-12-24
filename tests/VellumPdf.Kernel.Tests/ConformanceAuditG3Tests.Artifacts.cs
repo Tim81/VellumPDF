@@ -303,7 +303,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedFiles))]
-    public void Iso19005_2_6_7_AndIso14289_1_7_VeraPdfAndQpdfAcceptEveryFixtureExceptTheLinksOfPdfUa1(
+    public void Iso19005_2_6_7_AndIso14289_1_7_VeraPdfAndQpdfAcceptEveryFixture(
         string name, PdfConformance claim)
     {
         var bytes = G3Fixtures.File(name, claim);
@@ -314,9 +314,8 @@ public sealed partial class ConformanceAuditG3Tests
             Assert.NotEmpty(ScanPages(pdf).Sequences);
         }
 
-        // veraPDF 2a (6.7.2.2, 6.7.3.3, 6.7.3.4, 6.7.4 and the 2b rules) and UA-1 (7.1 to 7.9, 7.18). The one
-        // set of failures is the three rules of #550, on the file that holds link annotations.
-        Assert.Equal(ExpectedVeraPdfFailures(name, claim), VeraPdfFailures(Flavour(claim), bytes).Distinct().Order());
+        // veraPDF 2a (6.7.2.2, 6.7.3.3, 6.7.3.4, 6.7.4 and the 2b rules) and UA-1 (7.1 to 7.9, 7.18).
+        Assert.Empty(VeraPdfFailures(Flavour(claim), bytes));
         QpdfChecks(bytes);
     }
 }

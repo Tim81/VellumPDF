@@ -21,7 +21,7 @@ public sealed class TaggedLinkRefusalTests
     private static string Whole(string uri) =>
         $"The link to the URI \"{uri}\" has no text to describe it and its LinkUri is blank, and under a PDF/UA-1 claim " +
         "every link carries a description (ISO 14289-1, 7.18.5). This document cannot be saved again; build a new one " +
-        "that gives the link text or a LinkUri, or that has no claim.";
+        "that gives the link text or a LinkUri that is not blank, or that has no claim.";
 
     private static TextStyle Linked(Document doc, string? uri) =>
         new() { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri };
@@ -302,12 +302,74 @@ public sealed class TaggedLinkRefusalTests
     }
 
     [Fact]
-    public void ABlankLinkWhollyOutsideThePage_isRefusedAsOneOnItIs()
+    public void ABlankLinkWhollyOutsideThePage_isSavedUntagged()
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         doc.Add(new Paragraph([new("\u00A0", Linked(doc, " "))]) { Margins = new EdgeInsets(0, 0, 0, -2000) });
 
+        var read = new TaggedLinkSupport(Save(doc));
+        var annotation = read[Assert.Single(read.Annotations())];
+
+        Assert.Contains("/URI ( )", annotation, StringComparison.Ordinal);
+        Assert.DoesNotContain("/StructParent", annotation, StringComparison.Ordinal);
+        Assert.Empty(read.LinkElements());
+    }
+
+    [Fact]
+    public void ABlankLinkBesideTextOnAJustifiedLineIsRefused()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var plain = Linked(doc, null);
+        var rest = " " + string.Join(' ', Enumerable.Repeat("word", 80));
+        doc.Add(new Paragraph([new("one two ", plain), new("\u00A0", Linked(doc, " ")), new(rest, plain)])
+        {
+            Alignment = HorizontalAlignment.Justify,
+        });
+
         Assert.Equal(Whole(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    // A caller that catches the refusal can still save its own document, so nothing may stay open.
+    [Theory]
+    [InlineData("paragraph")]
+    [InlineData("cell")]
+    public void ARefusedBlankLinkLeavesNoMarkedContentOpen(string where)
+    {
+        using var pdf = new PdfDocument { Conformance = PdfConformance.PdfUA1, Language = "en-US" };
+        pdf.Info.Title = "t";
+        var style = new TextStyle { FontRef = pdf.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = " " };
+        var page = pdf.AddPage(new PdfRectangle(0, 0, 300, 400));
+        var box = new LayoutBox(0, 0, 300, 400);
+        IRenderer renderer;
+        if (where == "cell")
+        {
+            var table = new TableElement();
+            table.SetColumnWidths(100);
+            table.AddRow().AddCell(new Cell([new("\u00A0", style)]));
+            renderer = new TableRenderer(table);
+        }
+        else
+        {
+            renderer = new ParagraphRenderer(new Paragraph([new("\u00A0", style)]));
+        }
+
+        renderer.Layout(new LayoutContext(box));
+        var canvas = new PdfCanvas(page);
+        Assert.Throws<InvalidOperationException>(() => renderer.Draw(
+            new DrawContext(canvas, box, new RendererContext(page, pdf), pdf, page)));
+
+        // The caller goes on: without Finish the page has no content, and there is nothing to read.
+        canvas.Finish();
+        using var ms = new MemoryStream();
+        pdf.Save(ms);
+        // The page content only: the bytes of the font program could hold these words by chance.
+        var content = string.Join('\n', TaggedLinkSupport.Streams(ms.ToArray()).Where(c => c.Contains("/MCID", StringComparison.Ordinal)));
+        int Count(string operators) => System.Text.RegularExpressions.Regex.Matches(content, $@"\b({operators})\b").Count;
+
+        Assert.NotEqual(0, Count("BDC"));
+        Assert.Equal(Count("BDC|BMC"), Count("EMC"));
+        Assert.NotEqual(0, Count("BT"));
+        Assert.Equal(Count("BT"), Count("ET"));
     }
 
     // A surrogate pair cut over two runs of one style is measured by the wrap as one character, so

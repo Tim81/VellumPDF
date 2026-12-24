@@ -11,7 +11,7 @@ namespace VellumPdf.Layout.Rendering;
 // Which fragments of the wrapped lines belong to one link, and what that link is described as.
 public sealed partial class ParagraphRenderer
 {
-    private static bool IsLinked(TextStyle style) => style.LinkUri is not null || style.LinkAnchor is not null;
+    internal static bool IsLinked(TextStyle style) => style.LinkUri is not null || style.LinkAnchor is not null;
 
     // The writer of this piece's tagged links, or null when the piece is drawn as it is without
     // them: no PDF/UA-1 claim, an untagged context, no page of the document, or no linked text here.
@@ -42,7 +42,7 @@ public sealed partial class ParagraphRenderer
         // A marker stands in the item's Lbl, outside the paragraph that carries the item's
         // language, so its link takes the language itself (ISO 14289-1, 7.2).
         return new TaggedLinks(
-            ctx, StructType, DescribedBy?.ElementLanguage ?? ElementLanguage, continued ?? new PdfStructElem(StructType));
+            ctx, StructType, DescribedBy?.ElementLanguage ?? ElementLanguage, continued: continued);
     }
 
     // The link of a list marker is described by the item's text with the same target, and by the
@@ -69,104 +69,6 @@ public sealed partial class ParagraphRenderer
 
                 fragment.Link = open;
             }
-    }
-
-    // Draws the marked content of one piece of a paragraph that holds links: the paragraph's own
-    // and, between, one sequence for each stretch of a link (ISO 32000-1, 14.8.4.4.2). Marked
-    // content and text objects nest properly, so each change closes the text object too.
-    private sealed class TaggedLinks(DrawContext ctx, string type, string? linkLanguage, PdfStructElem element)
-    {
-        private readonly List<(LinkSpan Span, PdfStructElem Element, List<LayoutBox> Boxes)> _links = [];
-        private LinkSpan? _current;
-        private bool _open;
-        private bool _newBox;
-
-        public PdfStructElem Element { get; } = element;
-
-        // The sequences of replaced runs, which nest inside the ones opened here.
-        public ActualTextSpans? Spans { get; set; }
-
-        // Opens the sequence the fragment is shown in. A piece of the link that is open stays in
-        // it whatever its width, so that the structure reads it at its place. Elsewhere only a
-        // linked fragment with a width opens a link: there is otherwise no area to click.
-        public void Enter(LineFragment fragment, double width)
-        {
-            var span = fragment.Link;
-            if (_open && span is not null && ReferenceEquals(span, _current)) return;
-            if (!(width > 0) || !IsLinked(fragment.Style)) span = null;
-            if (_open && ReferenceEquals(span, _current)) return;
-
-            var canvas = ctx.Canvas;
-            Close();
-            var target = Element;
-            if (span is not null)
-            {
-                if (_links.Count == 0 || !ReferenceEquals(_links[^1].Span, span))
-                {
-                    var link = new PdfStructElem("Link");
-                    if (linkLanguage is not null) link.Language = linkLanguage;
-                    Element.AddChild(link);
-                    _links.Add((span, link, []));
-                }
-
-                target = _links[^1].Element;
-            }
-
-            target.AddMarkedContent(ctx.Page!, canvas.BeginMarkedContent(span is null ? type : "Link"));
-            canvas.BeginText();
-            (_current, _open) = (span, true);
-        }
-
-        // Adds what the fragment covers on its line to its link: one box for each stretch of the
-        // link on a line, and a new one where a tab stop placed the text.
-        public void Cover(LineFragment fragment, double x, double width, double top, double height)
-        {
-            if (fragment.StartX is not null) _newBox = true;
-            if (fragment.Text.Length == 0 || !(fragment.Width > 0) || !IsLinked(fragment.Style)
-                || fragment.Link is not { } span)
-            {
-                return;
-            }
-
-            // A justified line covers its fragments after it has drawn them all, so the link
-            // is looked for from the last one back.
-            var at = _links.Count - 1;
-            while (!ReferenceEquals(_links[at].Span, span)) at--;
-            var boxes = _links[at].Boxes;
-            if (!_newBox && boxes.Count > 0 && boxes[^1].Y == top)
-            {
-                var last = boxes[^1];
-                var left = Math.Min(last.X, x);
-                boxes[^1] = new LayoutBox(left, top, Math.Max(last.X + last.Width, x + width) - left, height);
-            }
-            else
-            {
-                boxes.Add(new LayoutBox(x, top, width, height));
-            }
-
-            _newBox = false;
-        }
-
-        public void Finish()
-        {
-            Close();
-            foreach (var (span, element, boxes) in _links)
-                ctx.AddTaggedLinkAnnotation(
-                    element, boxes, span.Uri, span.Anchor,
-                    span.Contents ?? throw new InvalidOperationException(
-                        $"The link to the URI \"{span.Target}\" has no text to describe it and its LinkUri is blank, and under " +
-                        "a PDF/UA-1 claim every link carries a description (ISO 14289-1, 7.18.5). This document cannot be " +
-                        "saved again; build a new one that gives the link text or a LinkUri, or that has no claim."));
-        }
-
-        private void Close()
-        {
-            if (!_open) return;
-            Spans?.Close(ctx.Canvas);
-            ctx.Canvas.EndText();
-            ctx.Canvas.EndMarkedContent();
-            _open = false;
-        }
     }
 
     /// <summary>
@@ -247,6 +149,16 @@ public sealed partial class ParagraphRenderer
 
             link.Contents = LinkDescription.Of(Replaced(text, from, at, replaced), link.Target);
         }
+    }
+
+    // The text of the runs as a paragraph's link is described: the words with one space between two of
+    // them, and each run that has a replacement read as that replacement, keeping the space round it.
+    // A table cell describes its replaced links with it, so that the two cannot drift apart.
+    internal static string AsDescribed(IReadOnlyList<TextRun> runs)
+    {
+        var replaced = new List<(int Start, int End, RunReplacement By)>();
+        var text = JoinedWords(Tokenise(runs, tabbed: false, out _, as233: false), static _ => true, replaced);
+        return Replaced(text, 0, text.Length, replaced);
     }
 
     // The text from..to with each run that has a replacement read as that replacement.
