@@ -33,7 +33,8 @@ namespace VellumPdf.Images;
 /// page-information segment (type 48). Its segments are kept, with the segments that belong to no
 /// page (page association 0), and the segments of every other page are dropped. The width and height
 /// are the first page's. A first page-information segment with page association 0 names no page, so
-/// every segment is kept. <see cref="ImageDecodeMode.DecodeToRaster"/> still decodes the regions of
+/// every segment is kept. A PDF image uses page 1 (ISO 32000-1 7.4.7), so the embedded segments of a first page
+/// with another number are written with page association 1. <see cref="ImageDecodeMode.DecodeToRaster"/> still decodes the regions of
 /// the other pages and discards the result, so a later page with a region this loader cannot decode, or
 /// whose data length is unknown, refuses the file there. <b>Do not pass</b> a multi-page stream: the
 /// other pages are lost without a word, and 3.0 refuses it.</para>
@@ -149,7 +150,9 @@ public static class Jbig2ImageLoader
     /// <returns>A <see cref="PdfImageXObject"/> with the appropriate filter.</returns>
     /// <remarks>
     /// <see cref="ImageLoadOptions.BitDepth"/> is ignored: the image is 1 bit per component in both
-    /// modes. Under <see cref="ImageDecodeMode.DecodeToRaster"/> the stored sample of a black pixel is 0.
+    /// modes. Under <see cref="ImageDecodeMode.DecodeToRaster"/> the stored sample of a black pixel is 0. One call
+    /// gives one image, of the first page; under <see cref="ImageDecodeMode.Passthrough"/> its segments are written
+    /// with page association 1.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when <paramref name="jbig2"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException">
@@ -458,6 +461,10 @@ public static class Jbig2ImageLoader
 
             var segBytes = data[seg.HeaderStart..segEnd].ToArray();
 
+            // ISO 32000-1 7.4.7: the page's segments are associated with page 1 (#621). Page 0 stays 0.
+            if (seg.PageAssociation != 0 && seg.PageAssociation == firstPage && firstPage != 1)
+                AssociateWithPageOne(segBytes, seg.DataOffset - seg.HeaderStart);
+
             if (IsGlobalSegment(seg))
                 globalBuf.Write(segBytes);
             else
@@ -478,6 +485,16 @@ public static class Jbig2ImageLoader
             bitsPerComponent: 1,
             decodeParms: null,
             jbig2Globals: globalsBytes);
+    }
+
+    // The page association is 1 byte, or 4 when bit 6 of the header flags is set (T.88 7.2.6), and the 4-byte
+    // data length follows it at the end of the header. The field keeps its size.
+    private static void AssociateWithPageOne(byte[] segment, int headerLength)
+    {
+        var size = (segment[4] & 0x40) != 0 ? 4 : 1;
+        var field = segment.AsSpan(headerLength - 4 - size, size);
+        field.Clear();
+        field[^1] = 1;
     }
 
     /// <summary>

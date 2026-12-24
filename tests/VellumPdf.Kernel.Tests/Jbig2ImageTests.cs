@@ -1970,6 +1970,34 @@ public sealed class Jbig2ImageTests
         }
     }
 
+    // ── Page association (#621) ──
+
+    /// <summary>A 4-byte page association (header flags bit 6) is rewritten in place, and globals keep 0.</summary>
+    [Fact]
+    public void Load_PageSevenWithFourByteAssociations_IsWrittenAsPageOne()
+    {
+        static byte[] Wide(int number, int type, byte page, byte[] data)
+        {
+            var plain = BuildSegment(number, type, 0, data);
+            byte[] header = [.. plain[..4], (byte)(type | 0x40), 0, 0, 0, 0, page];
+            return [.. header, .. plain[7..]];
+        }
+
+        var globals = Wide(0, 0, 0, [0xA1, 0xA2]);
+        byte[] file = Embedded(
+        [
+            globals,
+            Wide(1, 48, 7, BuildPageInfoSegmentData(8, 1)),
+            Wide(2, 38, 7, MmrRegionData()),
+        ]);
+
+        var img = Jbig2ImageLoader.Load(file);
+
+        byte[] expected = [.. Wide(1, 48, 1, BuildPageInfoSegmentData(8, 1)), .. Wide(2, 38, 1, MmrRegionData())];
+        Assert.Equal(expected, ExtractStreamBody(Serialize(img)));
+        Assert.Equal(globals, img.Jbig2Globals);
+    }
+
     // ── Page composition (#620) ──
 
     // A page 16 wide and 1 high, and one 8x1 region at x = 0 with pixels 2 to 4 black (0x38 as T.88 codes it).
@@ -2391,7 +2419,12 @@ public sealed class Jbig2ImageTests
 
         Assert.Equal(99, img.Width);
         Assert.Equal(77, img.Height);
-        Assert.Equal(pages[0].Concat(pages[1]).ToArray(), ExtractStreamBody(Serialize(img)));
+        byte[] expected =
+        [
+            .. BuildSegment(0, type: 48, pageAssociation: 1, BuildPageInfoSegmentData(99, 77)),
+            .. BuildSegment(1, type: 38, pageAssociation: 1, [0xC1, 0xC2, 0xC3, 0xC4]),
+        ];
+        Assert.Equal(expected, ExtractStreamBody(Serialize(img)));
     }
 
     /// <summary>DecodeToRaster decodes later pages too, as 2.3.3 did, so an unsupported region on page 2 refuses the file with NotSupportedException.</summary>

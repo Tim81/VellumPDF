@@ -363,7 +363,8 @@ for Group 4 or for JPEG strips, which pass through either way.
 source is split into a page stream and a `/JBIG2Globals` stream with its
 end-of-file and end-of-page segments dropped, only the first page of a
 multi-page stream is embedded (a first page-information segment with page
-association 0 names no page, and keeps every segment), and a bare JPEG 2000
+association 0 names no page, and keeps every segment), a first page with another
+number is written as page 1, and a bare JPEG 2000
 codestream is wrapped in a minimal JP2 container around the unchanged
 codestream. `DecodeToRaster` decodes the later JBIG2 pages and discards them, so
 a later page it cannot decode refuses the file. It stores a black pixel as 0,

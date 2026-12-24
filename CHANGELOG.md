@@ -1405,6 +1405,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   drew a segment of type 36 like an immediate region. T.88 8.2 holds it aside for a refinement
   region, which this loader does not decode, so its pixels no longer appear.
 
+- **A JBIG2 page other than page 1 is embedded as page 1 (#621).** `Passthrough` kept the page
+  association of the source, and a PDF image uses page 1 only (ISO 32000-1, 7.4.7). The segments of
+  the embedded page now say page 1; global segments still say 0.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
