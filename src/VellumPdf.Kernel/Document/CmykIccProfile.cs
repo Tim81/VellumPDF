@@ -4,16 +4,17 @@
 namespace VellumPdf.Document;
 
 /// <summary>
-/// Provides a minimal, valid generic CMYK ICC version 2 colour profile for use as a
-/// PDF/A OutputIntent or ICCBased colour space. The profile is an ICC v2 4-component
-/// CMYK output (printer) profile suitable for embedding as the <c>/DestOutputProfile</c>
-/// in a PDF/A-2 OutputIntent dictionary or as the stream in an <c>/ICCBased</c> colour
-/// space array.
+/// A placeholder CMYK profile: the ICC version 2 header of a 4-component output (printer) profile,
+/// a name, a copyright text and a white point, without the colour tables. ICC.1:2010, 8.5.2
+/// requires AToB0 to AToB2, BToA0 to BToA2 and gamut of such a profile, so this one cannot convert
+/// a colour, neither as a <c>/DestOutputProfile</c> (ISO 32000-1, 14.11.5) nor as an ICCBased
+/// colour space (8.6.5.5). The header says version 2.1.0, and ICC.1:2001-04, Table 27, of the
+/// version 2 series, requires the same seven tags.
 ///
 /// <para>
 /// veraPDF's PDF/A DestOutputProfile rule checks device class ∈ {prtr,mntr}, colour
-/// space ∈ {GRAY,RGB,CMYK}, /N matching, and ICC version. This profile satisfies all
-/// of those requirements without requiring A2B0/B2A0 LUT tags.
+/// space ∈ {GRAY,RGB,CMYK}, /N matching, and ICC version. This profile passes those checks,
+/// which do not look for the tables.
 /// </para>
 /// </summary>
 internal static class CmykIccProfile
