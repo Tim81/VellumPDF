@@ -113,6 +113,9 @@ internal sealed class CellLinks
         _writer.Cover(fragment, left, right - left, top, bottom - top);
     }
 
+    /// <summary>Takes the sequences of the cell's replaced runs, so that none stays open where a link changes.</summary>
+    internal void Nest(ActualTextSpans? spans) => _writer.Spans = spans;
+
     /// <summary>Closes the last sequence and writes the annotations of the cell's links.</summary>
     internal void Finish() => _writer.Finish();
 }

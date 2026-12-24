@@ -535,7 +535,7 @@ public sealed class DrawContext
         });
     }
 
-    // The bounding box of a figure drawn at these PDF coordinates, or null where the numbers are not
+    // The bounding box of a figure or table drawn at these PDF coordinates, or null where the numbers are not
     // known to be default user space: under a transform of the caller's, or not finite (each operand
     // can be finite and a sum of two not) (#587).
     internal VellumPdf.Document.PdfRectangle? ElementBox(double llx, double lly, double urx, double ury) =>

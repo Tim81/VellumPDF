@@ -284,6 +284,8 @@ public static class JpxImageLoader
     /// This loader does not decode, so a codestream that uses a feature outside the baseline set
     /// without signalling it in <c>Rsiz</c> passes through.</para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="jpx"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="jpx"/> is empty.</exception>
     public static PdfImageXObject Load(byte[] jpx)
         => Load(jpx, ImageLoadOptions.Default);
 

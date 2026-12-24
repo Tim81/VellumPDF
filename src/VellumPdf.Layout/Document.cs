@@ -63,7 +63,8 @@ public sealed class Document : IDisposable
     /// A save before an element is added throws <see cref="InvalidOperationException"/>, unless a
     /// check the save runs earlier fails first; see <see cref="Save(System.IO.Stream)"/>.
     /// </remarks>
-    public Document() { }
+    public Document() =>
+        _pdf.LimitRetryNote = " This Document cannot be saved again, so build a new one with the corrected value.";
 
     private readonly PdfDocument _pdf = new();
     private readonly List<IRenderer> _content = [];
@@ -157,6 +158,8 @@ public sealed class Document : IDisposable
     /// other control white space left out of what is drawn; also a warning),
     /// <see cref="LayoutDiagnosticCode.SurplusCell"/> (a table cell not drawn because it got no
     /// column),
+    /// <see cref="LayoutDiagnosticCode.IrregularTable"/> (under a PDF/UA-1 claim, a table whose
+    /// cells are not a regular grid; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.KeepWithNextRelaxed"/>,
     /// <see cref="LayoutDiagnosticCode.KeepTogetherRelaxed"/> and
     /// <see cref="LayoutDiagnosticCode.MinLinesRelaxed"/> (a request to keep elements together or
@@ -302,6 +305,10 @@ public sealed class Document : IDisposable
     /// and how many an element needs is itself a function of this size. The content area can also
     /// leave an image a width or height at which the image cannot be drawn; see
     /// <see cref="LayoutImage.Width"/>.
+    /// <para><b>Under a PDF/A-2 claim a width or height, as written, under 3 or over 14,400 units
+    /// is refused</b>, before any layout, because ISO 19005-2, 6.1.13 allows no other page boundary
+    /// and the file would not comply. So is a written coordinate beyond 3.403 × 10^38. The document
+    /// stays saveable: choose another size. <b>Do not pass</b> such a size without a claim.</para>
     /// </exception>
     public PdfRectangle PageSize
     {
@@ -367,9 +374,10 @@ public sealed class Document : IDisposable
     /// document.</para>
     /// <para>A style with <see cref="TextStyle.FallbackFonts"/> is refused rather than reported:
     /// under a claim the save throws for a Standard 14 primary font, a character no font of the
-    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and a
-    /// private-use character under PDF/A-2a. See <see cref="TextStyle.FallbackFonts"/> for when each
-    /// is raised.</para>
+    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and, under
+    /// PDF/A-2a, a private-use character in a run with no
+    /// <see cref="Elements.TextRun.ActualText"/>. See <see cref="TextStyle.FallbackFonts"/> for
+    /// when each is raised.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when
@@ -828,7 +836,8 @@ public sealed class Document : IDisposable
     /// this band's height is negative or not a finite number, because it cannot be compared; see
     /// <see cref="PageLabelRange.Header"/>. <b>Do not pass</b> such a height: 3.0 refuses it always.
     /// A band whose <see cref="RunningBand.Template"/> is null is refused when the band is drawn,
-    /// not when it is assigned. The band's height and style carry
+    /// not when it is assigned, with <see cref="ArgumentNullException"/>, and the document cannot be
+    /// saved again. The band's height and style carry
     /// refusals of their own; see <see cref="RunningBand.Height"/>,
     /// <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/> and
     /// <see cref="TextStyle.FontRef"/>. The chapter title that <c>{chapter}</c> prints comes from
@@ -854,6 +863,10 @@ public sealed class Document : IDisposable
     /// not draw and the chapter title <see cref="RunningBand.ChapterToken"/> prints; see
     /// <see cref="TextStyle.FontRef"/>. It is also raised, before any layout, when a page-label range
     /// sets a band of this kind and this band's height is negative or not a finite number.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when the
+    /// band's <see cref="RunningBand.Template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, before any
@@ -962,10 +975,14 @@ public sealed class Document : IDisposable
 
     /// <summary>Sets a header band with optional style and alignment. Returns this document for chaining.</summary>
     /// <remarks>
-    /// A null <paramref name="template"/> is refused here. The parameter is non-nullable, but
-    /// that is a compiler diagnostic rather than a check, and <c>null!</c> silences it. This method
-    /// builds a <see cref="RunningBand"/>, whose constructor throws, so the failure lands on this call. Pass an empty string for a band that draws no text. A null band
-    /// assigned to <see cref="Header"/> directly is a different case and means no band.
+    /// <b>A null <paramref name="template"/> is not refused by this call.</b> The band stores it, and
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>template</c>) where the band is first
+    /// drawn. The document cannot be saved again.
+    /// <para><b>Do not pass</b> a null template: version 3.0 refuses it here. The parameter is
+    /// non-nullable, but that is a compiler diagnostic rather than a check, and <c>null!</c>
+    /// silences it. Pass an empty string for a band that draws no text. A null band assigned to
+    /// <see cref="Header"/> directly is a different case and means no band.</para>
     /// <para>The band's height and <paramref name="style"/> carry refusals of their own; see
     /// <see cref="RunningBand.Height"/>, <see cref="TextStyle.FontSize"/>,
     /// <see cref="TextStyle.Leading"/> and <see cref="TextStyle.FontRef"/>.
@@ -982,7 +999,8 @@ public sealed class Document : IDisposable
     /// claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="template"/> is <see langword="null"/>.
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, when <paramref name="template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <inheritdoc cref="Header" path="/exception[@cref='T:System.ArgumentException' or @cref='T:System.InvalidOperationException' or @cref='T:System.IndexOutOfRangeException']"/>
     /// <exception cref="InvalidOperationException">
@@ -1001,10 +1019,14 @@ public sealed class Document : IDisposable
 
     /// <summary>Sets a footer band with optional style and alignment. Returns this document for chaining.</summary>
     /// <remarks>
-    /// A null <paramref name="template"/> is refused here. The parameter is non-nullable, but
-    /// that is a compiler diagnostic rather than a check, and <c>null!</c> silences it. This method
-    /// builds a <see cref="RunningBand"/>, whose constructor throws, so the failure lands on this call. Pass an empty string for a band that draws no text. A null band
-    /// assigned to <see cref="Footer"/> directly is a different case and means no band.
+    /// <b>A null <paramref name="template"/> is not refused by this call.</b> The band stores it, and
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>template</c>) where the band is first
+    /// drawn. The document cannot be saved again.
+    /// <para><b>Do not pass</b> a null template: version 3.0 refuses it here. The parameter is
+    /// non-nullable, but that is a compiler diagnostic rather than a check, and <c>null!</c>
+    /// silences it. Pass an empty string for a band that draws no text. A null band assigned to
+    /// <see cref="Footer"/> directly is a different case and means no band.</para>
     /// <para>The band's height and <paramref name="style"/> carry refusals of their own; see
     /// <see cref="RunningBand.Height"/>, <see cref="TextStyle.FontSize"/>,
     /// <see cref="TextStyle.Leading"/> and <see cref="TextStyle.FontRef"/>.
@@ -1021,7 +1043,8 @@ public sealed class Document : IDisposable
     /// claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="template"/> is <see langword="null"/>.
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, when <paramref name="template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <inheritdoc cref="Header" path="/exception[@cref='T:System.ArgumentException' or @cref='T:System.InvalidOperationException' or @cref='T:System.IndexOutOfRangeException']"/>
     /// <exception cref="InvalidOperationException">
@@ -1891,6 +1914,24 @@ public sealed class Document : IDisposable
         _pdf.EnsureCanSave(destination, pagesKnown: empty, asynchronous: asynchronous);
         ThrowIfLayoutFailed();
         _pdf.ValidateSaveOptions();
+        RefusePageSizeLimit();
+    }
+
+    // Under a PDF/A claim a page side outside ISO 19005-2, 6.1.13 is refused here, before any
+    // layout, so the document stays usable. A size that is not a positive finite number, and margins
+    // that leave no content area, are left to the layout. Header and footer bands are not measured
+    // here, so a page over a limit that they also do not fit is refused for its size.
+    private void RefusePageSizeLimit()
+    {
+        var size = _pdf.DefaultPageSize;
+        if (size is null || !(size.Width > 0 && size.Height > 0)
+            || !double.IsFinite(size.Width) || !double.IsFinite(size.Height)
+            || Margins.Horizontal >= size.Width || Margins.Vertical >= size.Height)
+        {
+            return;
+        }
+
+        _pdf.RefusePageBoundary(size, "PageSize", retry: null);
     }
 
     // ── Saving to a path ─────────────────────────────────────────────────────
@@ -2278,7 +2319,11 @@ public sealed class Document : IDisposable
     /// Standard 14 <see cref="TextStyle.FontRef"/> under a PDF/A or PDF/UA claim and, under such a
     /// claim, for a character the chain cannot draw correctly: before any layout for
     /// the text of an element, so the document stays saveable, and as it is drawn for a running
-    /// band or a page reference, after which it cannot be saved again.
+    /// band or a page reference, after which it cannot be saved again. Under a PDF/A-2
+    /// <see cref="Conformance"/> it is also raised for a value over a limit of ISO 19005-2, 6.1.13,
+    /// since the file would not comply: a <see cref="PageSize"/> outside the limits, before any
+    /// layout, and after the layout a value that <see cref="PdfDocument.Save(System.IO.Stream)"/>
+    /// lists, after which the document cannot be saved again.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Many unrelated conditions share this type, so <b>do not</b> switch on the parameter name to
@@ -2706,6 +2751,7 @@ public sealed class Document : IDisposable
         // it did before the pre-check existed, and nothing is laid out or marked as failed.
         _pdf.EnsureCanPrepareForSigning(options, pagesKnown: HasNoContent);
         ThrowIfLayoutFailed();
+        RefusePageSizeLimit();
 
         var renderer = CreateRenderer();
         byte[] prepared = [];
