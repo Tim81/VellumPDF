@@ -155,13 +155,13 @@ public sealed class FormFieldRefusalTests
         }
     }
 
-    // The file has the two constructs, and veraPDF reports the font rules alone (#671).
+    // The file has the two constructs, and veraPDF reports nothing but the font rule for a shown text (#671).
     [Theory]
     [MemberData(nameof(KindNumbers))]
     public void ATaggedAndDescribedFieldSaves(int number)
     {
         var kind = (Kind)number;
-        string[] fonts = UsesZapfDingbats(kind) ? ["7.21.4.1-1", "7.21.7-1"] : ["7.21.4.1-1"];
+        string[] fonts = IsMarkButton(kind) ? [] : ["7.21.4.1-1"];
         foreach (var (options, alt) in new[] { (Described(), (string?)null), (null, "Family name") })
         {
             var doc = One(kind, options);
