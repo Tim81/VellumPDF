@@ -107,12 +107,13 @@ public sealed partial class PdfDocument
             }
         }
 
-        // ApplyLanguage writes UTF-16BE whatever the text is.
+        // In the form ApplyLanguage writes. The clause counts the bytes of the string, not the escapes of a literal.
         var language = Language?.Trim();
-        if (!string.IsNullOrEmpty(language) && TooLong(PdfLiteralString.UnicodeBytes(language)))
+        if (!string.IsNullOrEmpty(language) && PdfLiteralString.AsciiOrUnicodeBytes(language) is var languageBytes
+            && TooLong(languageBytes))
         {
             throw LongString(
-                PdfLiteralString.UnicodeBytes(language), PdfLiteralString.InUtf16, "The document Language",
+                languageBytes, PdfLiteralString.FormOf(language, languageBytes), "The document Language",
                 "Set a shorter Language", retry: null);
         }
 

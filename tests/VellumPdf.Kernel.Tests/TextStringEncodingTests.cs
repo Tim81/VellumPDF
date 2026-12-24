@@ -547,7 +547,9 @@ public sealed class TextStringEncodingTests
 
     // SHA-256 of each document saved by the writers at 57ac17d5, before the encoders changed.
     // Re-recorded for #742, which writes the XMP packet begin attribute as EF BB BF, and, for the
-    // signature-* hashes, for #743, which dropped the closing apostrophe of the /M date.
+    // signature-* hashes, for #743, which dropped the closing apostrophe of the /M date. lang-0,
+    // the one ASCII language of the population, was re-recorded for #844, which writes it as a
+    // plain literal.
     private static readonly Dictionary<string, string> BaseHashes = new(StringComparer.Ordinal)
     {
         ["info-0"] = "A829E116E9FA878D30636D60C235FF5AF33DEE5D4BC3A3618BFF19811D7FF108",
@@ -560,7 +562,7 @@ public sealed class TextStringEncodingTests
         ["info-7"] = "5A8C6469A91B1C54A42667B905D97F1106141D4151D3180E8210E4315FD2384B",
         ["info-8"] = "5E9939F13AB41D19F18C4D6BE67DEB842162F8407B0F342ACCA89244E5ED3A24",
         ["info-9"] = "2B0EBB0382A756F5061861A02314227F7A59A0C611190E0BCCC476F78EF4CFE4",
-        ["lang-0"] = "6995AA4D1BA19FA592F1D4545D8A2D046D3EECEBFF39D63306EC631BA8CB4CF9",
+        ["lang-0"] = "3DDE783866FE8D40E778B9B178BDA1AA12E738079C8E046BC60F5E1A8CCD4E93",
         ["lang-1"] = "1A4705684F4EE6B0642C62C63CF7FCD44A02FB690018E5317D3B7A38D4DF48B4",
         ["lang-2"] = "D88B2B55F2FE09A3ECB1B54E97B4D2FFEA569F0F176D00047BF8F0E0685FBD6A",
         ["lang-3"] = "7576A006737ECA6534E6D437F0A493AFD11298140A9B582F820CA495A99D1E7D",

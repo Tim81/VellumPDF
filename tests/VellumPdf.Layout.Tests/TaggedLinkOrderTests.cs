@@ -18,8 +18,8 @@ public sealed class TaggedLinkOrderTests
 {
     private const string U = "https://example.com/a";
 
-    // /Lang nl as the structure tree writes a language: UTF-16BE behind a byte order mark.
-    private const string Dutch = "/Lang (\u00FE\u00FF\0n\0l)";
+    // /Lang nl as the structure tree writes a language in printable ASCII: a plain literal (#844).
+    private const string Dutch = "/Lang (nl)";
 
     private static TaggedLinkSupport Save(Action<Document, Func<string?, TextStyle>> build, double height = 300) =>
         SaveWithBytes(build, height).Read;

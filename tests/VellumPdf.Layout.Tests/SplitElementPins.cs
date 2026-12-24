@@ -65,12 +65,12 @@ public sealed class SplitElementPins
     }
 
     [Theory]
-    [InlineData(PdfConformance.None, false, "splits", "D14214BDCD471AB3")]
-    [InlineData(PdfConformance.PdfA2b, false, "splits", "D4E7DDCCEA5D7C94")]
-    [InlineData(PdfConformance.None, true, "no split", "703E799DDFB8D899")]
-    [InlineData(PdfConformance.PdfA2a, true, "no split", "FF0AD11C3D434509")]
-    [InlineData(PdfConformance.PdfUA1, true, "no split", "069A58CC787AE239")]
-    [InlineData(PdfConformance.PdfUA1, true, "linked", "E72BBC55031C12FE")]
+    [InlineData(PdfConformance.None, false, "splits", "0974D7B3D19E7A18")]
+    [InlineData(PdfConformance.PdfA2b, false, "splits", "BFC9CD60B4083238")]
+    [InlineData(PdfConformance.None, true, "no split", "6F9D9C2EEFAA782B")]
+    [InlineData(PdfConformance.PdfA2a, true, "no split", "F3BC5A1D037E7E8F")]
+    [InlineData(PdfConformance.PdfUA1, true, "no split", "D055C88AD30C550F")]
+    [InlineData(PdfConformance.PdfUA1, true, "linked", "864BE2A855F335A2")]
     public void TheFileIsAsItWas(PdfConformance claim, bool tagged, string content, string digest)
     {
         var actual = Digest(claim, tagged, content);

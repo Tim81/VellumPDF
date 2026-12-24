@@ -60,12 +60,13 @@ public sealed class PreformattedByteIdentityTests
     [Fact]
     public void UntaggedDocumentWithoutTheElement_pinsTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("0C4583D594D92A14B52EA3BECCB2CCF796E8AF5154D44D2590E71A7B503BF2B3 pages=6", Hash(Build(tagged: false)));
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        Pin("F2EB3CAC77F4EC5419163006A7563AB69F99E38E6DE6EDF69D987863CAE7074C pages=6", Hash(Build(tagged: false)));
 
     [Fact]
     public void TaggedDocumentWithoutTheElement_pinsTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
         // #285: re-recorded; a paragraph or heading that a page end splits is one element.
-        Pin("7E299C61258DB5369FCD2C943E27D1B5A39C0C68FC7C4C13566B2DB14E105F24 pages=6", Hash(Build(tagged: true)));
+        Pin("2AD8EFC7C8FF3A05FD7B136DD3242F13C9E10BCF9CAFA13C837926213D192550 pages=6", Hash(Build(tagged: true)));
 }

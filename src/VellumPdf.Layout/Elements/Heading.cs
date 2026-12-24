@@ -349,8 +349,8 @@ public sealed class Heading
     /// declares it where the element that holds the label has another. A value that is not a tag by
     /// RFC 5646 is not declared there. <b>Do not</b> rely on it for a link of your own with the same
     /// words.</para>
-    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
-    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> A <c>/Lang</c> value that holds
+    /// one is written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which it cannot be part of, so the save
     /// writes U+FFFD in its place.</para>
     /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
     /// version will refuse them.</para>

@@ -316,9 +316,8 @@ public sealed class LanguageTagGridTests
         {
             var doc = Build(claim, "en", add);
             var bytes = Save(doc);
-            // A /Lang is a text string written as UTF-16BE after the byte order mark.
-            var utf16 = System.Text.Encoding.Latin1.GetString(System.Text.Encoding.BigEndianUnicode.GetBytes(Bad));
-            var inFile = System.Text.Encoding.Latin1.GetString(bytes).Contains(utf16, StringComparison.Ordinal);
+            // A /Lang in printable ASCII is written as it stands (#844).
+            var inFile = System.Text.Encoding.Latin1.GetString(bytes).Contains($"/Lang ({Bad})", StringComparison.Ordinal);
             var reported = doc.Diagnostics.Any(IsLanguageReport);
             Assert.True(inFile == written, $"{name}: the file holds the value is {inFile}, expected {written}");
             Assert.True(reported == written, $"{name}: reported is {reported}, expected {written}");
@@ -351,8 +350,7 @@ public sealed class LanguageTagGridTests
         var doc = Build(claim, "en", Add);
         var bytes = Save(doc);
 
-        var utf16 = System.Text.Encoding.Latin1.GetString(System.Text.Encoding.BigEndianUnicode.GetBytes(Bad));
-        Assert.DoesNotContain(utf16, System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        Assert.DoesNotContain($"/Lang ({Bad})", System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
         Assert.Single(doc.Diagnostics, IsLanguageReport);
         var strict = Build(claim, "en", Add);
         strict.StrictDiagnostics = true;

@@ -44,5 +44,5 @@ public sealed class StructureKidByteIdentityTests
 
     // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
     // #285: re-recorded; a paragraph or heading that a page end splits is one element.
-    private const string Expected = "9DD9D076BDEDE34D83CA57EC7A434CE7B86F1FB853C4AA164C4CB20C0EE82154";
+    private const string Expected = "03B291D88DE0DFAC7757B0C0C869E9B9A20A0936EA966D3B7B75BC026AE596AE";
 }
