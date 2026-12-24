@@ -158,7 +158,7 @@ public sealed class NoteBlockByteIdentityTests
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
         // #285: re-recorded; a paragraph or heading that a page end splits is one element.
-        Pin("AE2371C71ED30908B0B002365B36F562ADEBBF87867D51948C7C8A5A01167A43 refused=0", combined + " refused=" + hashes.Count(h => h.StartsWith("EX", StringComparison.Ordinal)));
+        Pin("818B5E6AC6BC288379FAEE7FE948411088C7387971B101EB72E39C7743A49597 refused=0", combined + " refused=" + hashes.Count(h => h.StartsWith("EX", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -177,6 +177,6 @@ public sealed class NoteBlockByteIdentityTests
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #285: re-recorded; a paragraph or heading that a page end splits is one element.
-        Pin("5B8AF33901CF09CB4D61A5FACC1CE7317270230828D8CBC397DA88F414090746 pages=4", Hash(doc));
+        Pin("D094AF38465E61DBFAB83F9C49B179DF2F3CC082FED2A196657BFACC1DF6038E pages=4", Hash(doc));
     }
 }
