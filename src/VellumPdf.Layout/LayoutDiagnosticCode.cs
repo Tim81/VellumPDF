@@ -174,6 +174,29 @@ public enum LayoutDiagnosticCode
     SurplusCell = 302,
 
     /// <summary>
+    /// Under a PDF/UA-1 claim, a table was written as something other than a regular grid: a cell
+    /// runs into a cell that a <see cref="Elements.Table.Cell.RowSpan"/> holds, or two rows fill a
+    /// different number of columns. The validator veraPDF refuses such a
+    /// file under its rules 7.2-15, 7.2-42 and 7.2-43. The text of ISO 14289-1 and of the table
+    /// clauses of ISO 32000-1 has no such rule, so <see cref="LayoutDiagnostic.Clause"/> is null. A
+    /// warning: strict mode saves the file.
+    /// </summary>
+    /// <remarks>
+    /// The message names the page, the rows and, for an overlap, the cell, counted from 0. There is
+    /// one item for each table and page, for the first fault found on it, so correcting it can show
+    /// another. The rows of one page are compared with each other, and each page's <c>Table</c>
+    /// element by itself.
+    /// <para>A page break inside the <see cref="Elements.Table.Cell.RowSpan"/> of a repeated header
+    /// cell is reported here when a row on the later page then fills fewer columns than the first
+    /// row there. The data rows the cell still covers on that page are laid out without it, so any
+    /// cell to its
+    /// right moves left, out of its column.</para>
+    /// <para>Only tables that <see cref="Rendering.Table.TableRenderer"/> draws into the structure
+    /// tree are looked at. Structure that a renderer of yours writes itself is not.</para>
+    /// </remarks>
+    IrregularTable = 303,
+
+    /// <summary>
     /// A list item that is a child of a child, or deeper, holds a null text, and the save drew
     /// nothing of it. <see cref="LayoutDiagnostic.Count"/> is the number of such items the list's
     /// element reached first. An item is counted once in the whole save, under the first list the

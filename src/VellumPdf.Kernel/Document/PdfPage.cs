@@ -57,8 +57,11 @@ public sealed class PdfPage
     /// hold. <b>Do not</b> read an empty <see cref="PdfDocument.NotdefGlyphs"/> as proof that bytes
     /// set here reference no glyph 0.
     /// <para>Setting it also discards what <see cref="Canvas.PdfCanvas.Finish"/> recorded about marked-content
-    /// tags, property-list strings and artifact boxes, so a PDF/A save does not check their limits for this page,
-    /// even when the bytes set are ones a canvas wrote.</para>
+    /// tags, property-list strings, artifact boxes, numbers, <c>q</c> nesting and resource names,
+    /// so a PDF/A save does not check their limits for this page's content,
+    /// even when the bytes set are ones a canvas wrote. A font name given to
+    /// <see cref="Canvas.PdfCanvas.SetFont"/> stays among the page's resources and is still
+    /// checked.</para>
     /// </remarks>
     public byte[]? ContentBytes
     {
@@ -69,6 +72,7 @@ public sealed class PdfPage
             NotdefTally = null;
             LongestMarkedContentTag = null;
             PropertyListExtremes = default;
+            ContentLimits = default;
         }
     }
 
@@ -85,6 +89,18 @@ public sealed class PdfPage
     internal Canvas.PropertyListExtremes PropertyListExtremes { get; private set; }
 
     /// <summary>
+    /// The numbers, <c>q</c> depth and names of the canvas which last finished this page that a
+    /// PDF/A save judges. Cleared when <see cref="ContentBytes"/> is set directly.
+    /// </summary>
+    internal Canvas.ContentLimits ContentLimits { get; private set; }
+
+    /// <summary>The inline graphics states and shadings of this page, for a PDF/A save to
+    /// judge.</summary>
+    internal PdfDictionary ExtGStateResources => _extGStateResources;
+
+    internal PdfDictionary ShadingResources => _shadingResources;
+
+    /// <summary>
     /// What the canvas that last finished this page wrote as glyph 0, as it stood at that
     /// <c>Finish</c>. Cleared when <see cref="ContentBytes"/> is set directly.
     /// </summary>
@@ -92,12 +108,13 @@ public sealed class PdfPage
 
     // Called by PdfCanvas.Finish(): the bytes and the glyph-0 snapshot belong together.
     internal void SetContent(byte[] bytes, Canvas.NotdefGlyphTally? notdef, string? longestMarkedContentTag,
-        Canvas.PropertyListExtremes propertyListExtremes)
+        Canvas.PropertyListExtremes propertyListExtremes, Canvas.ContentLimits contentLimits)
     {
         _contentBytes = bytes;
         NotdefTally = notdef;
         LongestMarkedContentTag = longestMarkedContentTag;
         PropertyListExtremes = propertyListExtremes;
+        ContentLimits = contentLimits;
     }
 
     // Called by PdfCanvas.Finish() — the font dict itself is materialised as a shared
