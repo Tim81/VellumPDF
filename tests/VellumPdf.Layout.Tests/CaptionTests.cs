@@ -44,9 +44,8 @@ public sealed class CaptionTests
     }
 
     /// <summary>
-    /// A table that splits shows the caption once. Over two pages and over three, the caption is in
-    /// the first Table when placed before and in the last when placed after, and the Table of every
-    /// other page holds rows only.
+    /// A table that splits shows the caption once. Over two pages and over three, the caption is at the
+    /// front of the one Table when placed before and at its end when placed after.
     /// </summary>
     [Theory]
     [InlineData(20, 2)]
@@ -58,7 +57,7 @@ public sealed class CaptionTests
         var pdfBefore = Save(before);
         var tablesBefore = Subtrees(pdfBefore, "Table");
         Assert.Equal(pages, PageTexts(pdfBefore).Count);
-        Assert.Equal(pages, tablesBefore.Count);
+        Assert.Single(tablesBefore);
         Assert.StartsWith("Table(Caption(P),TR(", tablesBefore[0], StringComparison.Ordinal);
         Assert.Single(Regex.Matches(string.Concat(tablesBefore), "Caption"));
         Assert.Equal(1, PageTexts(pdfBefore).SelectMany(p => p).Count(t => t == "Table 1. Totals"));
@@ -67,7 +66,7 @@ public sealed class CaptionTests
         after.Add(Table(rows, Cap(), CaptionPlacement.After));
         var pdfAfter = Save(after);
         var tablesAfter = Subtrees(pdfAfter, "Table");
-        Assert.Equal(pages, tablesAfter.Count);
+        Assert.Single(tablesAfter);
         Assert.EndsWith("TR(TD(P)),Caption(P))", tablesAfter[^1], StringComparison.Ordinal);
         Assert.Single(Regex.Matches(string.Concat(tablesAfter), "Caption"));
         var texts = PageTexts(pdfAfter);

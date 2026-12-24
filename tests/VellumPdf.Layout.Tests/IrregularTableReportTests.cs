@@ -46,7 +46,8 @@ public sealed class IrregularTableReportTests
     private const string FilledCutHeader =
         "Page 2: a page break cut the RowSpan of a header cell in table row 0. The data rows it still covers " +
         "on this page are laid out without it, so any cell to its right is drawn moved left, out of " +
-        "its column. The structure tree keeps each cell in its column. End the RowSpan on the page it starts on, or remove it.";
+        "its column. The structure tree keeps each cell in its column. End the RowSpan on the page it starts on, or remove it, " +
+        "and give each row it no longer covers a cell for its column.";
 
     // A header row with a cell that spans five rows, four rows under it and three full ones.
     private static string[] Cut(string header, string covered) =>
@@ -204,8 +205,63 @@ public sealed class IrregularTableReportTests
     {
         var rows = shortRow == 0 ? CutHeaderRows : ShortBelowTheSpan(span, shortRow);
 
-        Assert.All(Reports(height, rows), d => Assert.Contains("a page break cut the RowSpan", d.Message, StringComparison.Ordinal));
+        Assert.Contains("a page break cut the RowSpan", Assert.Single(Reports(height, rows)).Message, StringComparison.Ordinal);
         Assert.Empty(FailedRules(height, rows));
+    }
+
+    // Row 0's span ends at row 4, which does not fit the author's grid; row 5 is under row 1's.
+    [Fact]
+    public void WithTwoCutHeaders_theOneOverTheFilledRowIsNamed()
+    {
+        string[] rows =
+            ["H5*1 1*1 1*1", "H1*1 6*1", "1*1", "1*1", "1*1 1*1 1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1 1*1"];
+
+        var report = Assert.Single(Reports(96, rows));
+
+        Assert.Contains("header cell in table row 1.", report.Message, StringComparison.Ordinal);
+        Assert.Empty(FailedRules(96, rows));
+    }
+
+    // The short header row is filled on every page and is not the row laid to the cut.
+    [Theory]
+    [InlineData(80)]
+    [InlineData(96)]
+    public void AShortHeaderRowInsideACutSpan_isFilled(double height)
+    {
+        string[] rows =
+            ["H5*1 1*1 1*1", "H1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1 1*1", "1*1 1*1 1*1", "1*1 1*1 1*1"];
+
+        Assert.Contains("header cell in table row 0.", Assert.Single(Reports(height, rows)).Message, StringComparison.Ordinal);
+        Assert.Empty(FailedRules(height, rows));
+    }
+
+    [Fact]
+    public void TwoOverlapsOnTwoPages_areOneItem()
+    {
+        var rows = Enumerable.Range(0, 14)
+            .Select(i => i switch { 2 or 10 => "1*1 2*1", 3 or 11 => "1*2", _ => "1*1 1*1" }).ToArray();
+
+        var report = Assert.Single(Reports(100, rows));
+
+        Assert.Equal(1, report.PageNumber);
+        Assert.Contains("in table row 3,", report.Message, StringComparison.Ordinal);
+    }
+
+    // What the message says to do, followed to the end.
+    [Theory]
+    [InlineData("H3*1 1*1", 3)]
+    [InlineData("H1*1 1*1", 1)]
+    public void FollowingTheCutHeaderMessage_leavesNoItemAndVeraPdfPasses(string header, int firstUncovered)
+    {
+        var rows = CutHeaderRows;
+        Assert.Equal(FilledCutHeader, Assert.Single(Reports(80, rows)).Message);
+
+        rows[0] = header;
+        for (var r = firstUncovered; r < 5; r++)
+            rows[r] += " 1*1";
+
+        Assert.Empty(Reports(80, rows));
+        Assert.Empty(FailedRules(80, rows));
     }
 
     // Two tables that one element of a caller's renderer draws one under the other.

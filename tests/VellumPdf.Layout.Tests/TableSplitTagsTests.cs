@@ -107,6 +107,116 @@ public sealed class TableSplitTagsTests
         Assert.Equal("TR(TD(P),TD)", CaptionSupport.Subtrees(Save(table), "TR")[9]);
     }
 
+    // A cell whose first line comes on a later page than the row's: one cell, with its paragraph there.
+    [Fact]
+    public void ACellThatStartsOnALaterPage_isOneCellWithItsParagraph()
+    {
+        var table = NewTable(100, 100);
+        for (var i = 0; i < 3; i++)
+            table.AddRow().AddCell("a").AddCell("b");
+        var large = new TextStyle { Font = Standard14.Helvetica, FontSize = 40 };
+        table.AddRow().AddCell(Lines(20)).AddCell(new Cell("L") { Style = large });
+
+        var rows = CaptionSupport.Subtrees(Save(table), "TR");
+
+        Assert.Equal(4, rows.Count);
+        Assert.Equal("TR(TD(P),TD(P))", rows[3]);
+    }
+
+    // The restarted row is cut again: its second page is a tail with no line drawn before.
+    [Fact]
+    public void ARowRestartedAtAnotherWidthAndCutAgain_startsOneNewRow()
+    {
+        var table = new TableElement { DefaultCellStyle = Style };
+        table.AddRow().AddCell(Lines(20));
+        var box = new LayoutBox(0, 0, 200, 60);
+        var first = new TableRenderer(table).Layout(new LayoutContext(box));
+        var narrower = new LayoutBox(0, 0, 150, 60);
+        var second = first.OverflowRenderer!.Layout(new LayoutContext(narrower));
+        using var pdf = new PdfDocument { Tagged = true };
+        foreach (var (piece, area) in new[] { (first.SplitRenderer!, box), (second.SplitRenderer ?? first.OverflowRenderer!, narrower) })
+        {
+            var page = pdf.AddPage(new PdfRectangle(0, 0, 200, 100));
+            var canvas = new PdfCanvas(page);
+            piece.Draw(new DrawContext(canvas, area, new RendererContext(page, pdf), pdf, page));
+            canvas.Finish();
+        }
+
+        using var ms = new MemoryStream();
+        pdf.Save(ms);
+
+        Assert.Equal(["Table(TR(TD(P)),TR(TD(P)))"], CaptionSupport.Subtrees(ms.ToArray(), "Table"));
+    }
+
+    // A table keeps nothing of a document it was saved to, a failed save included.
+    [Fact]
+    public void ATableSavedAgain_hasTheSameTree()
+    {
+        var table = NewTable(60, 60);
+        table.AddHeaderRow().AddCell(new Cell("h") { RowSpan = 5 }).AddCell("v");
+        for (var i = 0; i < 4; i++)
+            table.AddRow().AddCell("x");
+        for (var i = 0; i < 8; i++)
+            table.AddRow().AddCell("a").AddCell("b");
+        var first = CaptionSupport.Subtrees(Save(table), "Table");
+        using (var failing = new Document { Tagged = true, Language = "en-US" })
+        {
+            failing.Add(table);
+            Assert.ThrowsAny<Exception>(() => failing.Save(new MemoryStream([], writable: false)));
+        }
+
+        Assert.Equal(first, CaptionSupport.Subtrees(Save(table), "Table"));
+    }
+
+    // Makes a change before each later page is laid out.
+    private sealed class ChangedBeforeEachPage(IRenderer inner, Action change, bool first = true) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            if (!first) change();
+            var result = inner.Layout(context);
+            return result.Status != LayoutResult.Outcome.Partial
+                ? result
+                : LayoutResult.Partial(result.OccupiedArea!.Value, result.SplitRenderer!,
+                    new ChangedBeforeEachPage(result.OverflowRenderer!, change, first: false));
+        }
+
+        public void Draw(DrawContext context) => inner.Draw(context);
+    }
+
+    // What was read of the rows under a cut span is read again when they change between two pages.
+    [Theory]
+    [InlineData("later cell")]
+    [InlineData("column widths")]
+    public void ATableChangedBetweenPages_savesTagged(string what)
+    {
+        var table = NewTable(100, 100);
+        table.AddHeaderRow().AddCell(new Cell("h") { RowSpan = 50 }).AddCell("v");
+        for (var i = 0; i < 20; i++)
+            table.AddRow().AddCell("x");
+        var changes = 0;
+        Action change = () =>
+        {
+            if (++changes != 2) return;
+            if (what == "later cell") table.Rows[^1].AddCell("y");
+            else table.SetColumnWidths(90, 90);
+        };
+        using var doc = new Document
+        {
+            PageSize = new PdfRectangle(0, 0, 300, 100),
+            Margins = new EdgeInsets(10),
+            Tagged = true,
+            Language = "en-US",
+        };
+        doc.Add((IRenderer)new ChangedBeforeEachPage(new TableRenderer(table), change));
+        using var ms = new MemoryStream();
+
+        doc.Save(ms);
+
+        Assert.True(changes >= 2);
+        Assert.Single(CaptionSupport.Subtrees(ms.ToArray(), "Table"));
+    }
+
     // The two pieces of a six-row table in a box that holds some of them, drawn by hand onto pages of
     // their own in the order given (0 the part that fits, 1 the rest).
     private static List<int> RowsPerTable(params int[] order)
