@@ -140,7 +140,7 @@ public sealed class HeadingLevelReportTests
     [InlineData(PdfConformance.None, false)]
     public void ANegativeLevel_isReportedUnderPdfA2aAndPdfUa1(PdfConformance claim, bool reported)
     {
-        var doc = WithLevels(claim, [0, -1], strict: true);
+        var doc = WithLevels(claim, [0, 1, 2, 3, 4, -1], strict: true);
 
         Save(doc);
 
@@ -153,7 +153,7 @@ public sealed class HeadingLevelReportTests
         var item = Assert.Single(doc.Diagnostics);
         Assert.Equal(LayoutDiagnosticCode.NegativeHeadingLevel, item.Code);
         Assert.Equal(LayoutDiagnosticSeverity.Warning, item.Severity);
-        Assert.Equal(1, item.ElementIndex);
+        Assert.Equal(5, item.ElementIndex);
         Assert.Null(item.Clause);
         Assert.Contains("(level -1)", item.Message);
     }
