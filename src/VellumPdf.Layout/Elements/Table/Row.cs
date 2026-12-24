@@ -106,6 +106,15 @@ public sealed class Row
     /// <exception cref="ArgumentNullException">
     /// <paramref name="cell"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this method, when a renderer of yours adds a cell to a row
+    /// that was cut between its lines, after that row was laid out, and the row has a free column
+    /// for it: the lines were wrapped without the cell. Without a free column the cell is not drawn,
+    /// and is listed as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds text or has a
+    /// background of its own. A cell added to a repeated header row can also leave the continued row
+    /// no room, and the save then refuses the table.
+    /// <b>Do not</b> change a row from a renderer while the table is being laid out.
+    /// </exception>
     public Row AddCell(Cell cell)
     {
         ArgumentNullException.ThrowIfNull(cell);
@@ -128,5 +137,8 @@ public sealed class Row
     /// cell.
     /// </remarks>
     /// <inheritdoc cref="Paragraph.Add(string, TextStyle)" path="/exception[@cref='T:System.ArgumentException']"/>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save for the reasons given on <see cref="AddCell(Cell)"/>.
+    /// </exception>
     public Row AddCell(string text) => AddCell(new Cell(text));
 }
