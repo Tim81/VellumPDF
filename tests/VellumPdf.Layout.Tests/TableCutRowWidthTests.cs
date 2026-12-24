@@ -1,7 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Text.RegularExpressions;
+using System.Globalization;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements.Table;
 using VellumPdf.Layout.Rendering;
@@ -39,42 +39,131 @@ public sealed class TableCutRowWidthTests
         public void Draw(DrawContext context) => inner.Draw(context);
     }
 
-    private static TableRenderer LongRow()
+    // A row of one word to a line in a 60pt column, so its lines do not depend on the area's width.
+    private static TableRenderer TableOf(int words = 60, int rows = 1, double sideMargin = 0)
     {
-        var table = new TableElement().SetColumnWidths(60);
-        table.AddRow().AddCell(string.Join(' ', Enumerable.Range(1, 60).Select(i => $"w{i:000}")));
+        var table = new TableElement { Margins = new EdgeInsets(0, sideMargin, 0, sideMargin) }.SetColumnWidths(60);
+        for (var r = 0; r < rows; r++)
+            table.AddRow().AddCell(string.Join(' ', Enumerable.Range(1, words).Select(i => $"w{i:000}")));
         return new TableRenderer(table);
     }
 
-    private static void Save(IRenderer element)
+    // The parts one after the other in one element, each from a page of its own.
+    private sealed class Chain(IRenderer[] parts) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            var result = parts[0].Layout(context);
+            if (result.Status == LayoutResult.Outcome.Partial)
+            {
+                return LayoutResult.Partial(result.OccupiedArea!.Value, result.SplitRenderer!,
+                    new Chain([result.OverflowRenderer!, .. parts[1..]]));
+            }
+
+            return result.Status == LayoutResult.Outcome.Full && parts.Length > 1
+                ? LayoutResult.Partial(result.OccupiedArea!.Value, parts[0], new Chain(parts[1..]))
+                : result;
+        }
+
+        public void Draw(DrawContext context) => parts[0].Draw(context);
+    }
+
+    // Takes a page and leaves as much as it had.
+    private sealed class NeverAdvances : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) =>
+            LayoutResult.Partial(new LayoutBox(context.Area.X, context.Area.Y, context.Area.Width, 0), this, this);
+
+        public void Draw(DrawContext context) { }
+    }
+
+    private static byte[] Save(IRenderer element, int limit = Limit)
+    {
+        var renderer = new DocumentRenderer(NewPdf(), new(0, 0, 220, 100), new EdgeInsets(10))
+        {
+            ContinuationLimit = limit,
+        };
+        renderer.Add(element);
+        return Render(renderer);
+    }
+
+    private static string Refusal(IRenderer element, int limit = Limit) =>
+        Assert.Throws<InvalidOperationException>(() => { Save(element, limit); }).Message;
+
+    private static string Reason(int times, double cutAt, double given) =>
+        NotConverging + string.Create(
+            CultureInfo.InvariantCulture,
+            $" Table row 0 was cut between its lines and started again from its first line {times} times, because " +
+            $"the width inside the table's margins changed after the cut: the last time, {cutAt}pt where the row " +
+            $"was cut, then {given}pt. A cut row is continued only at the width it was cut at. Give the table the " +
+            $"same width in every layout call after the cut, then save a new Document.");
+
+    // The 41st layout call passes the limit of 40: the last restart is from the width of page 40 to
+    // that of page 41.
+    [Theory]
+    [InlineData(new[] { 200.0, 180.0 }, 0, 180, 200)]
+    [InlineData(new[] { 200.0, 180.0, 160.0 }, 0, 200, 180)]
+    [InlineData(new[] { 200.0, 180.0 }, 10, 160, 180)] // side margins of 10pt
+    public void AWidthThatKeepsChanging_isRefusedWithTheReason(double[] widths, double sideMargin, double cutAt, double given)
+    {
+        var message = Refusal(new Widths(TableOf(sideMargin: sideMargin), widths, cycle: true));
+
+        Assert.Equal(Reason(40, cutAt, given), message);
+    }
+
+    // A tenth of the limit of 40 is four restarts. The row needs more pages than the limit at one width.
+    [Fact]
+    public void FourRestartsOfOneRow_giveTheReason_andThreeDoNot()
+    {
+        Assert.Equal(NotConverging, Refusal(new Widths(TableOf(words: 300), [200, 180, 200, 180], cycle: false)));
+        Assert.Equal(Reason(4, 180, 200), Refusal(new Widths(TableOf(words: 300), [200, 180, 200, 180, 200], cycle: false)));
+    }
+
+    // Every row starts again once and ends: the width changes on every second page, and a row is
+    // drawn whole on two pages of one width.
+    [Fact]
+    public void ManyRowsThatEachStartAgainOnce_giveNoReason()
+    {
+        var widths = Enumerable.Range(0, 100).Select(page => (page + 1) / 2 % 2 == 0 ? 200.0 : 180.0).ToArray();
+
+        Assert.Equal(NotConverging, Refusal(new Widths(TableOf(words: 8, rows: 30), widths, cycle: false)));
+    }
+
+    // Row 0 of each of two tables starts again once. Then the element stops advancing.
+    [Fact]
+    public void TwoTablesThatEachStartARowAgainOnce_giveNoReason()
+    {
+        var element = new Chain(
+        [
+            new Widths(TableOf(words: 8), [200, 180], cycle: false),
+            new Widths(TableOf(words: 8), [200, 180], cycle: false),
+            new NeverAdvances(),
+        ]);
+
+        Assert.Equal(NotConverging, Refusal(element, limit: 20));
+    }
+
+    // The count is of one element: the five restarts of the table that saves are not those of the next.
+    [Fact]
+    public void TheRestartsOfAnElementBefore_areNotCounted()
     {
         var renderer = new DocumentRenderer(NewPdf(), new(0, 0, 220, 100), new EdgeInsets(10))
         {
             ContinuationLimit = Limit,
         };
-        renderer.Add(element);
-        Render(renderer);
+        renderer.Add(new Widths(TableOf(), [200, 180, 200, 180, 200, 180], cycle: false));
+        renderer.Add(new NeverAdvances());
+
+        Assert.Equal(NotConverging, Assert.Throws<InvalidOperationException>(() => Render(renderer)).Message);
     }
 
-    [Theory]
-    [InlineData(200.0, 180.0)]
-    [InlineData(200.0, 180.0, 160.0)]
-    public void AWidthThatKeepsChanging_isRefusedWithTheReason(params double[] widths)
+    // The page before the change is drawn again: the row starts over on the second page.
+    [Fact]
+    public void AWidthThatChangesOnce_savesWithOnePageMore()
     {
-        var thrown = Assert.Throws<InvalidOperationException>(() => Save(new Widths(LongRow(), widths, cycle: true)));
+        var one = Save(new Widths(TableOf(), [200], cycle: false));
+        var changed = Save(new Widths(TableOf(), [200, 180], cycle: false));
 
-        Assert.Equal(
-            NotConverging +
-            " Table row 0 was cut between its lines and kept starting again from its first line, because the " +
-            "width the table was given changed after the cut: Wpt where the row was cut, then Wpt. A cut row " +
-            "is continued only at the width it was cut at. Give the table the same width on every page it " +
-            "continues on, then save a new Document.",
-            Regex.Replace(thrown.Message, @"\b(160|180|200)pt", "Wpt"));
+        Assert.Equal(PageCount(one) + 1, PageCount(changed));
     }
-
-    [Fact]
-    public void AWidthThatChangesOnce_saves() => Save(new Widths(LongRow(), [200, 180], cycle: false));
-
-    [Fact]
-    public void OneWidth_saves() => Save(new Widths(LongRow(), [200], cycle: false));
 }

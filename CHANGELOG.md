@@ -1383,8 +1383,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The refusal of a cut table row that keeps starting again now says why (#914).** A row cut between its
   lines is continued only at the width it was cut at. A renderer of yours that gives the table another
   width on page after page can keep the row from ending, and the save throws at the limit of page
-  continuations. The message now adds the row, the two widths and what to do. The exception type, the
-  limit and the output of every file that saves are unchanged.
+  continuations. Where one row started again for at least a tenth of those continuations, the message
+  now adds the row, how often it started again, the two widths inside the table's margins and what to do.
+  The exception type, the limit and the output of every file that saves are unchanged.
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

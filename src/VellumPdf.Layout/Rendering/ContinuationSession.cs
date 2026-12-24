@@ -148,22 +148,27 @@ internal sealed class ContinuationSession
         Reported = false;
         Pending = false;
         Strays = 0;
-        RowRestarts = 0;
+        _rowRestarts?.Clear();
+        MostRestartedRow = default;
     }
 
+    private Dictionary<(object Table, int Row), int>? _rowRestarts;
+
     /// <summary>
-    /// How often, in the placement in progress, a cut table row started again from its first line
-    /// because it was given another width than the one it was cut at (#914).
+    /// Of the cut table rows that started again from their first line in the placement in progress,
+    /// because they were given another width than the one they were cut at (#914), the one that did
+    /// so most often: how often, and the two widths of its last restart.
     /// </summary>
-    internal int RowRestarts { get; private set; }
+    internal (int Times, int Row, double CutAt, double Given) MostRestartedRow { get; private set; }
 
-    /// <summary>The row and the two widths of the last such restart.</summary>
-    internal (int Row, double CutAt, double Given) LastRowRestart { get; private set; }
-
-    internal void RowRestarted(int row, double cutAt, double given)
+    // Counted for each table and row, so that many rows, or two tables, that each start again once
+    // are not taken for one row that keeps starting again.
+    internal void RowRestarted(object table, int row, double cutAt, double given)
     {
-        RowRestarts++;
-        LastRowRestart = (row, cutAt, given);
+        var counts = _rowRestarts ??= [];
+        var times = counts.GetValueOrDefault((table, row)) + 1;
+        counts[(table, row)] = times;
+        if (times >= MostRestartedRow.Times) MostRestartedRow = (times, row, cutAt, given);
     }
 
     /// <summary>

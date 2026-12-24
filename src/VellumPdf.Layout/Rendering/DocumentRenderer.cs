@@ -110,13 +110,13 @@ public sealed partial class DocumentRenderer
             "several, or its height sits within a rounding error of the content area, so " +
             "pagination refuses and accepts it by turns.";
 
-        // Said only where the restarts are a large part of the continuations: one change of width,
-        // in a placement that fails for another reason, is not the reason.
-        if (session.RowRestarts > 1 && session.RowRestarts >= ContinuationLimit / 10)
+        // Said only where one row's restarts are a large part of the continuations: a change of width
+        // or two, in a placement that fails for another reason, is not the reason.
+        var (times, row, cutAt, given) = session.MostRestartedRow;
+        if (times > 1 && times >= ContinuationLimit / 10)
         {
-            var (row, cutAt, given) = session.LastRowRestart;
             message += FormattableString.Invariant(
-                $" Table row {row} was cut between its lines and kept starting again from its first line, because the width the table was given changed after the cut: {cutAt}pt where the row was cut, then {given}pt. A cut row is continued only at the width it was cut at. Give the table the same width on every page it continues on, then save a new Document.");
+                $" Table row {row} was cut between its lines and started again from its first line {times} times, because the width inside the table's margins changed after the cut: the last time, {cutAt}pt where the row was cut, then {given}pt. A cut row is continued only at the width it was cut at. Give the table the same width in every layout call after the cut, then save a new Document.");
         }
 
         return new InvalidOperationException(message);

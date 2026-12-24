@@ -193,8 +193,8 @@ public sealed class LayoutContext
     internal bool HonourLineCounts { get; init; }
 
     // Session and everything that reads it exist only to keep the 2.3.3 continuation verdict;
-    // removed in 3.0 (#688). One reference is all a context carries, which is eight bytes for
-    // each layout call.
+    // removed in 3.0 (#688). It is one reference, eight bytes for each layout call; Restarts, below,
+    // is a second.
     /// <summary>
     /// The session the document made this context for, whose
     /// <see cref="ContinuationSession.Called"/> is the renderer it called. Null on a context built
