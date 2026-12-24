@@ -23,6 +23,15 @@ public sealed partial class ConformanceAuditG3Tests
     private static string TextOfElem(Pdf pdf, Scan scan, Elem e) =>
         Text(pdf, scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page && s.Mcid == e.Mcids.Single()));
 
+    // The content items of an element, one for each page it is on: the first page's is an integer in K
+    // and a later page's is a marked-content reference.
+    private static List<Seq> SequencesOf(Scan scan, Elem e) =>
+        [.. e.Kids.Where(k => k.Kind is "MCID" or "MCR")
+            .Select(k => scan.Sequences.Single(s => !s.Artifact && s.Page == (k.Page ?? e.Page) && s.Mcid == k.Mcid))];
+
+    private static string TextOfAll(Pdf pdf, Scan scan, Elem e) =>
+        string.Concat(SequencesOf(scan, e).Select(s => Text(pdf, s)));
+
     // ── NoteBlock: one Div, paragraphs as children, the box an artifact (#721) ──────────────────────
 
     [Theory]
@@ -39,7 +48,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.DoesNotContain(div.Kids, k => k.Kind == "MCID");
         Assert.Equal("Document", div.Parent!.Type);
         Assert.All(div.Children, c => Assert.Single(c.Kids));
-        Assert.Equal(["First note paragraph.", "", "Third note paragraph."],
+        Assert.Equal(["First note paragraph. ", "", "Third note paragraph. "],
             div.Children.Select(c => TextOfElem(pdf, scan, c)));
 
         // 14.8.4.2: a Div is a grouping element, so it holds no content item itself and is a Div in every
@@ -78,19 +87,19 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso32000_1_14_8_4_2_ANoteBlockThatSplitsIsOneDivWithOnePPerFragmentOfAParagraph(PdfConformance claim)
+    public void Iso32000_1_14_8_4_2_ANoteBlockThatSplitsIsOneDivWithOnePPerParagraph(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("split-note", claim));
         var (scan, structure) = Read(pdf);
 
-        // The construct: the block's two paragraphs, the first cut by the page end, so 2 pages and 3 fragments.
+        // The construct: the block's two paragraphs, one of them cut by the page end, so 2 pages.
         Assert.Equal(2, pdf.Reader.PageCount);
         var div = Assert.Single(structure.OfType("Div"));
 
-        // One Div for the block (not one for each page): the later fragments are children of the first
-        // piece's Div. A paragraph that crosses the page is two P elements, one for each fragment (#285);
-        // 14289-1 and ISO 19005-2 do not forbid it.
-        Assert.Equal([0, 1, 1], div.Children.Select(c => c.Page!.Value));
+        // One Div for the block (not one for each page), and one P for each paragraph: the one the
+        // page end cuts holds a content item on each of the two pages (#285).
+        Assert.Equal(["P", "P"], div.Children.Select(c => c.Type));
+        Assert.Equal([1, 2], div.Children.Select(c => c.Kids.Count).Order());
         Assert.Equal(0, div.Page);
         MatchContentToStructure(pdf, scan, structure);
         // The box is an artifact on each of the two pages, and unmatched.
@@ -108,7 +117,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a paragraph and a heading of the empty string, then a paragraph of one letter.
         var leaves = Leaves(structure);
         Assert.Equal(["P", "H1", "P"], leaves.Select(e => e.Type));
-        Assert.Equal(["", "", "x"], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "", "x "], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin of the output, not a clause: the first two sequences paint nothing, so a P and an H1 stand
         // for no content (the shape of #589 for an empty cell). 14.6.3 allows an empty marked-content
@@ -139,27 +148,13 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphJoinsTheNextLineWithoutASpace()
-    {
-        // The construct: a heading, a list item and a note-block paragraph of words "wordN" that wrap over lines.
-        foreach (var name in WrappingFixtures)
-        {
-            var texts = WordsText(name);
-            Assert.NotEmpty(texts);
-
-            // The pin of #588: the last show string of each wrapped line has no trailing space, so the
-            // words of two lines read as one, which 14.8.2.5 and ISO 19005-2 6.7.3.2 do not allow.
-            Assert.Contains(texts, t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
-        }
-    }
-
-    [Fact(Skip = "Gap #588: the last show string of a line that wrapped at a space has no trailing space, in a " +
-        "heading, a list item and a note-block paragraph as in a paragraph.")]
     public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphHasASpaceInItsShowString()
     {
         foreach (var name in WrappingFixtures)
         {
-            Assert.DoesNotContain(WordsText(name),
+            var texts = WordsText(name);
+            Assert.NotEmpty(texts);
+            Assert.DoesNotContain(texts,
                 t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
         }
     }
@@ -176,9 +171,9 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a heading of one run and a heading of three runs (plain, bold, link).
         var h1 = Assert.Single(structure.OfType("H1"));
         var h2 = Assert.Single(structure.OfType("H2"));
-        Assert.Equal("Chapter one", TextOfElem(pdf, scan, h1));
+        Assert.Equal("Chapter one ", TextOfElem(pdf, scan, h1));
         var tagged = claim == PdfConformance.PdfUA1;
-        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link", TextOfElem(pdf, scan, h2));
+        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link ", TextOfElem(pdf, scan, h2));
 
         // 14289-1 7.4: heading tags for headings. One Hn holding one MCID, whatever the number of runs; the
         // runs are show strings (three fonts' worth of operators) in one sequence. Under PDF/UA-1 the
@@ -188,7 +183,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal("H2", seq.Tag);
         Assert.Equal(tagged ? 2 : 3, seq.Ops.Count(o => o == "Tj"));
         if (tagged)
-            Assert.Equal("and a link", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
+            Assert.Equal("and a link ", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
         Assert.Equal(["Document", "Document"], [h1.Parent!.Type, h2.Parent!.Type]);
         // The first heading is H1 and the next is H2, so numbered headings descend without skipping (7.4.2;
         // veraPDF 7.4.2-1 passes). A weakly structured document: no H is written (7.4.4).
@@ -336,21 +331,20 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_4_AHeadingThatSplitsAcrossAPageIsOneHnForEachPage(PdfConformance claim)
+    public void Iso14289_1_7_4_AHeadingThatSplitsAcrossAPageIsOneHn(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("split-heading", claim));
         var (scan, structure) = Read(pdf);
 
         // The construct: a heading of 40 words at 18 point that the page end cuts.
         Assert.Equal(2, pdf.Reader.PageCount);
-        var headings = structure.OfType("H1").ToList();
+        var heading = Assert.Single(structure.OfType("H1"));
 
-        // A pin: one H1 for each page (#285), where the heading is one logical element. Neither
-        // ISO 14289-1 nor ISO 19005-2 says a heading must be one element, and the text of the two H1
-        // elements read in order is the whole heading.
-        Assert.Equal([0, 1], headings.Select(h => h.Page!.Value));
-        Assert.Equal(Words(40).Replace(" ", ""),
-            string.Concat(headings.Select(h => TextOfElem(pdf, scan, h))).Replace(" ", ""));
+        // One logical heading is one element, with a content item on each page (#285). It starts on
+        // the first page, and the text of the two items read in order is the whole heading.
+        Assert.Equal(0, heading.Page);
+        Assert.Equal([0, 1], SequencesOf(scan, heading).Select(q => q.Page));
+        Assert.Equal(Words(40).Replace(" ", ""), TextOfAll(pdf, scan, heading).Replace(" ", ""));
         MatchContentToStructure(pdf, scan, structure);
     }
 
@@ -374,11 +368,11 @@ public sealed partial class ConformanceAuditG3Tests
         var item = list.Children[0];
         var body = Assert.Single(item.Children[1].Children);
         Assert.Equal("P", body.Type);
-        Assert.Equal("Item with bold and a link", TextOfElem(pdf, scan, body));
+        Assert.Equal("Item with bold and a link ", TextOfElem(pdf, scan, body));
         var seq = scan.Sequences.Single(s => !s.Artifact && s.Page == body.Page && s.Mcid == body.Mcids.Single());
         Assert.Equal(3, seq.Ops.Count(o => o == "Tj"));
         var label = Assert.Single(item.Children[0].Children);
-        Assert.Equal("•", TextOfElem(pdf, scan, label));
+        Assert.Equal("• ", TextOfElem(pdf, scan, label));
         Assert.Equal("P", label.Type);
     }
 
@@ -573,7 +567,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a white-space paragraph, a list of two empty items, a table with an empty cell and
         // a cell "x", and a Preformatted block of the empty string.
         var leaves = Leaves(structure);
-        Assert.Equal(["", "\u2022", "", "\u2022", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "\u2022 ", "", "\u2022 ", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin (class of #589): each empty text is an element whose sequence paints nothing, except the
         // empty cell, whose sequence shows an empty string with Tj (a show operator that draws no glyph).
@@ -601,31 +595,29 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1"));
     }
 
-    // ── Preformatted: one P for each drawn piece (#662) ─────────────────────────────────────────
+    // ── Preformatted: one P for a block, split or not (#662, #285) ─────────────────────────────────────────
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_2_APreformattedBlockThatSplitsIsOnePPerPieceAndNeverACode(PdfConformance claim)
+    public void Iso14289_1_7_2_APreformattedBlockThatSplitsIsOnePAndNeverACode(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(claim, links: false));
         var (scan, structure) = Read(pdf);
 
         // The construct: 40 lines of code, of which the page holds 15.
         Assert.Equal(2, pdf.Reader.PageCount);
-        var pieces = structure.Document.Children.Where(c => c.Type == "P" && c.Mcids.Any()
-            && TextOfElem(pdf, scan, c).Contains("code()")).ToList();
-        Assert.Equal(2, pieces.Count);
+        var block = Assert.Single(structure.Document.Children, c => c.Type == "P" && c.Mcids.Any()
+            && TextOfAll(pdf, scan, c).Contains("code()"));
 
-        // One P for each piece, each with one MCID and one sequence tagged P, in the Document as a block
+        // One P for the block, with one sequence tagged P on each page, in the Document as a block
         // paragraph is. The type is P and not Code (#663): ISO 14289-1 7.2 asks for the most appropriate
-        // tag, which no validator checks. The lines are separate show strings in one text object.
-        Assert.Equal([0, 1], pieces.Select(p => p.Page!.Value));
-        Assert.All(pieces, p => Assert.Single(p.Kids));
-        var lines = pieces.Select(p => scan.Sequences.Single(s => !s.Artifact && s.Page == p.Page
-            && s.Mcid == p.Mcids.Single()).Ops.Count(o => o == "Tj")).ToList();
-        Assert.Equal([15, 25], lines);
+        // tag, which no validator checks. The lines are separate show strings in one text object a page.
+        Assert.Equal(0, block.Page);
+        var sequences = SequencesOf(scan, block);
+        Assert.Equal([0, 1], sequences.Select(q => q.Page));
+        Assert.Equal([15, 25], sequences.Select(q => q.Ops.Count(o => o == "Tj")));
         Assert.DoesNotContain(structure.All, e => e.Type == "Code");
-        var all = string.Concat(pieces.Select(p => TextOfElem(pdf, scan, p)));
+        var all = TextOfAll(pdf, scan, block);
         Assert.Equal(40, System.Text.RegularExpressions.Regex.Matches(all, @"line \d\d  code\(\)").Count);
     }
 

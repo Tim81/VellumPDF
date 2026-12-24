@@ -14,6 +14,10 @@ namespace VellumPdf.Annotations;
 public sealed class PdfLinkAnnotation
 {
     /// <summary>Annotation bounding rectangle in PDF user-space (points, Y-up).</summary>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a written coordinate of magnitude above
+    /// 3.403 × 10^38</b> with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13
+    /// allows no larger real and the file would not comply. A registered link cannot be removed, so
+    /// a new value needs a new document.</remarks>
     public required PdfRectangle Rect { get; init; }
 
     /// <summary>
@@ -87,13 +91,17 @@ public sealed class PdfLinkAnnotation
     }
 
     /// <summary>X coordinate of the destination viewport origin (PDF user-space).</summary>
-    /// <remarks>A magnitude above 3.403 × 10^38 is written but fails PDF/A validation; see
-    /// <see cref="PdfReal"/>. Not used when <see cref="DestName"/> is set.</remarks>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a magnitude above 3.403 × 10^38</b> with
+    /// <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no larger real
+    /// and the file would not comply. <b>Do not pass</b> one without a claim. Not used when
+    /// <see cref="DestName"/> or <see cref="Uri"/> is set.</remarks>
     public double DestLeft { get; init; }
 
     /// <summary>Y coordinate of the destination viewport origin (PDF user-space).</summary>
-    /// <remarks>A magnitude above 3.403 × 10^38 is written but fails PDF/A validation; see
-    /// <see cref="PdfReal"/>. Not used when <see cref="DestName"/> is set.</remarks>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a magnitude above 3.403 × 10^38</b> with
+    /// <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no larger real
+    /// and the file would not comply. <b>Do not pass</b> one without a claim. Not used when
+    /// <see cref="DestName"/> or <see cref="Uri"/> is set.</remarks>
     public double DestTop { get; init; }
 
     /// <summary>

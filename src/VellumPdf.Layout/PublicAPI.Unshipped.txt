@@ -120,6 +120,7 @@ VellumPdf.Layout.Elements.Preformatted.Text.get -> string!
 VellumPdf.Layout.LayoutDiagnosticCode.PreformattedLineWrapped = 104 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.CellWhiteSpaceDropped = 301 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.SurplusCell = 302 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.IrregularTable = 303 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutElementKind.Preformatted = 11 -> VellumPdf.Layout.LayoutElementKind
 VellumPdf.Layout.Document.MirrorMargins.get -> bool
 VellumPdf.Layout.Document.MirrorMargins.set -> void
@@ -444,3 +445,8 @@ VellumPdf.Layout.Elements.LayoutImage.LayoutImage(string! path, VellumPdf.Images
 VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream) -> void
 VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream, VellumPdf.Images.ImageLoadOptions! options) -> void
 VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream, VellumPdf.Images.GifLoadOptions! options) -> void
+VellumPdf.Layout.LayoutDiagnosticCode.FontEmbeddingRestricted = 606 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.Core.LayoutContext.FitExactHeights.get -> bool
+VellumPdf.Layout.Core.LayoutContext.FitExactHeights.init -> void
+VellumPdf.Layout.Document.FitExactHeights.get -> bool
+VellumPdf.Layout.Document.FitExactHeights.set -> void

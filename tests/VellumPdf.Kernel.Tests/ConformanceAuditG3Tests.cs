@@ -256,11 +256,16 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(structure.OfType("TD"), e => Assert.Null(e.Dict.Get(N("A"))));
         Assert.All(structure.OfType("TH"), e => Assert.NotNull(e.Dict.Get(N("A"))));
 
-        // 14.7.4.2 forms: an element whose one kid is marked content holds it as an integer. No element
-        // holds a marked-content reference, and only a Link holds an object reference, one (#550).
+        // 14.7.4.2 forms: an element whose one kid is marked content holds it as an integer. A
+        // marked-content reference is written only for a page other than the element's own, and only
+        // a paragraph or heading that a page end splits has one (#285). Only a Link holds an object
+        // reference, one (#550).
         Assert.All(structure.All, e =>
         {
-            Assert.DoesNotContain(e.Kids, k => k.Kind == "MCR");
+            var references = e.Kids.Where(k => k.Kind == "MCR").ToList();
+            Assert.All(references, k => Assert.NotEqual(e.Page, k.Page));
+            if (references.Count > 0)
+                Assert.Matches("^(P|H[1-6])$", e.Type);
             Assert.Equal(e.Type == "Link" ? 1 : 0, e.Kids.Count(k => k.Kind == "OBJR"));
             if (e.Kids is [{ Kind: "MCID" }])
                 Assert.IsType<PdfInteger>(e.Dict.Get(N("K")));
@@ -314,8 +319,8 @@ public sealed partial class ConformanceAuditG3Tests
         // 14.8.2.3 and 14289-1 7.2: content in a logical order, here the reading order of a single
         // column. The leaves of the tree in pre-order are the sequences of the content stream in the
         // order they are written, and the baselines of the text they show never rise on a page.
-        var treeOrder = structure.All.SelectMany(e => e.Kids.Where(k => k.Kind == "MCID")
-            .Select(k => (Page: e.Page!.Value, k.Mcid))).ToList();
+        var treeOrder = structure.All.SelectMany(e => e.Kids.Where(k => k.Kind is "MCID" or "MCR")
+            .Select(k => (Page: k.Page ?? e.Page!.Value, k.Mcid))).ToList();
         var contentOrder = scan.Sequences.Where(s => !s.Artifact).Select(s => (s.Page, s.Mcid!.Value)).ToList();
         Assert.Equal(contentOrder, treeOrder.Select(x => (x.Page, x.Mcid)).ToList());
 
@@ -471,7 +476,7 @@ public sealed partial class ConformanceAuditG3Tests
         using var pdf = new Pdf(G3Fixtures.File("languages", claim));
         var (scan, structure) = Read(pdf);
         var byText = structure.All.Where(e => e.Mcids.Any()).ToDictionary(
-            e => Text(pdf, scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page && s.Mcid == e.Mcids.Single())),
+            e => Text(pdf, scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page && s.Mcid == e.Mcids.Single())).TrimEnd(' '),
             e => e);
 
         // The construct: a paragraph, a heading, a note-block paragraph, a list item and two cells, each

@@ -174,6 +174,29 @@ public enum LayoutDiagnosticCode
     SurplusCell = 302,
 
     /// <summary>
+    /// Under a PDF/UA-1 claim, a table was written as something other than a regular grid: a cell
+    /// runs into a cell that a <see cref="Elements.Table.Cell.RowSpan"/> holds, or two rows fill a
+    /// different number of columns. The validator veraPDF refuses such a
+    /// file under its rules 7.2-15, 7.2-42 and 7.2-43. The text of ISO 14289-1 and of the table
+    /// clauses of ISO 32000-1 has no such rule, so <see cref="LayoutDiagnostic.Clause"/> is null. A
+    /// warning: strict mode saves the file.
+    /// </summary>
+    /// <remarks>
+    /// The message names the page, the rows and, for an overlap, the cell, counted from 0. There is
+    /// one item for each table and page, for the first fault found on it, so correcting it can show
+    /// another. The rows of one page are compared with each other, and each page's <c>Table</c>
+    /// element by itself.
+    /// <para>A page break inside the <see cref="Elements.Table.Cell.RowSpan"/> of a repeated header
+    /// cell is reported here when a row on the later page then fills fewer columns than the first
+    /// row there. The data rows the cell still covers on that page are laid out without it, so any
+    /// cell to its
+    /// right moves left, out of its column.</para>
+    /// <para>Only tables that <see cref="Rendering.Table.TableRenderer"/> draws into the structure
+    /// tree are looked at. Structure that a renderer of yours writes itself is not.</para>
+    /// </remarks>
+    IrregularTable = 303,
+
+    /// <summary>
     /// A list item that is a child of a child, or deeper, holds a null text, and the save drew
     /// nothing of it. <see cref="LayoutDiagnostic.Count"/> is the number of such items the list's
     /// element reached first. An item is counted once in the whole save, under the first list the
@@ -575,6 +598,30 @@ public enum LayoutDiagnosticCode
     /// <c>en_US</c> or <c>en-</c>; a later major version refuses it.
     /// </remarks>
     LanguageNotATag = 605,
+
+    /// <summary>
+    /// A page uses an embedded font whose OS/2 <c>fsType</c> states Restricted License embedding or
+    /// bitmap-only embedding, and the document claims PDF/A or PDF/UA-1. Both standards allow only
+    /// a font program that may legally be embedded in a file for unlimited, universal rendering
+    /// (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1). One item per font, with
+    /// <see cref="LayoutDiagnostic.ElementKind"/> <see cref="LayoutElementKind.Document"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>The font is embedded and the file is written.</b> This is an error, so
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save, from <c>Save</c>, <c>SaveAsync</c>
+    /// and the signing calls. A licence that permits the embedding is not recorded in the font file,
+    /// so a caller who holds one can leave strict mode off. A font that no page uses is not
+    /// reported, and neither is one without the claim.
+    /// <para>A page uses a font when it selects it, also when no glyph of it is shown, as for a
+    /// table cell with an empty text. A restricted font that is loaded and not used is still written
+    /// into the file, so do not load one that the document does not need.</para>
+    /// <para><see cref="Fonts.EmbeddedFontHandle.EmbeddingRestrictions"/> gives the same facts
+    /// before anything is drawn. A save through <see cref="VellumPdf.Document.PdfDocument"/> alone
+    /// has no diagnostics, so it reports nothing.</para>
+    /// <para><b>Do not pass</b> such a font under a claim without the licence; a later major version
+    /// refuses it.</para>
+    /// </remarks>
+    FontEmbeddingRestricted = 606,
 
     /// <summary>
     /// A link in the <see cref="Core.TextStyle.LinkUri"/> of a table cell, of

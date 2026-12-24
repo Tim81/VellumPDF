@@ -30,7 +30,20 @@ public sealed class RangeBandByteIdentityTests
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
     // #303: re-recorded; the corpus's PDF/UA-1 band artifacts now have a property list. With that switched
     // off, this build gave the digest it replaces.
-    private const string CorpusDigest = "D3F5E8E4D55CA1D00B79F6BDCD066E1CCAC4F6000687100ABF42F44EE3638684";
+    // #587: re-recorded for the Figure BBox. With that switched off, this build gave the digest it
+    // replaces.
+    // #587: a pie chart's box also moved, by the bulge of its curve. Compared with main file by file:
+    // only the Figure /BBox attributes differ.
+    // A strict refusal made once the layout had started now ends with one more sentence
+    // (LayoutDiagnosticsTests.Spent). It is taken off where it ends the message of a strict refusal,
+    // before the line is hashed, so the digest keeps its value and shows that nothing else moved; the
+    // sentence anywhere else stays in the line. The sentence itself is pinned by
+    // LayoutDiagnosticsTests.Strict_aRefusalAfterTheLayoutStartedSaysTheDocumentCannotBeSavedAgain.
+    // A refusal can also name an error the channel dropped, which reads differently as a whole; the
+    // test fails by name if a document of this corpus ever gives one.
+    // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+    // #285: re-recorded; a paragraph or heading that a page end splits is one element.
+    private const string CorpusDigest = "E0D2C3DA1C8BFE3B3C7A3FD0C3C5499597BB69289BCE1369CE4FF9DFD09F5EAE";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()
@@ -38,15 +51,29 @@ public sealed class RangeBandByteIdentityTests
         var png = ImageFixtures.Png();
         var lines = new StringBuilder();
         var refused = 0;
+        var spent = 0;
         for (var i = 0; i < RangeBandCorpus.Count; i++)
         {
             var line = RangeBandCorpus.Outcome(i, DejaVuPath, png, b => PlacementLoopSupport.NormalisedSha256(b, foldToUnicodeLineEnds: true));
             if (line.Contains(" EX ", StringComparison.Ordinal)) refused++;
+            Assert.DoesNotContain("This report was dropped past the channel's limit", line, StringComparison.Ordinal);
+            // Only at the end of a strict refusal's message, and never where a band token refused the save
+            // before the layout.
+            var end = line.IndexOf(LayoutDiagnosticsTests.Spent + " | ", StringComparison.Ordinal);
+            if (end >= 0)
+            {
+                Assert.Contains(" EX System.InvalidOperationException: StrictDiagnostics refused the save: ", line[..end], StringComparison.Ordinal);
+                Assert.DoesNotContain("refused the save: UnknownBandToken", line[..end], StringComparison.Ordinal);
+                line = line.Remove(end, LayoutDiagnosticsTests.Spent.Length);
+                spent++;
+            }
+
             lines.Append(line).Append('\n');
         }
 
         // The corpus is not mostly refusals: it saves most of its documents, and refuses some.
         Assert.InRange(refused, 20, RangeBandCorpus.Count / 3);
+        Assert.True(spent > 0, "no strict refusal made after the layout in the corpus");
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(lines.ToString())));
         Assert.True(CorpusDigest == digest, $"computed {digest} over {RangeBandCorpus.Count} documents, {refused} refused");
     }

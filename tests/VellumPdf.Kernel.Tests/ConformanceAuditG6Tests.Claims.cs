@@ -27,21 +27,11 @@ public sealed partial class ConformanceAuditG6Tests
     /// <summary>The rules veraPDF 1.30.4 fails for a one-field file today, from the gap rows of the docs table.</summary>
     private static string[] ExpectedFailures(PdfConformance claim, Kind kind)
     {
-        var failed = new List<string>();
-        if (claim == PdfConformance.PdfUA1)
-        {
-            failed.AddRange(["7.18.1-3", "7.18.4-1", "7.21.4.1-1"]);
-            if (UsesZapfDingbats(kind))
-                failed.Add("7.21.7-1");
-        }
-        else
-        {
-            failed.Add("6.2.11.4.1-1");
-            if (claim != PdfConformance.PdfA2b && UsesZapfDingbats(kind))
-                failed.Add("6.2.11.7.2-1");
-        }
-
-        return [.. failed.Order(StringComparer.Ordinal)];
+        // A button mark is a path under a claim (#671). A field that shows text still uses Helvetica.
+        // The UA-1 fixture is tagged, so 7.18 passes (#777); untagged, it would not be saved.
+        if (IsMarkButton(kind))
+            return [];
+        return claim == PdfConformance.PdfUA1 ? ["7.21.4.1-1"] : ["6.2.11.4.1-1"];
     }
 
     // ── The oracles over every claimed fixture ──────────────────────────────────────────────
@@ -63,18 +53,18 @@ public sealed partial class ConformanceAuditG6Tests
 
     [Theory]
     [MemberData(nameof(PdfAClaimData))]
-    public void Iso19005_2_6_2_11_4_1_PinsTodayEveryFormFieldFailsTheEmbeddedFontRule(PdfConformance claim)
+    public void Iso19005_2_6_2_11_4_1_PinsTodayAFieldThatShowsTextFailsTheEmbeddedFontRule(PdfConformance claim)
     {
         // The #671 measurement, widened: under 2b and 2a as well as 2u, whatever the characters of the field.
         foreach (var kind in new[] { Kind.Text, Kind.Combo })
             Assert.Contains("6.2.11.4.1-1", Failed(claim, FileBytes(claim, kind)));
     }
 
-    [Theory(Skip = "Gap #671: the field's /DR font and every appearance use the unembedded Helvetica or ZapfDingbats (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1; veraPDF 6.2.11.4.1-1, 7.21.4.1-1); the claim is stamped and the save does not refuse.")]
+    [Theory(Skip = "Gap #671: a field that shows text uses the unembedded Helvetica (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1; veraPDF 6.2.11.4.1-1, 7.21.4.1-1); the claim is stamped and the save does not refuse.")]
     [MemberData(nameof(OracleClaimData))]
     public void Iso19005_2_6_2_11_4_1_AFormFieldUsesAnEmbeddedFontOrTheSaveRefusesIt(PdfConformance claim)
     {
-        // One file holds every kind, so the Helvetica path and the ZapfDingbats path are both checked, on the bytes saved here.
+        // One file holds every kind, on the bytes saved here.
         byte[] bytes;
         try
         {
@@ -92,27 +82,14 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.DoesNotContain(Failed(claim, bytes), f => f is "6.2.11.4.1-1" or "7.21.4.1-1");
     }
 
-    [Theory(Skip = "Gap #671: the check box and radio button appearances use ZapfDingbats, which has no ToUnicode map and no embedded program (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7; veraPDF 6.2.11.7.2-1, 7.21.7-1); the font is the Standard 14 class of #711.")]
+    [Theory]
     [InlineData(PdfConformance.PdfA2u)]
     [InlineData(PdfConformance.PdfA2a)]
     [InlineData(PdfConformance.PdfUA1)]
     public void Iso19005_2_6_2_11_7_2_AFormFileHasAToUnicodeMapForTheFontsItDrawsWith(PdfConformance claim)
     {
-        byte[] bytes;
-        try
-        {
-            bytes = FileBytes(claim, Kind.CheckOn);
-        }
-        catch (InvalidOperationException)
-        {
-            return; // a refusal meets the clause
-        }
-        catch (ArgumentException)
-        {
-            return;
-        }
+        var failed = Failed(claim, FileBytes(claim, AllKinds));
 
-        var failed = Failed(claim, bytes);
         Assert.DoesNotContain(failed, f => f is "6.2.11.7.2-1" or "7.21.7-1");
     }
 
@@ -135,29 +112,6 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("S", signed.Page(0).Dict!.Name("Tabs"));
     }
 
-    [Fact]
-    public void Iso14289_1_7_18_PinsTodayAWidgetHasNoAlternativeDescriptionAndIsNotInTheStructureTree()
-    {
-        var p = Parsed(PdfConformance.PdfUA1, AllKinds);
-
-        // The construct: a tagged file with a structure tree root, and eight widgets.
-        Assert.True(p.Catalog.Has("StructTreeRoot"));
-        Assert.Equal(8, p.Widgets().Count);
-
-        // 7.18.1: a form field has TU, or its widgets have an alternative description in the structure element, and
-        // a Contents entry would do too. Neither is written. 7.18.4: a widget is nested in a Form element, which holds
-        // an object reference and needs a StructParent on the widget. None is written.
-        foreach (var w in p.Widgets())
-        {
-            Assert.False(w.Dict!.Has("TU"));
-            Assert.False(w.Dict.Has("Contents"));
-            Assert.False(w.Dict.Has("StructParent"));
-        }
-
-        Assert.DoesNotContain(p.Objects, o => o.Dict?.Name("Type") == "OBJR");
-        Assert.DoesNotContain(p.Objects, o => o.Dict?.Name("S") == "Form");
-    }
-
     /// <summary>The structure elements of type Form that hold an object reference to <paramref name="widget"/>, directly or in an array.</summary>
     private static List<Scan.Obj> FormElementsHolding(Scan.Parsed p, Scan.Obj widget)
     {
@@ -170,7 +124,7 @@ public sealed partial class ConformanceAuditG6Tests
         })];
     }
 
-    [Fact(Skip = "Gap #777: a form field under a PDF/UA-1 claim is written with no TU and no structure element with an alternative description (ISO 14289-1, 7.18.1; veraPDF 7.18.1-3; Matterhorn 28-005).")]
+    [Fact]
     public void Iso14289_1_7_18_1_AFormFieldHasAnAlternativeDescription()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfUA1);
@@ -184,7 +138,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.True(hasTu || hasAlt, "no TU, and no Form element with an Alt holds the widget");
     }
 
-    [Fact(Skip = "Gap #777: a widget under a PDF/UA-1 claim is in no structure element: it has no StructParent and no Form element holds an object reference to it (ISO 14289-1, 7.18.1, 7.18.3 and 7.18.4; veraPDF 7.18.4-1; Matterhorn 28-010).")]
+    [Fact]
     public void Iso14289_1_7_18_4_AWidgetIsNestedInAFormElementThatHoldsOneObjectReference()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfUA1);
@@ -391,11 +345,14 @@ public sealed partial class ConformanceAuditG6Tests
 
         // The construct: the appearances set DeviceGray and DeviceRGB colours, and use only these operators of ISO 32000-1.
         var used = p.Widgets().SelectMany(w => NormalAppearances(p, w.Dict!).Values).SelectMany(Operators).ToHashSet();
-        string[] allowed = ["q", "Q", "BT", "ET", "Tf", "Td", "Tj", "g", "rg", "RG", "re", "f", "S", "w", "BMC", "EMC"];
+        string[] allowed = ["q", "Q", "BT", "ET", "Tf", "Td", "Tj", "g", "rg", "RG", "re", "m", "l", "c", "h", "f", "S", "w", "BMC", "EMC"];
         Assert.Empty(used.Except(allowed));
         Assert.Contains("rg", used);
         Assert.Contains("RG", used);
         Assert.Contains("g", used);
+        // The button marks are paths under these claims (#671).
+        Assert.Contains("m", used);
+        Assert.Contains("c", used);
 
         // 6.2.4.3: the file has an output intent with an ICC profile, and veraPDF reports no 6.2.2, 6.2.4 or 6.2.9 rule.
         var intent = p.Dict(p.Arr(p.Catalog["OutputIntents"])[0]);

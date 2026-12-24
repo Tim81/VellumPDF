@@ -27,7 +27,10 @@ public sealed class RadioExportValueTests
     private static RadioOption Option(PdfPage page, int i, string value) =>
         new(page, new PdfRectangle(72, 400 - 30 * i, 92, 420 - 30 * i), value);
 
-    private static PdfDocument Group(PdfConformance claim, string[] values, int selected)
+    private static PdfDocument Group(PdfConformance claim, string[] values, int selected) =>
+        FormTagging.ForUa1(Untagged(claim, values, selected), [.. values.Select(v => ("r", (string?)v))]);
+
+    private static PdfDocument Untagged(PdfConformance claim, string[] values, int selected)
     {
         var doc = NewDocument(claim);
         var page = doc.AddPage();
@@ -153,6 +156,23 @@ public sealed class RadioExportValueTests
         AssertNumbered(Read(Save(doc)), [Cjk, "B", Cjk], 0);
     }
 
+    // What AddRadioButtonGroup says not to do: without /Opt both buttons carry the state /V names.
+    [Fact]
+    public void A_selected_value_repeated_after_the_call_turns_both_buttons_on_without_Opt()
+    {
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        var list = new List<RadioOption> { Option(page, 0, "A"), Option(page, 1, "B") };
+        doc.AddRadioButtonGroup("r", list, "A");
+        list.Add(Option(page, 2, "A"));
+
+        var s = Read(Save(doc));
+
+        Assert.Null(s.Opt);
+        Assert.Equal("A", s.V);
+        Assert.Equal(["A", "Off", "A"], s.As);
+    }
+
     [Fact]
     public void A_selected_value_removed_after_the_call_leaves_a_numbered_group_off()
     {
@@ -264,6 +284,7 @@ public sealed class RadioExportValueTests
         var page = doc.AddPage();
         RadioOption[] items = [.. values.Select((v, i) => Option(page, i, v))];
         doc.AddRadioButtonGroup("r", new MiscountingList(items, shortBy), "D");
+        FormTagging.ForUa1(doc, [.. values.Select(v => ("r", (string?)v))]);
 
         Assert.Equal(Save(Group(claim, values, 2)), Save(doc));
     }
@@ -343,11 +364,12 @@ public sealed class RadioExportValueTests
 
     private static PdfDocument Tagged(PdfConformance claim, string export)
     {
-        var doc = Group(claim, ["A", Cjk], -1);
-        var form = new PdfStructElem("Form");
+        var doc = Untagged(claim, ["A", Cjk], -1);
+        var form = new PdfStructElem("Form") { AltText = claim == PdfConformance.PdfUA1 ? "r" : null };
         form.AddFormFieldReference("r", export);
         doc.RegisterStructElem(form);
-        return doc;
+        // The other button, which PDF/UA-1 also asks to be referenced.
+        return FormTagging.ForUa1(doc, ("r", "A"));
     }
 
     [Theory]
@@ -357,7 +379,7 @@ public sealed class RadioExportValueTests
     {
         var p = Scan.Parse(Save(Tagged(claim, Cjk)));
 
-        var objr = p.KidDict(Assert.Single(p.Kids(Assert.Single(p.ElemsOf("Form")))));
+        var objr = p.KidDict(Assert.Single(p.Kids(p.ElemsOf("Form")[0])));
         var kids = p.Arr(p.FieldNamed("r").Dict!["Kids"]);
         Assert.Equal(StructureKidSupport.Ref(kids[1]), StructureKidSupport.Ref(objr["Obj"]));
     }

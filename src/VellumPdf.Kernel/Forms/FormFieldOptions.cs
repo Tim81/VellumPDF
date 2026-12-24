@@ -31,17 +31,21 @@ public sealed class FormFieldOptions
     /// and there a zero means auto size (ISO 32000-2, 12.7.4.3).</para>
     /// <para><b>Do not pass</b> a negative size. It is accepted today; a later major version will
     /// reject it.</para>
-    /// <para>A refused save leaves the document unusable. The validation runs after
-    /// <see cref="PdfDocument.Save(System.IO.Stream)"/> marks the document written, so there is
-    /// no fixing this value and calling <see cref="PdfDocument.Save(System.IO.Stream)"/> again;
-    /// a second call reports that the document has already been written. Correct the value on a
-    /// new <see cref="PdfDocument"/> instead.</para>
+    /// <para><b>Under a PDF/A-2 claim a size of magnitude above 3.403 × 10^38 is refused</b>, by
+    /// the same calls with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13
+    /// allows no larger real and the file would not comply. Nothing is written by that
+    /// refusal.</para>
+    /// <para>After a save refuses the size, build a new <see cref="PdfDocument"/> with the value corrected: no member
+    /// changes the size of a field already added. A document refused for the PDF/A-2 limit can also be saved as it is
+    /// once <see cref="PdfDocument.Conformance"/> is <see cref="PdfConformance.None"/>. One refused for a size that is not
+    /// finite refuses again or reports that it has already been written.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="PdfDocument.Save(System.IO.Stream)"/>,
     /// <see cref="PdfDocument.SaveAsync(System.IO.Stream, System.Threading.CancellationToken)"/>,
     /// or <see cref="PdfDocument.PrepareForSigning(SignaturePlaceholderOptions)"/>, whichever
-    /// call serialises the field, rather than from this property, when the size is not finite.
+    /// call serialises the field, rather than from this property, when the size is not finite, or,
+    /// under a PDF/A-2 claim, when its magnitude exceeds 3.403 × 10^38.
     /// </exception>
     public double FontSize { get; init; } = 12;
 
@@ -77,9 +81,9 @@ public sealed class FormFieldOptions
     /// <para>A radio button group takes one <c>/TU</c>, on the field that holds the buttons. A push
     /// button's caption is not copied into it.</para>
     /// <para>Under a <see cref="PdfConformance.PdfUA1"/> claim a widget also has to be referenced from a
-    /// <c>Form</c> element (<see cref="PdfStructElem.AddFormFieldReference(string)"/>), and the file
-    /// still fails ISO 14289-1, 7.21, because the field's fonts are not embedded. Set
-    /// <see cref="PdfDocument.Language"/> as well.</para>
+    /// <c>Form</c> element (<see cref="PdfStructElem.AddFormFieldReference(string)"/>), or the save is
+    /// refused. A file in which a field shows text still fails ISO 14289-1, 7.21.4.1, because
+    /// Helvetica is not embedded. Set <see cref="PdfDocument.Language"/> as well.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value is refused.</exception>
     public string? Description

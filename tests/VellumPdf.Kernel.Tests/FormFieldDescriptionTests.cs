@@ -74,6 +74,10 @@ public sealed class FormFieldDescriptionTests
         return doc;
     }
 
+    // Under PDF/UA-1 a field that has no description needs AltText to be saved at all.
+    private static PdfDocument Tagged(PdfDocument doc, Kind kind) => FormTagging.ForUa1(
+        doc, [.. (kind == Kind.Radio ? new string?[] { "A", "B" } : [null]).Select(e => (NameOf(kind), e))]);
+
     private static FormFieldOptions Described(string text = Text) => new() { Description = text };
 
     private static string[] Keys(Scan.Obj o) => [.. o.Dict!.Entries.Select(e => e.Key)];
@@ -95,11 +99,14 @@ public sealed class FormFieldDescriptionTests
     public void TheDescriptionIsTheLastEntryOfTheFieldDictionaryAndOfNoOther(PdfConformance claim, int kindNumber)
     {
         var kind = (Kind)kindNumber;
-        var described = Scan.Parse(Save(Document(claim, Described(), kind)));
-        var plain = Scan.Parse(Save(Document(claim, null, kind)));
+        var described = Scan.Parse(Save(Tagged(Document(claim, Described(), kind), kind)));
+        var plain = Scan.Parse(Save(Tagged(Document(claim, null, kind), kind)));
 
         var field = described.FieldNamed(NameOf(kind));
-        Assert.Equal(Keys(plain.FieldNamed(NameOf(kind))).Append("TU"), Keys(field));
+        // A tagged widget that is also the field has StructParent after the field's own entries.
+        var expected = Keys(plain.FieldNamed(NameOf(kind))).ToList();
+        expected.Insert(expected[^1] == "StructParent" ? expected.Count - 1 : expected.Count, "TU");
+        Assert.Equal(expected, Keys(field));
         Assert.Equal(Text, Decode(Assert.IsType<Scan.PStr>(field.Dict!["TU"])));
         Assert.Single(described.Objects, o => o.Dict?["TU"] is not null);
         Assert.DoesNotContain(plain.Objects, o => o.Dict?["TU"] is not null);
@@ -268,13 +275,13 @@ public sealed class FormFieldDescriptionTests
         return data;
     }
 
-    // What is left is the two font rules (#671). The same file without the description also fails 7.18.1-3.
+    // What is left is the font rule, for a field that shows text (#671). The same document without the description is refused.
     [Theory]
     [MemberData(nameof(KindNumbers))]
     public void UnderPdfUa1_AReferencedWidgetWithADescriptionFailsNo718Rule(int kindNumber)
     {
         var kind = (Kind)kindNumber;
-        string[] fonts = UsesZapfDingbats(kind) ? ["7.21.4.1-1", "7.21.7-1"] : ["7.21.4.1-1"];
+        string[] fonts = IsMarkButton(kind) ? [] : ["7.21.4.1-1"];
 
         var described = Referenced(Described(), kind);
         var file = Scan.Parse(described);
@@ -285,7 +292,9 @@ public sealed class FormFieldDescriptionTests
         Assert.DoesNotContain("/Alt ", Encoding.Latin1.GetString(described));
 
         Assert.Equal(fonts, Failed(PdfConformance.PdfUA1, described));
-        Assert.Equal(fonts.Prepend("7.18.1-3"), Failed(PdfConformance.PdfUA1, Referenced(null, kind)));
+        // With neither a description nor AltText there is no file to compare with.
+        var refused = Assert.Throws<InvalidOperationException>(() => Referenced(null, kind));
+        Assert.Contains("has no description", refused.Message);
     }
 
     // Each widget referenced from a Form element of its own, with no AltText.
@@ -320,7 +329,7 @@ public sealed class FormFieldDescriptionTests
     [Theory]
     [MemberData(nameof(SaveMatrix.KernelCells), MemberType = typeof(SaveMatrix))]
     public Task EverySaveCallWritesTheDescriptions(PdfConformance claim, SaveCall call, SaveSettings settings) =>
-        SaveMatrix.RunKernel(c => Document(c, Described(), AllKinds), claim, call, settings, outcome =>
+        SaveMatrix.RunKernel(c => AllKinds.Aggregate(Document(c, Described(), AllKinds), Tagged), claim, call, settings, outcome =>
         {
             Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
             if (outcome.Refusal is not null
