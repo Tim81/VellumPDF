@@ -1986,7 +1986,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reports them now, as veraPDF does under PDF/UA-1, and under PDF/A-2b for the configuration name.
   The library writes such a value for an empty `AltText` on a Figure or Formula.
 
-- **Preflight no longer takes the dictionary of an inline image for a property list.** After an
+- **Preflight no longer takes the dictionary of an inline image for a property list (#958).** After an
   inline image with a dictionary among its entries, such as `/DecodeParms`, a following
   `/Artifact /MC0 BDC` was read with the wrong tag and without its list, so a valid file could be
   reported under 7.1-3 or 7.2-34. A `DP` that names a property list there is now counted as using it.
