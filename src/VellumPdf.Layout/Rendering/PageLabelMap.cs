@@ -56,6 +56,12 @@ internal sealed class PageLabelMap
         _ranges.Add((start, range, range.ContinueNumbering ? NumberAfterPrevious(start, range) : range.FirstNumber));
     }
 
+    // What to do about a number that a continued range leads to. It is found during the layout, so the
+    // document is spent.
+    private const string ContinuedFix =
+        " Start an earlier range at a smaller number, or set firstNumber on this range instead of ContinueNumbering." +
+        " The layout had started, so this document cannot be saved again: make the change in a new Document.";
+
     // The number of the page before the one at `start`, plus 1. With no range before, the page before
     // is numbered as a viewer numbers it without labels, its index plus 1.
     private int NumberAfterPrevious(int start, PageLabelRange range)
@@ -66,11 +72,9 @@ internal sealed class PageLabelMap
 
         var where = FormattableString.Invariant(
             $"The page-label range that starts at page {start + 1} continues the numbering, so it starts at number {number}");
-        const string Fix = " Start an earlier range at a smaller number, or set firstNumber on this range instead of ContinueNumbering.";
-
         if (number > int.MaxValue)
             throw new InvalidOperationException(FormattableString.Invariant(
-                $"{where}, above {int.MaxValue}, the largest number a label range can start at (its /St entry).") + Fix);
+                $"{where}, above {int.MaxValue}, the largest number this library writes in /St.") + ContinuedFix);
 
         try
         {
@@ -79,7 +83,7 @@ internal sealed class PageLabelMap
         catch (ArgumentOutOfRangeException)
         {
             throw new InvalidOperationException(FormattableString.Invariant(
-                $"{where}, whose label would be longer than the {PageLabelFormatter.MaxLength} characters a label can have.") + Fix);
+                $"{where}, whose label would be longer than {PageLabelFormatter.MaxLength} characters, the most this library writes or prints for a label.") + ContinuedFix);
         }
 
         return (int)number;
@@ -133,7 +137,8 @@ internal sealed class PageLabelMap
         {
             throw new InvalidOperationException(
                 $"The label of page {pageIndex + 1} would be longer than {PageLabelFormatter.MaxLength} characters: " +
-                $"its range starts at {first} and numbers up from there. Start the range at a smaller number.");
+                $"its range starts at {first} and numbers up from there." +
+                (range.ContinueNumbering ? ContinuedFix : " Start the range at a smaller number."));
         }
     }
 }

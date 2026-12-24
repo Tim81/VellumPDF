@@ -57,7 +57,7 @@ public sealed class PageLabelContinueTests
 
     // The issue's front matter: title and colophon without bands, then the contents with a footer
     // that prints the label. No number is typed, so two more pages before the contents move it from
-    // iii to v in the footer, in the contents list and in the file.
+    // iii to v in the footer and in the file.
     [Theory]
     [InlineData(0, "iii", "2")]
     [InlineData(2, "v", "4")]
@@ -114,7 +114,7 @@ public sealed class PageLabelContinueTests
         Assert.Contains($"see {label} term, {label}", texts[1], StringComparison.Ordinal);
     }
 
-    // Every case the number is worked out for, read from the footers and from /St.
+    // Style, prefix and None, read from the footers and from /St.
     [Fact]
     public void AnotherStyleAndPrefix_goOnFromThePageBefore()
     {
@@ -252,12 +252,60 @@ public sealed class PageLabelContinueTests
         Assert.Single(PageTexts(Save(doc)));
     }
 
+    // 2147483647 itself is written.
+    [Fact]
+    public void TheLargestStartNumber_isAccepted()
+    {
+        using var doc = Doc();
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, firstNumber: int.MaxValue - 1);
+        doc.Add(new Paragraph("a"));
+        NewPage(doc, "b", Continues(PdfPageLabelStyle.Decimal));
+
+        Assert.Contains("1 << /S /D /St 2147483647 >>", Nums(Save(doc)), StringComparison.Ordinal);
+    }
+
+    // 851917 in letters is 32767 characters, and one too long with a prefix of one.
+    [Fact]
+    public void ThePrefix_countsInTheLengthOfAContinuedLabel()
+    {
+        using var doc = Doc();
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, firstNumber: 851_916);
+        doc.Add(new Paragraph("a"));
+        NewPage(doc, "b", Continues(PdfPageLabelStyle.LowerLetters, "p"));
+
+        var refused = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.StartsWith(
+            "The page-label range that starts at page 2 continues the numbering, so it starts at number 851917, whose label would be longer than 32767 characters",
+            refused.Message,
+            StringComparison.Ordinal);
+    }
+
+    // The continued range starts at 851942, the last letter label that fits, and its second page is
+    // one too long. The way out is another than for a range with a number of its own.
+    [Fact]
+    public void ALaterPageOfAContinuedRange_isRefusedWithTheSameWayOut()
+    {
+        using var doc = Doc();
+        doc.Footer = new RunningBand("{page}");
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerLetters, firstNumber: 851_941);
+        doc.Add(new Paragraph("a"));
+        NewPage(doc, "b", Continues(PdfPageLabelStyle.LowerLetters));
+        NewPage(doc, "c");
+
+        var refused = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Equal(
+            "The label of page 3 would be longer than 32767 characters: its range starts at 851942 and numbers up from there. Start an earlier range at a smaller number, or set firstNumber on this range instead of ContinueNumbering. The layout had started, so this document cannot be saved again: make the change in a new Document.",
+            refused.Message);
+    }
+
     // 2147483647 is the largest /St. The label of a letter style passes 32767 characters from 851943.
     [Theory]
     [InlineData(PdfPageLabelStyle.Decimal, int.MaxValue,
-        "The page-label range that starts at page 2 continues the numbering, so it starts at number 2147483648, above 2147483647, the largest number a label range can start at (its /St entry). Start an earlier range at a smaller number, or set firstNumber on this range instead of ContinueNumbering.")]
+        "The page-label range that starts at page 2 continues the numbering, so it starts at number 2147483648, above 2147483647, the largest number this library writes in /St. Start an earlier range at a smaller number, or set firstNumber on this range instead of ContinueNumbering. The layout had started, so this document cannot be saved again: make the change in a new Document.")]
     [InlineData(PdfPageLabelStyle.LowerLetters, 851_942,
-        "The page-label range that starts at page 2 continues the numbering, so it starts at number 851943, whose label would be longer than the 32767 characters a label can have. Start an earlier range at a smaller number, or set firstNumber on this range instead of ContinueNumbering.")]
+        "The page-label range that starts at page 2 continues the numbering, so it starts at number 851943, whose label would be longer than 32767 characters, the most this library writes or prints for a label. Start an earlier range at a smaller number, or set firstNumber on this range instead of ContinueNumbering. The layout had started, so this document cannot be saved again: make the change in a new Document.")]
     public void ANumberThatCannotBeWritten_isRefusedByTheSave(PdfPageLabelStyle style, int first, string message)
     {
         using var doc = Doc();

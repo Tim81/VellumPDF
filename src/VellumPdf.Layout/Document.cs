@@ -924,13 +924,14 @@ public sealed class Document : IDisposable
     /// prints them.
     /// </summary>
     /// <remarks>
-    /// <b>Nothing is refused here.</b> <see cref="PageLabelRange"/> refuses its own bad input, the save
-    /// refuses a range with <see cref="PageLabelRange.ContinueNumbering"/> set, which no page comes
-    /// before, with <see cref="InvalidOperationException"/>, and
-    /// a break's range is on <see cref="PageBreak.PageLabel"/>. Setting this is the same as a
+    /// <b>The save refuses a range with <see cref="PageLabelRange.ContinueNumbering"/> set</b>, before
+    /// any layout, with <see cref="InvalidOperationException"/>: no page comes before the first. The
+    /// document can be saved once the range is changed.
+    /// <para><b>Nothing is refused by the setter.</b> <see cref="PageLabelRange"/> refuses its own
+    /// bad input, and a break's range is on <see cref="PageBreak.PageLabel"/>. Setting this is the same as a
     /// labelled <see cref="PageBreak"/> before the first element, except that it needs no element
-    /// to follow. A range that a <see cref="PageBreak.PageLabel"/> starts on the first page
-    /// replaces it.
+    /// to follow and cannot have <see cref="PageLabelRange.ContinueNumbering"/>. A range that a
+    /// <see cref="PageBreak.PageLabel"/> starts on the first page replaces it.</para>
     /// <para>Once any range exists, the save writes a <c>/PageLabels</c> number tree, and when no
     /// range starts at the first page it adds one there that numbers in decimal from 1, which is
     /// what a viewer shows without labels. A document with no range writes no <c>/PageLabels</c>
@@ -941,6 +942,10 @@ public sealed class Document : IDisposable
     /// <para>A page that a custom <see cref="IRenderer"/> fills is labelled like any
     /// other, but such a renderer cannot start a range of its own.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, before any layout, when the range has <see cref="PageLabelRange.ContinueNumbering"/> set.
+    /// </exception>
     public PageLabelRange? PageLabel { get; set; }
 
     /// <summary>

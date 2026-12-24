@@ -99,10 +99,11 @@ public sealed class PageLabelRange
     /// <summary>Text put before the numeric part, or <see langword="null"/> for none.</summary>
     public string? Prefix { get; }
 
-    /// <summary>The number of the range's first page.</summary>
+    /// <summary>The first number given to the constructor.</summary>
     /// <remarks>
-    /// <b>Nothing is refused here.</b> A range with <see cref="ContinueNumbering"/> set keeps 1
-    /// here: the number it gets depends on where it starts and is not stored in the range.
+    /// <b>Nothing is refused here.</b> It is the number of the range's first page, unless
+    /// <see cref="ContinueNumbering"/> is set: such a range keeps 1 here, and the number it gets
+    /// depends on where it starts and is not stored in the range.
     /// </remarks>
     public int FirstNumber { get; }
 
@@ -123,15 +124,21 @@ public sealed class PageLabelRange
     /// <para><b>The save also refuses a continued number that cannot be written</b>, with
     /// <see cref="InvalidOperationException"/>: one above <see cref="int.MaxValue"/>, or one whose
     /// label, prefix included, would be longer than 32,767 characters, whether or not a band prints
-    /// it. The layout has started by then, so the document cannot be saved again.</para>
+    /// it. The same holds for a later page of the range whose label is too long, when it is printed.
+    /// The layout has started by then, so the document cannot be saved again. A range that a later
+    /// one on the same page replaces is checked too, although it labels no page.</para>
     /// <para>The style, prefix and bands are this range's own; only the number goes on. The count is
     /// of pages, so the blank page a <see cref="PageBreak.Recto"/> break inserts takes a number, and
     /// a <see cref="PdfPageLabelStyle.None"/> range before, which shows none, still counts its
     /// pages. When two ranges start on one page the later one applies, and if it continues, it goes
-    /// on from the page before both. <c>{rangepages}</c> still counts the pages of this range alone.
+    /// on from the page before both. With no range before, the number is the page's own, counted from
+    /// the first page of the document. <c>{rangepages}</c> still counts the pages of this range alone.
     /// <c>{page}</c>, page references, a table of contents, an index and the file's
     /// <c>/PageLabels</c> show the same number. An instance used in two places continues at each
     /// from the page before it.</para>
+    /// <para><b>Do not print</b> <c>{rangepages}</c> as the total next to <c>{page}</c> in a run of
+    /// numbers that covers more than one range: the second range would print a page number above its
+    /// own total. No token gives the total of such a run.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from this setter when <see cref="FirstNumber"/> is not 1 and this is

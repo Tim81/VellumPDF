@@ -76,7 +76,8 @@ public sealed class PageBreak
     /// break before it.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save, not from this property, when no element follows the break.
+    /// Raised from the save, not from this property, when no element follows the break, or when a
+    /// number that <see cref="PageLabelRange.ContinueNumbering"/> leads to cannot be written.
     /// </exception>
     public PageLabelRange? PageLabel { get; init; }
 }
