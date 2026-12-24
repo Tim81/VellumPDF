@@ -170,6 +170,22 @@ for a cross-reference (ISO 14289-1, 7.9).
 and, when the band asks for them, `{chapter}` (`RunningBand.ChapterToken`) and `{rangepages}`
 (`RunningBand.RangePagesToken`). A band can also be built from three zones with `BandZone`.
 
+`RunningBand.Rule` draws a line along the band's top or bottom edge. `BandRule.EdgeGap` moves the
+line that many points into the band from the edge its position names, which puts room between a
+header's line and the text of the page:
+
+```csharp
+var rule = new BandRule(BandRulePosition.Below) { EdgeGap = 6 };
+```
+
+A zoned band with an automatic height grows by the gap. A header then starts the page's content
+that much lower and a footer ends it that much higher, so a page holds less and the page count can
+change. Where page-label ranges have bands, the tallest of the document's and the ranges' bands
+sets the room. With
+`RunningBand.Height` set, the content stays where it is and the gap comes out of the band, and the
+save refuses a height that cannot hold the text, the line, its 1 point clearance and the gap. A
+string band moves the line alone and checks nothing.
+
 A page-label range, which `Document.PageLabel` starts at the first page and `PageBreak.PageLabel` at
 a later one, can carry its own bands. Set `PageLabelRange.Header` or `PageLabelRange.Footer` to draw
 a band of the range in place of the document's, or `NoHeader` or `NoFooter` to draw none. A range

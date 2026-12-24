@@ -859,7 +859,7 @@ public sealed class Document : IDisposable
     /// <see cref="TextStyle.FontRef"/>. The chapter title that <c>{chapter}</c> prints comes from
     /// the document's level-0 headings; see <see cref="RunningBand.ChapterToken"/>.
     /// <para>A band built from three <see cref="BandZone"/> values is assigned here like any other.
-    /// The save refuses a zoned band whose height cannot hold its text and rule, or whose logos
+    /// The save refuses a zoned band whose height cannot hold its text, rule and edge gap, or whose logos
     /// cannot stand side by side, with <see cref="InvalidOperationException"/> naming the band
     /// before it draws anything; zones that overlap on a page are cut and reported as a string
     /// band's text is. Both are described on <see cref="RunningBand"/>.</para>
@@ -873,8 +873,9 @@ public sealed class Document : IDisposable
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when the
     /// band's height leaves the content area no positive size, or when <c>Height</c> is null and
-    /// its style's size or leading does; see <see cref="RunningBand.Height"/> and
-    /// <see cref="RunningBand.Style"/>. It is also raised when the band measures text that holds an
+    /// its style's size or leading does, or its rule's <see cref="BandRule.EdgeGap"/> on a zoned band;
+    /// see <see cref="RunningBand.Height"/> and <see cref="RunningBand.Style"/>. It is also raised when the
+    /// band measures text that holds an
     /// unpaired surrogate in an embedded font, which can include part of the template it then does
     /// not draw and the chapter title <see cref="RunningBand.ChapterToken"/> prints; see
     /// <see cref="TextStyle.FontRef"/>. It is also raised, before any layout, when a page-label range
@@ -887,8 +888,9 @@ public sealed class Document : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, before any
     /// layout, when a zoned band's logos do not fit side by side, a logo is wider than the content box
-    /// or would be written with no area, or its height is below its text box plus its rule's width and
-    /// clearance; the message names the header or the footer. It is raised where the band is drawn when
+    /// or would be written with no area, or its height is below its text box plus its rule's width,
+    /// clearance and edge gap; the message names the header or the footer. It is raised where the band is
+    /// drawn when
     /// the runs of a zoned band together resolve to more than <see cref="int.MaxValue"/> characters on
     /// a page. See <see cref="RunningBand"/>.
     /// It is raised too when the band's height, or its style's size or leading, is refused; see
