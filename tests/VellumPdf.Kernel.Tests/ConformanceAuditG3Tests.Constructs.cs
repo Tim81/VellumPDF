@@ -39,7 +39,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.DoesNotContain(div.Kids, k => k.Kind == "MCID");
         Assert.Equal("Document", div.Parent!.Type);
         Assert.All(div.Children, c => Assert.Single(c.Kids));
-        Assert.Equal(["First note paragraph.", "", "Third note paragraph."],
+        Assert.Equal(["First note paragraph. ", "", "Third note paragraph. "],
             div.Children.Select(c => TextOfElem(pdf, scan, c)));
 
         // 14.8.4.2: a Div is a grouping element, so it holds no content item itself and is a Div in every
@@ -108,7 +108,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a paragraph and a heading of the empty string, then a paragraph of one letter.
         var leaves = Leaves(structure);
         Assert.Equal(["P", "H1", "P"], leaves.Select(e => e.Type));
-        Assert.Equal(["", "", "x"], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "", "x "], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin of the output, not a clause: the first two sequences paint nothing, so a P and an H1 stand
         // for no content (the shape of #589 for an empty cell). 14.6.3 allows an empty marked-content
@@ -139,27 +139,13 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphJoinsTheNextLineWithoutASpace()
-    {
-        // The construct: a heading, a list item and a note-block paragraph of words "wordN" that wrap over lines.
-        foreach (var name in WrappingFixtures)
-        {
-            var texts = WordsText(name);
-            Assert.NotEmpty(texts);
-
-            // The pin of #588: the last show string of each wrapped line has no trailing space, so the
-            // words of two lines read as one, which 14.8.2.5 and ISO 19005-2 6.7.3.2 do not allow.
-            Assert.Contains(texts, t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
-        }
-    }
-
-    [Fact(Skip = "Gap #588: the last show string of a line that wrapped at a space has no trailing space, in a " +
-        "heading, a list item and a note-block paragraph as in a paragraph.")]
     public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphHasASpaceInItsShowString()
     {
         foreach (var name in WrappingFixtures)
         {
-            Assert.DoesNotContain(WordsText(name),
+            var texts = WordsText(name);
+            Assert.NotEmpty(texts);
+            Assert.DoesNotContain(texts,
                 t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
         }
     }
@@ -176,15 +162,19 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a heading of one run and a heading of three runs (plain, bold, link).
         var h1 = Assert.Single(structure.OfType("H1"));
         var h2 = Assert.Single(structure.OfType("H2"));
-        Assert.Equal("Chapter one", TextOfElem(pdf, scan, h1));
-        Assert.Equal("A heading with bold and a link", TextOfElem(pdf, scan, h2));
+        Assert.Equal("Chapter one ", TextOfElem(pdf, scan, h1));
+        var tagged = claim == PdfConformance.PdfUA1;
+        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link ", TextOfElem(pdf, scan, h2));
 
         // 14289-1 7.4: heading tags for headings. One Hn holding one MCID, whatever the number of runs; the
-        // three runs are three show strings (three fonts' worth of operators) in one sequence.
-        Assert.Single(h2.Kids);
+        // runs are show strings (three fonts' worth of operators) in one sequence. Under PDF/UA-1 the
+        // run that links stands in a Link inside the Hn (#550).
+        Assert.Equal(tagged ? 2 : 1, h2.Kids.Count);
         var seq = scan.Sequences.Single(s => !s.Artifact && s.Page == h2.Page && s.Mcid == h2.Mcids.Single());
         Assert.Equal("H2", seq.Tag);
-        Assert.Equal(3, seq.Ops.Count(o => o == "Tj"));
+        Assert.Equal(tagged ? 2 : 3, seq.Ops.Count(o => o == "Tj"));
+        if (tagged)
+            Assert.Equal("and a link ", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
         Assert.Equal(["Document", "Document"], [h1.Parent!.Type, h2.Parent!.Type]);
         // The first heading is H1 and the next is H2, so numbered headings descend without skipping (7.4.2;
         // veraPDF 7.4.2-1 passes). A weakly structured document: no H is written (7.4.4).
@@ -193,7 +183,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_4_ARunThatLinksInAHeadingOrAListItemOrACellIsAnAnnotationAndNotATaggedLink(
+    public void Iso14289_1_7_4_ARunThatLinksIsATaggedLinkUnderUa1InAHeadingAndAListItemButNotInACell(
         PdfConformance claim)
     {
         var bytes = G3Fixtures.MainFile(claim);
@@ -206,21 +196,18 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(links, l => Assert.Equal(G3Fixtures.Link, System.Text.Encoding.ASCII.GetString(
             Assert.IsType<PdfLiteralString>(pdf.Dict(l.Dict.Get(N("A"))).Get(N("URI"))).Bytes.ToArray())));
 
-        // Pin of what #550 describes: no Link element, no OBJR, no StructParent on the annotation, no
-        // Contents. 14289-1 7.18.5 asks for all of them under PDF/UA-1, which veraPDF refuses with exactly
-        // the rules 7.18.5-1, 7.18.5-2 and 7.18.1-2; under PDF/A-2a it passes (19005-2 6.7.6 only says
-        // Contents should be present).
-        Assert.DoesNotContain(structure.All, e => e.Type == "Link");
-        Assert.All(links, l =>
-        {
-            Assert.Null(l.Dict.Get(N("StructParent")));
-            Assert.Null(l.Dict.Get(N("Contents")));
-        });
+        // Under PDF/UA-1 the heading's and the list item's links are tagged, each with StructParent and
+        // Contents (14289-1 7.18.5). The cell's is not (#550), so veraPDF still reports 7.18.5-1, 7.18.5-2
+        // and 7.18.1-2. Under PDF/A-2a none is tagged (19005-2 6.7.6 says Contents should be present).
+        var expected = claim == PdfConformance.PdfUA1 ? 2 : 0;
+        Assert.Equal(expected, structure.OfType("Link").Count());
+        Assert.Equal(expected, links.Count(l => l.Dict.Get(N("StructParent")) is not null));
+        Assert.Equal(expected, links.Count(l => l.Dict.Get(N("Contents")) is not null));
         Assert.Equal(ExpectedVeraPdfFailures("main", claim), VeraPdfFailures(Flavour(claim), bytes).Distinct().Order());
     }
 
-    [Fact(Skip = "Gap #550: a run that links is an untagged Link annotation with no Contents; ISO 14289-1 7.18.5 " +
-        "wants a Link element holding an OBJR to it, and Contents.")]
+    [Fact(Skip = "Gap #550: a run that links in a table cell is an untagged Link annotation with no Contents; " +
+        "ISO 14289-1 7.18.5 wants a Link element holding an OBJR to it, and Contents.")]
     public void Iso14289_1_7_18_5_ARunThatLinksIsATaggedLinkWithContents()
     {
         var bytes = G3Fixtures.MainFile(PdfConformance.PdfUA1);
@@ -373,11 +360,11 @@ public sealed partial class ConformanceAuditG3Tests
         var item = list.Children[0];
         var body = Assert.Single(item.Children[1].Children);
         Assert.Equal("P", body.Type);
-        Assert.Equal("Item with bold and a link", TextOfElem(pdf, scan, body));
+        Assert.Equal("Item with bold and a link ", TextOfElem(pdf, scan, body));
         var seq = scan.Sequences.Single(s => !s.Artifact && s.Page == body.Page && s.Mcid == body.Mcids.Single());
         Assert.Equal(3, seq.Ops.Count(o => o == "Tj"));
         var label = Assert.Single(item.Children[0].Children);
-        Assert.Equal("•", TextOfElem(pdf, scan, label));
+        Assert.Equal("• ", TextOfElem(pdf, scan, label));
         Assert.Equal("P", label.Type);
     }
 
@@ -572,7 +559,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a white-space paragraph, a list of two empty items, a table with an empty cell and
         // a cell "x", and a Preformatted block of the empty string.
         var leaves = Leaves(structure);
-        Assert.Equal(["", "\u2022", "", "\u2022", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "\u2022 ", "", "\u2022 ", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin (class of #589): each empty text is an element whose sequence paints nothing, except the
         // empty cell, whose sequence shows an empty string with Tj (a show operator that draws no glyph).

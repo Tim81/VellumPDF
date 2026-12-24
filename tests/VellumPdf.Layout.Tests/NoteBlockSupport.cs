@@ -35,9 +35,10 @@ internal static class NoteBlockSupport
     internal static List<string> TmPositions(string content) =>
         [.. Regex.Matches(content, @"^1 0 0 1 (\S+ \S+) Tm$", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
 
-    /// <summary>The text of each page, one string per <c>Tj</c>, in the order drawn.</summary>
+    /// <summary>The text of each page, one string per <c>Tj</c>, in the order drawn,
+    /// without the space that ends a line in a tagged file (#588).</summary>
     internal static List<string> Shown(string content) =>
-        [.. Regex.Matches(content, @"^\((?<t>(?:\\.|[^\\)])*)\) Tj$", RegexOptions.Multiline).Select(m => m.Groups["t"].Value)];
+        [.. Regex.Matches(PdfTestUtil.WithoutLineEndSpaces(content), @"^\((?<t>(?:\\.|[^\\)])*)\) Tj$", RegexOptions.Multiline).Select(m => m.Groups["t"].Value)];
 
     /// <summary>
     /// The structure tree as nested type names, read from the written objects: <c>Document(Div(P,P))</c>.
@@ -54,7 +55,8 @@ internal static class NoteBlockSupport
                 continue;
             var type = Regex.Match(dict, @"/S /(\w+)").Groups[1].Value;
             var kids = new List<int>();
-            var k = Regex.Match(dict, @"/K (\[[^\]]*\]|\d+ 0 R|\d+)(?![\w])");
+            // An object reference names an annotation, not a child element.
+            var k = Regex.Match(Regex.Replace(dict, @"<<[^<>]*/OBJR[^<>]*>>", ""), @"/K (\[[^\]]*\]|\d+ 0 R|\d+)(?![\w])");
             if (k.Success)
                 foreach (Match r in Regex.Matches(k.Groups[1].Value, @"(\d+) 0 R"))
                     kids.Add(int.Parse(r.Groups[1].Value, CultureInfo.InvariantCulture));
