@@ -414,8 +414,8 @@ internal sealed class NavigationPlan
                 throw new InvalidOperationException(
                     $"The heading {Describe(set, new ElementSite(LayoutElementKind.Heading, index))} sets Numbering, " +
                     "but the document has no HeadingNumbering, so none of its headings is numbered. Nothing has been " +
-                    "laid out, so the document can be saved once Document.HeadingNumbering is set (with Numbered false " +
-                    "on each heading that takes no number), or once Numbering is null.");
+                    "laid out. Set Document.HeadingNumbering, or build the document without Numbering on this heading. " +
+                    "With it set, every heading is numbered unless its Numbered is false.");
             renderer.ApplyNumber(null);
             return;
         }
@@ -456,8 +456,8 @@ internal sealed class NavigationPlan
         if (heading.Level > 0 && heading.Numbering is not null)
             throw new InvalidOperationException(
                 $"The heading {where} sets Numbering, but only a heading of level 0 chooses the run its number counts " +
-                "in; a deeper heading takes the run of the level-0 heading above it. Nothing has been laid out, so the " +
-                "document can be saved once Numbering is null on this heading or its Level is 0.");
+                "in; a deeper heading takes the run of the level-0 heading above it. Nothing has been laid out. Build " +
+                "the document with this heading at Level 0, or without Numbering.");
 
         var style = CheckNumberStyle(
             heading.BackingRuns[0].Style,

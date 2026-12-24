@@ -44,7 +44,9 @@ namespace VellumPdf.Layout.Elements;
 /// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: levels 0
 /// to 4 are <c>H1</c> to <c>H5</c>, and every other level, negative ones included, is <c>H6</c>.
 /// All throw <see cref="InvalidOperationException"/> naming the
-/// heading. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
+/// heading. <see cref="Heading.Level"/> and <see cref="Heading.Numbering"/> are init-only: a missing
+/// <see cref="Document.HeadingNumbering"/> can be set on the same document, and a refused level means
+/// building the document again. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.
 /// </para>
 /// <para>The number is drawn in the style of the heading's first run, without that run's link,

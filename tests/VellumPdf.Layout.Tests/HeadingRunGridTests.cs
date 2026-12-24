@@ -654,6 +654,19 @@ public sealed class HeadingRunGridTests
         else Assert.Equal([(row.Span, row.SpanText!)], Spans(pdf));
     }
 
+    // A heading with no Language of its own declares nothing round the prefix, so its number keeps the
+    // style of its text and the two are shown as one string.
+    [Theory]
+    [InlineData("L4", "(Chapter 1 Intro ) Tj", "(Chapter 2 Row ) Tj")]
+    [InlineData("L5", "(Chapter 1 Intro ) Tj", "(Chapter 2 ) Tj")]
+    public void TableL_aHeadingWithNoLanguage_showsNumberAndTextAsOneString(string id, string intro, string row)
+    {
+        using var doc = LDocument(L.Single(r => r.Id == id), null);
+        var content = PdfTestUtil.DecompressAllFlatStreams(Save(doc));
+        Assert.Contains(intro, content, StringComparison.Ordinal);
+        Assert.Contains(row, content, StringComparison.Ordinal);
+    }
+
     [Theory]
     [MemberData(nameof(LRows))]
     public void TableL_row_aReferenceDeclaresWhatItDid(string id)
@@ -690,14 +703,14 @@ public sealed class HeadingRunGridTests
 
     private const string NoNumbering =
         "The heading Heading 0 (level 0, text \"Glossary\") sets Numbering, but the document has no HeadingNumbering, " +
-        "so none of its headings is numbered. Nothing has been laid out, so the document can be saved once " +
-        "Document.HeadingNumbering is set (with Numbered false on each heading that takes no number), or once " +
-        "Numbering is null.";
+        "so none of its headings is numbered. Nothing has been laid out. Set Document.HeadingNumbering, or build " +
+        "the document without Numbering on this heading. With it set, every heading is numbered unless its " +
+        "Numbered is false.";
 
     private static string Deeper(int index, int level) =>
         $"The heading Heading {index} (level {level}, text \"Status\") sets Numbering, but only a heading of level 0 " +
         "chooses the run its number counts in; a deeper heading takes the run of the level-0 heading above it. " +
-        "Nothing has been laid out, so the document can be saved once Numbering is null on this heading or its Level is 0.";
+        "Nothing has been laid out. Build the document with this heading at Level 0, or without Numbering.";
 
     private static string Refused(Document doc) => Assert.Throws<InvalidOperationException>(() => Save(doc)).Message;
 

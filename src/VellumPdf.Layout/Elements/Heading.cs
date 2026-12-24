@@ -384,6 +384,10 @@ public sealed class Heading
     /// deeper one takes the run of the last numbered level-0 heading above it, or the document's when
     /// there is none. A level below 0 or above 5 on a numbered heading is refused for the level, as
     /// without this property.
+    /// <para><see cref="Level"/> and this property are init-only, and an added element cannot be taken out
+    /// of a document. So a document refused for the level is built again, and one refused for the missing
+    /// numbering is either built again without this property or saved once
+    /// <see cref="Document.HeadingNumbering"/> is set.</para>
     /// <para>The object is the run. All numbered level-0 headings that hold the same
     /// <see cref="HeadingNumbering"/> instance count in one sequence, and a run goes on where it left
     /// off after headings of another run: a chapter after an appendix follows the last chapter. All
