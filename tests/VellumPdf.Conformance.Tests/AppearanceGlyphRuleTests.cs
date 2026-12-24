@@ -82,7 +82,7 @@ public sealed class AppearanceGlyphRuleTests
 
         // An empty string has no glyph for veraPDF to judge. What veraPDF does for the CMap objects,
         // which belong to the font, is not known, so it is not asked there.
-        if (!defect.StartsWith("CMap", StringComparison.Ordinal))
+        if (rule.Clause is not ("6.1.13" or "6.2.11.3.3"))
             Assert.False(DictionaryTests.VeraPdfFails(bytes, rule));
     }
 
@@ -247,10 +247,12 @@ public sealed class AppearanceGlyphRuleTests
 
             string[] wanted = expected is null ? [] : [expected];
             Assert.Equal(wanted, glyphFindings);
+            // veraPDF is not asked about .notdef for CID 5: it does not see glyph 0 in an OpenType
+            // CFF font (docs/conformance-v2.4.md).
             foreach (var defect in new[] { "glyph width", "notdef" })
             {
                 var rule = Rule(defect).Rule;
-                if (expected is null || expected == rule.Id)
+                if (expected is null || expected == rule.Id && defect == "glyph width")
                     Assert.Equal(expected is not null, DictionaryTests.VeraPdfFails(file.ToBytes(), rule));
             }
         }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using HandFile = VellumPdf.Conformance.Tests.AppearanceFontInputTests.HandFile;
 
 namespace VellumPdf.Conformance.Tests;
 
@@ -17,17 +18,40 @@ public sealed class ContentStreamUsageReadTests
 
     [Theory]
     [InlineData("/W 1 ID x EI", "F1:a")]
-    [InlineData("/W 1 ID xEI", "?:a")]
-    [InlineData("/F /A85 ID x EI (b) Tj ~>\nEI", "F1:a")]
-    [InlineData("/Filter [/AHx] ID 00>EI", "?:a")]
+    [InlineData("/W 1 ID xEI", "F1:a")]
+    [InlineData("/W 1 ID xEI\nBI /W 1 ID y EI", "?:a")]
+    [InlineData("/F /A85 ID a EI (b) Tj ~>\nEI", "F1:a")]
+    [InlineData("/Filter [/AHx] ID 00>EI", "F1:a")]
     public void TheContentAfterAnInlineImageIsRead(string image, string show)
         => Assert.Equal([show], Shows($"BT /F1 12 Tf ET BI {image}\nBT (a) Tj ET"));
+
+    [Fact]
+    public void AFontSavedByQComesBackAfterAnInlineImage()
+        => Assert.Equal(
+            ["F1:a"], Shows("BT /F1 12 Tf ET q BI /W 1 ID xEI BI /W 1 ID y EI Q BT (a) Tj ET"));
+
+    // The first image has five samples: A, E, I, 0Ah and 90h.
+    [Theory]
+    [InlineData("q BI /W 5 /H 1 /CS /G /BPC 8 ID AEI\n\u0090EI Q", 0)]
+    [InlineData("q BI /W 1 /H 1 /CS /G /BPC 8 ID xEI Q zz", 1)]
+    public void TheOperatorRuleReadsOnAfterAnInlineImage(string content, int findings)
+    {
+        var file = new HandFile();
+        var font = file.Add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        file.PageWithContents(font, [file.AddStream("", Encoding.Latin1.GetBytes(content))]);
+
+        Assert.Equal(
+            findings,
+            AppearanceFontDictionaryTests.Found(file.ToBytes(), PdfConformance.PdfA2B)
+                .Count(a => a.RuleId == "ISO19005-2:6.2.2-1"));
+    }
 
     [Theory]
     [InlineData("3", 3)]
     [InlineData("3.0", 3)]
     [InlineData("1.5", -1)]
-    public void ARealOperandOfTrIsReadAsItsValue(string operand, int mode)
+    [InlineData("3 Tr /foo", 3)]
+    public void TheOperandOfTrIsReadAsItsValue(string operand, int mode)
     {
         var usage = ContentStreamUsageStringDecodeTests.Analyze($"BT /F1 12 Tf {operand} Tr (a) Tj ET");
 
@@ -35,11 +59,20 @@ public sealed class ContentStreamUsageReadTests
     }
 
     [Fact]
-    public void AWrongDigitInAHexStringCostsThatStringOnly()
+    public void AFontSetByGsIsUnknown()
     {
-        const string content = "BT /F1 12 Tf <4G> Tj [<4G> (a)] TJ (b) Tj ET";
+        var usage = ContentStreamUsageStringDecodeTests.Analyze(
+            "BT /F1 12 Tf (a) Tj /G gs (b) Tj ET", "/ExtGState << /G << /Font [5 0 R 12] >> >>");
 
-        Assert.Equal(["F1:a", "F1:b"], Shows(content));
+        Assert.Equal(["F1", null], usage.TextShows.Select(show => show.FontResourceName));
+    }
+
+    [Fact]
+    public void AHexStringWithAWrongDigitIsReadFromItsValidDigits()
+    {
+        const string content = "BT /F1 12 Tf <4G1> Tj [<4G1> (a)] TJ (b) Tj ET";
+
+        Assert.Equal(["F1:A", "F1:A", "F1:a", "F1:b"], Shows(content));
         Assert.True(ContentStreamUsageStringDecodeTests.Analyze(content).Truncated);
     }
 
