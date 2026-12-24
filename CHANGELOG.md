@@ -1380,6 +1380,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`PdfPreflight` passes over a null page attribute (#960).** A `Resources`, `MediaBox` or `CropBox`
+  that is `null`, or a reference to `null` or to an object that does not exist, hid the value the
+  page inherits. ISO 32000-1, 7.3.9 makes it the same as no entry. When the `CropBox` is null, an
+  annotation outside the page box is no longer judged under PDF/UA-1 (7.18.1). A file can also get
+  findings it did not get before: a page with null `Resources` is read with its parent's, which
+  under PDF/A-2 can give 6.2.2-2, and a page with a null `MediaBox` or `CropBox` takes the parent's
+  box, which the size limit of 6.1.13 then applies to. A resource entry that is null on a parent no
+  longer counts as a name that a page inherits.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

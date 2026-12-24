@@ -337,15 +337,17 @@ internal sealed class PreflightContext
     /// <summary>
     /// Returns the value of an inheritable page attribute (e.g. <c>/Resources</c>), following the
     /// <c>/Parent</c> chain when <paramref name="page"/> does not define it itself
-    /// (ISO 32000-2 §7.7.3.4). Returns <see langword="null"/> when no ancestor supplies it.
+    /// (ISO 32000-2 §7.7.3.4). Returns <see langword="null"/> when no ancestor supplies it. A value
+    /// that is the null object, or a reference to it or to nothing, is passed over: ISO 32000-1,
+    /// 7.3.9 makes it the same as an omitted entry.
     /// </summary>
     public PdfObject? ResolveInherited(PdfDictionary page, PdfName key)
     {
         var current = page;
         for (var depth = 0; depth < MaxPageTreeDepth && current is not null; depth++)
         {
-            if (current.Get(key) is { } value)
-                return Resolve(value);
+            if (Resolve(current.Get(key)) is { } value and not PdfNull)
+                return value;
             current = Resolve(current.Get(PdfName.Parent)) as PdfDictionary;
         }
         return null;
