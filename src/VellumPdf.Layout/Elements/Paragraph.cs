@@ -643,10 +643,10 @@ public sealed class Paragraph
     /// U+00A0, U+202F and U+2007 do not separate words; every other white-space character does.
     /// Start the text with a space to begin a new word.</para>
     /// <para><b>A <see cref="Rendering.ParagraphRenderer"/> that has already wrapped this paragraph
-    /// does not draw the run.</b> A paragraph passed to <see cref="Document.Add(Paragraph)"/> is
+    /// can leave the run out.</b> A paragraph passed to <see cref="Document.Add(Paragraph)"/> is
     /// wrapped by the save, so a run added before the save is drawn.</para>
     /// <para><b>Do not</b> add a run and then use a renderer that was laid out before it. Make a new
-    /// renderer; see <see cref="Rendering.ParagraphRenderer"/>.</para>
+    /// renderer; 3.0 wraps again. See <see cref="Rendering.ParagraphRenderer"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> is <see langword="null"/>.

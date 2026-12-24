@@ -28,11 +28,14 @@ namespace VellumPdf.Layout.Rendering;
 /// document's (see <see cref="DrawContext"/>). A list item's paragraph is tagged for each
 /// page.</para>
 /// <para><b>The lines are made by the first wrap and kept.</b> The first <see cref="Layout"/> with
-/// a width to wrap in makes them. A later call at another width, such as the one a second document
-/// makes on a renderer you added to both, places the same lines, so the text is not fitted to the
-/// new width. After <see cref="Paragraph.Add"/> it places them too, and the added run is not drawn.
-/// Only a page reference whose label has changed makes the wrap again. The pieces a split returns
-/// keep the lines they were cut from.</para>
+/// a positive width to wrap in makes them. A later call at another width, such as the one a second
+/// document makes on a renderer you added to both, places the same lines, so the text is not fitted
+/// to the new width. After <see cref="Paragraph.Add"/> it places them too, and the added run is not
+/// drawn. Neither is refused or reported. The pieces a split returns keep the lines they were cut
+/// from.</para>
+/// <para><b>A paragraph that holds a page, heading or caption reference is the exception</b>: its
+/// wrap is made again in a later save, and when a label it read has changed, at the width of that
+/// call and with the runs the paragraph then has. <b>Do not</b> rely on that.</para>
 /// <para><b>Do not</b> use a renderer again at another width, or after
 /// <see cref="Paragraph.Add"/>. Make a new <see cref="ParagraphRenderer"/> for the paragraph, or
 /// pass the <see cref="Paragraph"/> to <see cref="Document.Add(Paragraph)"/>, which makes one. 3.0
@@ -277,8 +280,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// throw by setting them.</para>
     /// <para>When the document calls this method, the exceptions it lists reach you from the
     /// save.</para>
-    /// <para><b>A later call reads the lines of the first wrap</b>, whatever width the context
-    /// gives; see <see cref="ParagraphRenderer"/>.</para>
+    /// <para><b>A later call reads the lines of the first wrap</b>, whatever positive width the
+    /// context gives, unless the paragraph holds a reference; see
+    /// <see cref="ParagraphRenderer"/>.</para>
     /// <para><b>A page reference laid out outside a save is refused.</b> The wrap reads the label
     /// of each <see cref="TextRun.PageReference(string, TextStyle)"/> from the pagination of the
     /// layout in progress, and makes the wrap again when a label it read has changed. Called from

@@ -3339,8 +3339,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A `ParagraphRenderer` you keep keeps its lines (#909).** The XML docs of `ParagraphRenderer`,
   `Paragraph.Add`, `Document.Add(IRenderer)` and `DocumentRenderer.Add` now say that a renderer
-  places the lines of its first wrap at any later width, and does not draw a run added since. Make
-  a new renderer instead. Nothing in the output changes; 3.0 wraps again.
+  places the lines of its first wrap at any later positive width, and does not draw a run added
+  since, unless its paragraph holds a page, heading or caption reference. Make a new renderer
+  instead. Nothing in the output changes; 3.0 wraps again.
 
 - **The Conformance package says which rules were checked against veraPDF's profiles, and no
   longer says they were derived from the standards' text (#675).** Two audits on 2026-11-21 (#418
