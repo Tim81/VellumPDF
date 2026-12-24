@@ -5,6 +5,7 @@ using System.Text;
 using VellumPdf.Core;
 using VellumPdf.Document;
 using VellumPdf.Forms;
+using KernelConformance = VellumPdf.Document.PdfConformance;
 
 namespace VellumPdf.Conformance.Tests;
 
@@ -107,10 +108,10 @@ public sealed class UaFieldAppearanceFontTests
 
     // What D13 tells a caller to do: under a claim the empty field is written with no font operator.
     [Theory]
-    [InlineData(PdfConformance.PdfA2b, "2b", "6.2.11.4.1", Embedding2b)]
-    [InlineData(PdfConformance.PdfUA1, "ua1", "7.21.4.1", Embedding)]
+    [InlineData(KernelConformance.PdfA2b, PdfConformance.PdfA2B, "2b", "6.2.11.4.1", Embedding2b)]
+    [InlineData(KernelConformance.PdfUA1, PdfConformance.PdfUA1, "ua1", "7.21.4.1", Embedding)]
     public void AnEmptyFieldSavedUnderTheClaimPassesBothToolsOnEmbedding(
-        PdfConformance claim, string profile, string clause, string rule)
+        KernelConformance claim, PdfConformance level, string profile, string clause, string rule)
     {
         using var d = new PdfDocument { Tagged = true, Language = "en-US", Conformance = claim };
         d.Info.Title = "Empty field";
@@ -124,7 +125,7 @@ public sealed class UaFieldAppearanceFontTests
         d.Save(ms);
         var bytes = ms.ToArray();
 
-        Assert.DoesNotContain(PdfPreflight.Validate(bytes, claim).Assertions, a => a.RuleId == rule);
+        Assert.DoesNotContain(PdfPreflight.Validate(bytes, level).Assertions, a => a.RuleId == rule);
 
         VeraPdf.EnsureAvailable();
         var dir = !OperatingSystem.IsWindows() && Directory.Exists("/tmp") ? "/tmp" : Path.GetTempPath();
