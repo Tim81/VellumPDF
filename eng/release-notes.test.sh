@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests eng/release-notes.sh. release.yml runs that script only on a tag, where a fault would
-# show for the first time during a release, so ci.yml runs these cases on every change.
+# show for the first time during a release, so ci.yml runs these cases on each of its runs.
 set -euo pipefail
 
 script="$(cd "$(dirname "$0")" && pwd)/release-notes.sh"
@@ -42,6 +42,18 @@ refuses() {
     report no "$1" "wrong message: $msg"
   elif [[ -e $out ]]; then
     report no "$1" "left an output file behind"
+  else
+    report ok "$1"
+  fi
+}
+
+# cannot <name> <changelog> <output> <text the error line must hold>
+cannot() {
+  local msg
+  if msg=$("$script" 1.0.0 "$2" "$3" 2>&1); then
+    report no "$1" "accepted: $msg"
+  elif [[ $msg != "::error::"*"1.0.0"*"$4"* ]]; then
+    report no "$1" "wrong message: $msg"
   else
     report ok "$1"
   fi
@@ -93,6 +105,12 @@ for c in a $'\xc3\xa9' $'\xe2\x80\x94' $'\xf0\x9f\x98\x80'; do
   filled 125001 "$c"
   refuses "125001 characters (bytes $label)" 1.0.0 "is too long (length 125001 "
 done
+
+printf '## [1.0.0]\n\n- Two.\n' > "$log"
+cannot "missing changelog" "$work/none.md" "$out" "cannot read the changelog file $work/none.md."
+cannot "directory as changelog" "$work" "$out" "cannot read the changelog file $work."
+cannot "output in a missing folder" "$log" "$work/none/notes.md" \
+  "cannot write the output file $work/none/notes.md."
 
 if (( failures )); then
   echo "::error::${failures} release-notes.sh case(s) failed."

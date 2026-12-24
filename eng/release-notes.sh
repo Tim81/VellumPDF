@@ -6,7 +6,8 @@
 # changed, so a section that cannot become the release notes has to stop the job first.
 set -euo pipefail
 
-# GitHub refuses a release body longer than this.
+# GitHub refuses a longer release body: "body is too long (maximum is 125000 characters)". Its
+# documentation does not give the number.
 limit=125000
 
 if [[ $# -ne 3 || -z "$1" ]]; then
@@ -22,6 +23,17 @@ fail() {
   rm -f "$output"
   exit 1
 }
+
+# Checked before the extraction, so that the message names the file at fault. A directory is
+# refused here too, which the awk implementations do not report alike.
+if [[ ! -f "$changelog" || ! -r "$changelog" ]]; then
+  echo "::error::Release notes for ${version}: cannot read the changelog file ${changelog}."
+  exit 1
+fi
+if ! { : > "$output"; } 2>/dev/null; then
+  echo "::error::Release notes for ${version}: cannot write the output file ${output}."
+  exit 1
+fi
 
 # The section runs from its own "## [x.y.z]" heading to the next "## [" heading. The closing
 # bracket is part of the match, so 2.4.0 and 2.4.0-preview.1 stay apart. CR is dropped first,

@@ -760,10 +760,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # In this job because it is the cheap one. release.yml runs the script only on a tag.
-      - name: Test the release-notes script
-        run: ./eng/release-notes.test.sh
-
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -800,3 +796,9 @@ jobs:
       - name: AOT smoke test
         shell: pwsh
         run: ./eng/aot/run-aot-smoke.ps1
+
+      # On this leg because release.yml runs on the same image. release.yml runs the script only
+      # on a tag. Last, and run after a failure too, so that neither result hides the other.
+      - name: Test the release-notes script
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        run: ./eng/release-notes.test.sh
