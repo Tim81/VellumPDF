@@ -1701,6 +1701,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   measure it: pass a scratch document as the context's `document`. An element without
   an `Mcid` on such a page no longer gets a parent-tree key.
 
+- **A structure element with an `Mcid` and no `Page` is refused (#904).** A tagged document wrote it
+  with a marked-content identifier and no `/Pg`, so the identifier named nothing, under a parent with
+  a page too: ISO 32000-2, Table 355 requires `/Pg` on the element whose `/K` is an integer, and the
+  library does not take the parent's page. `Save`, `SaveAsync` and `PrepareForSigning` of a tagged
+  document now throw `InvalidOperationException` before writing, under every claim and none. The
+  message names the element's type and `Mcid`. Set its `Page` and save again. A custom renderer that
+  builds a tree for `RegisterStructElemTree` has to call `StampStructElemPage` on each leaf. The
+  built-in renderers already set the page. An untagged document writes no structure tree and saves as
+  before.
+
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
   PDF 1.7 file of either claim rests on it. A value of `Document.Language`, `Paragraph.Language`,

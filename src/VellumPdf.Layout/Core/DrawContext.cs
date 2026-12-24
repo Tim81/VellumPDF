@@ -529,6 +529,9 @@ public sealed class DrawContext
     /// When <see cref="Tagged"/> is false this returns without registering, so a null
     /// <paramref name="root"/> is accepted. When tagged, a null root is stored, and the save throws
     /// while it builds the structure tree.
+    /// <para><b>A leaf that was not stamped is refused.</b> An element of the tree with an <see cref="PdfStructElem.Mcid"/> of 0
+    /// or more and no <see cref="PdfStructElem.Page"/> makes the save of a tagged document throw
+    /// <see cref="InvalidOperationException"/>: call <see cref="StampStructElemPage"/> on it (ISO 32000-2, Table 355).</para>
     /// <para>Do not pass null. A later major version will throw <see cref="ArgumentNullException"/>
     /// from this call.</para>
     /// </remarks>
@@ -538,6 +541,10 @@ public sealed class DrawContext
     /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other save overloads,
     /// not from this call, when the document is tagged and <paramref name="root"/> is
     /// <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this call, when the document is tagged and the tree holds an
+    /// element with an <see cref="PdfStructElem.Mcid"/> of 0 or more and no page.
     /// </exception>
     public void RegisterStructElemTree(PdfStructElem root)
     {

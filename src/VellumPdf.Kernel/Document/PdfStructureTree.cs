@@ -30,11 +30,13 @@ public sealed class PdfStructElem
     /// page (ISO 32000-1, 14.7.4.2, Table 324), so the content of an element can sit on pages other than this one. For a kid added
     /// with <see cref="AddMarkedContent"/> or <see cref="AddLinkReference"/>, a page that belongs to no document is refused at
     /// the call, and <c>Save</c> of a tagged document refuses a page of another document.
-    /// <para><b>An element with an <see cref="Mcid"/> of 0 or more on a page that is not one of the document's pages is
-    /// refused.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> of a tagged document throw
+    /// <para><b>An element with an <see cref="Mcid"/> of 0 or more and no page, or a page that is not one of the document's
+    /// pages, is refused.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> of a tagged document throw
     /// <see cref="InvalidOperationException"/> before anything is written. An <see cref="Mcid"/> numbers marked content on a page,
     /// and the file names that page in the element's <c>/Pg</c> entry (ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2); a page the
-    /// document does not hold is not in its file, so the element could not name it and the file would not comply. Set this
+    /// document does not hold is not in its file, so the element could not name it and the file would not comply. The page of a
+    /// parent element is not taken over: ISO 32000-2, Table 355 requires <c>/Pg</c> on the element whose <c>/K</c> is an
+    /// integer. Set this
     /// property to one of the document's pages, or <see cref="Mcid"/> to -1 if the element has no marked content, and save
     /// again.</para>
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor, with an
@@ -52,8 +54,8 @@ public sealed class PdfStructElem
     /// element, because it writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after such a kid was added
     /// is refused by <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> with <see cref="InvalidOperationException"/>,
     /// before anything is written; set it back to -1 and save again.
-    /// <para><b>An Mcid of 0 or more on a page that is not one of the document's pages is refused</b> by the same three calls of a
-    /// tagged document; see <see cref="Page"/>.</para>
+    /// <para><b>An Mcid of 0 or more with no page, or a page that is not one of the document's pages, is refused</b> by the same
+    /// three calls of a tagged document; see <see cref="Page"/>.</para>
     /// </remarks>
     public int Mcid { get; set; } = -1;
 
@@ -996,7 +998,7 @@ internal sealed class PdfStructureTree
     /// pages, a link that is not registered once on its page, a field that names no widget, one annotation or one page and
     /// MCID claimed by two elements, an element with such kids that is reached by more than one path or is its own ancestor, an Mcid set on an
     /// element that was given kids, and the two rules of a claim (a Form element's one child, ISO 32000-1 Table 340; a UA-1
-    /// link's Contents, ISO 14289-1, 7.18.5). It also refuses a leaf with an Mcid of 0 or more on a page that is not one of them.
+    /// link's Contents, ISO 14289-1, 7.18.5). It also refuses a leaf with an Mcid of 0 or more that has no page, or a page that is not one of them.
     /// Every refusal is an <see cref="InvalidOperationException"/>. It names a
     /// structure element type, except for a cycle that no element with content kids is on; not every message names a kid.
     /// </summary>
@@ -1049,8 +1051,10 @@ internal sealed class PdfStructureTree
             {
                 // A legacy leaf claims its MCID too, so that a content kid colliding with it is found here. Two legacy
                 // leaves that collide are left to Build, which refuses them with its own message.
-                if (node.Page is { } leafPage && node.Mcid >= 0)
+                if (node.Mcid >= 0)
                 {
+                    if (node.Page is not { } leafPage)
+                        throw new InvalidOperationException(PagelessLeaf(node) + FixableTail);
                     if (!checks.IsOwnPage(leafPage))
                         throw new InvalidOperationException(ForeignLeaf(node, leafPage) + FixableTail);
                     ClaimMcid(claims, leafPage, node.Mcid, node, added: false);
@@ -1239,11 +1243,22 @@ internal sealed class PdfStructureTree
         " Nothing was written, and the document is unchanged. No member removes a kid from an element or an element from the document, so build a new document.";
 
     // An element has no name but its type; its AltText, where set, tells two of them apart.
-    private static string ForeignLeaf(PdfStructElem node, PdfPage page)
+    private static string Leaf(PdfStructElem node)
     {
         var alt = string.IsNullOrEmpty(node.AltText) ? "" : $" (AltText '{NameRules.Quote(node.AltText)}')";
+        return $"The {node.StructType} structure element with Mcid {node.Mcid}{alt}";
+    }
+
+    private static string PagelessLeaf(PdfStructElem node) =>
+        $"{Leaf(node)} has no Page. An Mcid numbers marked content on a page, and the file names that page in the element's " +
+        "/Pg entry (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.4.2 and Table 323). The Page of a parent element is not " +
+        "taken over, so the MCID would name nothing and the file would not comply. Set its Page to the page the content is " +
+        "drawn on, or set its Mcid to -1 if it has no marked content.";
+
+    private static string ForeignLeaf(PdfStructElem node, PdfPage page)
+    {
         var owner = page.Owner is null ? "no document" : "another document";
-        return $"The {node.StructType} structure element with Mcid {node.Mcid}{alt} has a Page that belongs to {owner}. " +
+        return $"{Leaf(node)} has a Page that belongs to {owner}. " +
             "An Mcid numbers marked content on a page, and the file names that page in the element's /Pg entry " +
             "(ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2). The page is not in this document's file, so the element could not " +
             "name it and the file would not comply. Set its Page to a page that this document's AddPage returned, or set its Mcid " +
