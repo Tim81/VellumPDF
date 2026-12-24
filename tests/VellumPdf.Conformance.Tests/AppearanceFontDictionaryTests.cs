@@ -211,7 +211,9 @@ public sealed class AppearanceFontDictionaryTests
     {
         var found = Found(Saved(field, claim), validated);
 
-        Assert.DoesNotContain(found, a => a.Message.Contains("in the appearance of an annotation", StringComparison.Ordinal));
+        // The embedding findings for these fonts name the appearance too, and are not asked about here.
+        Assert.DoesNotContain(found, a => a.Message.Contains(InAppearance, StringComparison.Ordinal)
+            || a.Message.Contains("The text is in the appearance of an annotation", StringComparison.Ordinal));
         Assert.DoesNotContain(found, a => a.Message.StartsWith("Rule evaluation failed", StringComparison.Ordinal));
     }
 
