@@ -1276,7 +1276,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 content.ParentStructElem = lbodyElem;
 
                 if (!isContinuation)
-                    DrawMarker(marker, ctx);
+                    DrawMarker(marker, ctx, Numbered);
                 if (!placedWithoutText) content.Draw(ctx);
 
                 // Reset for safety (layout/draw may be called multiple times in pagination)
@@ -1291,7 +1291,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             else
             {
                 if (!isContinuation)
-                    DrawMarker(marker, ctx);
+                    DrawMarker(marker, ctx, Numbered);
                 if (!placedWithoutText) content.Draw(ctx);
             }
 
@@ -1356,12 +1356,17 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // nested unordered marker in a Standard 14 font, is not a character the caller can change. What
     // came before it is accounted for first, so the marker's own substitutions are the ones
     // skipped.
-    private static void DrawMarker(ParagraphRenderer marker, DrawContext ctx)
+    private static void DrawMarker(ParagraphRenderer marker, DrawContext ctx, bool numbered)
     {
         ctx.Diagnostics?.SyncEncodingWarnings(ctx.Canvas, report: true);
         marker.Draw(ctx);
-        ctx.Diagnostics?.SyncEncodingWarnings(ctx.Canvas, report: false);
+        // The number of an item is all digits, letters and a full stop, which every text face
+        // writes. Only a symbol font's built-in encoding can lack one, and then the list has lost
+        // its numbering.
+        ctx.Diagnostics?.SyncEncodingWarnings(ctx.Canvas, report: numbered);
     }
+
+    private bool Numbered => _list.Style is > ListStyle.Unordered and < ListStyle.UnorderedDisc;
 
     // A child's own children are neither laid out nor drawn, so a defect in them saves. The walk
     // visits each item below the first level once per save, so this list reports only the nulls
@@ -1432,7 +1437,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         void FlushPiece()
         {
             if (piece.Length == 0) return;
-            wordWidth += pieceStyle!.MeasureString(piece.ToString());
+            wordWidth += pieceStyle!.LayoutWidth(piece.ToString());
             piece.Clear();
         }
 
@@ -1668,7 +1673,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // The width the gutter rules give a marker. A path takes the advance of the Helvetica bullet.
     private static double MarkerWidth(TextStyle style, string marker, ListMarkerShape? shape) => shape switch
     {
-        null => style.MeasureString(marker),
+        null => style.LayoutWidth(marker),
         ListMarkerShape.None => 0,
         _ => ParagraphRenderer.ShapeAdvance * style.FontSize,
     };
@@ -1680,14 +1685,17 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // their built-in encodings (ISO 32000-2, Annex D, Tables D.5 and D.6), where the WinAnsi bytes
     // of the bullet (0x95) and the en dash (0x96) are not defined, so for them no marker is one the
     // font draws as itself: the first of the row is kept, and drawn and warned about as it was
-    // before. An embedded font
+    // before. With PdfDocument.UseSymbolFontEncodings on, the two are asked through their own
+    // encodings instead. An embedded font
     // draws glyph 0 for a character it has no glyph for. The glyph is looked up without adding it
     // to the subset.
     private static bool CanEncode(FontReference font, char c) =>
         font.IsEmbedded
             ? font.Embedded.PeekGlyphId(c) != 0
-            : font.Standard14 is not (Standard14.Symbol or Standard14.ZapfDingbats)
-                && WinAnsiEncoding.TryGetByte(c, out _);
+            : font.IsBuiltInSymbolFont
+                ? SymbolFontEncoding.TryGetCode(font.Standard14, c, out _)
+                : font.Standard14 is not (Standard14.Symbol or Standard14.ZapfDingbats)
+                    && WinAnsiEncoding.TryGetByte(c, out _);
 
     // The marker's inset is where its marker starts and the gutter is where the item's text starts,
     // both measured from the list's left edge: the marker of level n starts at (n - 1) * indent.

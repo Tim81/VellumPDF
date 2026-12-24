@@ -24,7 +24,9 @@ namespace VellumPdf.Layout.Elements;
 /// <para><b>Do not pass</b> a run in <see cref="VellumPdf.Fonts.Standard14.Symbol"/> or
 /// <see cref="VellumPdf.Fonts.Standard14.ZapfDingbats"/>. Every glyph of those faces measures zero, so
 /// the band can neither cut such a run nor keep the next run of the zone off it: the runs are drawn at
-/// one x. The zone itself stays at its place in the content box. The cause is #470.</para>
+/// one x. The zone itself stays at its place in the content box. The cause is #470. A document with
+/// <see cref="VellumPdf.Layout.Document.UseSymbolFontEncodings"/> on measures both fonts, and this
+/// paragraph does not apply to it.</para>
 /// <para>A zone holds text runs or one image, never both. A band that wants a logo beside a page
 /// number puts them in two zones.</para>
 /// <para>Each run is resolved as a <see cref="RunningBand.Template"/> is: <c>{page}</c> and

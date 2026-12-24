@@ -434,9 +434,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
         if (_lines is not null && _lineEnds is not null)
         {
-            if (_reads is null || _reads.IsCurrent()) return;
+            // A renderer a caller keeps can be laid out by a document that writes symbol fonts
+            // differently, and their widths differ. A piece keeps the lines of its split.
+            var sameWidths = _isPiece || _wrappedBuiltInSymbols == FontReference.BuiltInSymbolEncodings
+                || !HoldsSymbolFont(_para.Runs);
+            if (sameWidths && (_reads is null || _reads.IsCurrent())) return;
 
-            // A label this wrap read has changed, so the wrap, the line height taken from it and
+            // A label this wrap read, or the symbol fonts' widths, have changed, so the wrap, the line height taken from it and
             // the placement it made are all of the earlier text.
             _lineHeightTaken = false;
             ClearPlacement();
@@ -451,11 +455,22 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
         (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors, SplitAs233);
         _wrapWidth = width;
+        _wrappedBuiltInSymbols = FontReference.BuiltInSymbolEncodings;
         _runAnchors = anchors?.Resolve(_lines.Count);
         _replaces = NoteReplacements(_lines);
         (_wrappedRuns, _wrappedTabbed) = (runs, stops is not null);
         _nullStyleRuns = nullStyleRuns;
         WrapCalls++;
+    }
+
+    private static bool HoldsSymbolFont(IReadOnlyList<TextRun> runs)
+    {
+        foreach (var run in runs)
+        {
+            if (run.Style is { FontRef.IsSymbolFont: true }) return true;
+        }
+
+        return false;
     }
 
     // Everything about the split of 2.3.3 is a 2.x compatibility device, removed in 3.0 (#688).
@@ -465,6 +480,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     internal bool SplitAs233 { get; init; }
 
     private double _wrapWidth = double.NaN;
+
+    // PdfDocument.UseSymbolFontEncodings of the document whose layout wrapped the lines.
+    private bool _wrappedBuiltInSymbols;
 
     // True on a piece a split returned. A piece holds some of the lines of its split, so it gets
     // no copy: the copy would lay the whole paragraph out again.
@@ -690,7 +708,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             // gap count handed out half the slack and the line stopped short of the right edge
             // (#548). The divisor must match what Tw draws.
             //
-            // Symbol and ZapfDingbats measure every glyph as zero (#470), so the slack on a line that
+            // With PdfDocument.UseSymbolFontEncodings off, Symbol and ZapfDingbats measure every
+            // glyph as zero (#470), so the slack on a line that
             // holds either is the whole line width, not the room the text leaves. Handing all of it
             // out per space, as above, pushed such a line twice as far past the right edge as the old
             // divisor did. There is no right answer without metrics, so these lines keep the divisor
@@ -834,7 +853,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // drawn width, not the measured one, or it overprints the end of this one
                     // (#555); the link rectangle covers the same drawn width. wordSpacing is zero
                     // on a line that is not justified, so ordinary lines advance as before.
-                    var drawnWidth = frag.Width + (CountSpaces(frag.Text) * wordSpacing);
+                    var drawnWidth = frag.Width + (CountWrittenSpaces(frag.Text, frag.Style) * wordSpacing);
 
                     // Register link annotation for this fragment if it has a URI or an anchor. A
                     // tagged link covers it here and writes its annotation after the last line.
@@ -1134,7 +1153,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 var part = parts[i];
                 if (part.Length > 0)
                 {
-                    var w = frag.Style.MeasureString(part);
+                    var w = frag.Style.LayoutWidth(part);
                     tokens.Add((part, frag.Style, w));
                     owners?.Add(f);
                 }
@@ -1152,7 +1171,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 // each space of a run of spaces is a token, drawn and advanced like any other.
                 if (i < parts.Length - 1)
                 {
-                    var sw = frag.Style.MeasureString(" ");
+                    var sw = frag.Style.LayoutWidth(" ");
                     tokens.Add((" ", frag.Style, sw));
                     owners?.Add(f);
                 }
@@ -1163,15 +1182,19 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     /// <summary>
     /// Whether a fragment of the line is set in Symbol or ZapfDingbats, which have no width metrics
-    /// and measure as zero.
+    /// and measure as zero. False for both while the document writes them in their built-in
+    /// encodings.
     /// </summary>
     private static bool HoldsZeroMeasuredFont(LineFragment[] fragments)
     {
         foreach (var frag in fragments)
         {
             var font = frag.Style.FontRef;
-            if (!font.IsEmbedded && font.Standard14 is Standard14.Symbol or Standard14.ZapfDingbats)
+            if (!font.IsEmbedded && !font.IsBuiltInSymbolFont
+                && font.Standard14 is Standard14.Symbol or Standard14.ZapfDingbats)
+            {
                 return true;
+            }
         }
 
         return false;
@@ -1184,7 +1207,25 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     private static int CountSpaces(LineFragment[] fragments)
     {
         var count = 0;
-        foreach (var frag in fragments) count += CountSpaces(frag.Text);
+        foreach (var frag in fragments) count += CountWrittenSpaces(frag.Text, frag.Style);
+        return count;
+    }
+
+    // The codes 32 the text is written with, which Tw widens. A symbol font's built-in encoding
+    // writes a no-break space as one, and ZapfDingbats a character it does not have.
+    private static int CountWrittenSpaces(string text, TextStyle style)
+    {
+        if (!style.FontRef.IsBuiltInSymbolFont)
+            return CountSpaces(text);
+
+        var font = style.FontRef.Standard14;
+        var count = 0;
+        foreach (var c in text)
+        {
+            if (!SymbolFontEncoding.TryGetCode(font, c, out var code)) code = SymbolFontEncoding.Replacement(font);
+            if (code == 32) count++;
+        }
+
         return count;
     }
 
@@ -1535,8 +1576,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 // measured, so this keeps the space in the font's subset (its /W and ToUnicode
                 // entries) as the wrap has always done, and a document with no glued boundary
                 // keeps its bytes.
-                _ = pieceStyle!.MeasureString(" ");
-                var w = pieceStyle.MeasureString(pieceText);
+                _ = pieceStyle!.LayoutWidth(" ");
+                var w = pieceStyle.LayoutWidth(pieceText);
                 pieceWidths.Add(w);
                 wordW = k == ti ? w : wordW + w;
             }
@@ -1565,7 +1606,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 // Check if adding a space + this word still fits
                 // Space belongs to the style of the PRECEDING word's last piece for measurement
                 var prevStyle = lineFrags[^1].Style;
-                var prevSpaceW = prevStyle.MeasureString(" ");
+                var prevSpaceW = prevStyle.LayoutWidth(" ");
 
                 if (lineWidth + prevSpaceW + wordW <= maxWidth)
                 {
@@ -1681,7 +1722,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             foreach (var rune in tokens[k].Text.EnumerateRunes())
             {
                 var ch = rune.ToString();
-                var charW = style.MeasureString(ch);
+                var charW = style.LayoutWidth(ch);
                 if ((fragment.Length > 0 || lineFragments.Count > 0) && lineW + charW > maxWidth)
                 {
                     CloseFragment();
@@ -1741,7 +1782,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         {
             var style = tokens[k].Style!;
             foreach (var rune in tokens[k].Text.EnumerateRunes())
-                word.Add(rune, style.MeasureString(LongWordBreaks.RuneText(rune)));
+                word.Add(rune, style.LayoutWidth(LongWordBreaks.RuneText(rune)));
             pieceEnds[k - first] = word.Count;
         }
 

@@ -54,7 +54,8 @@ public sealed class BarcodeRenderer : IRenderer, IListFreeRenderer
     /// footprint without its margins, made wider where the printed text is wider and lower where the
     /// font's bounding box reaches below the footprint. The text's width is the sum of its advance
     /// widths, so ink that leans past them can pass the box. So can text in Symbol or ZapfDingbats,
-    /// which measure 0 (#470). The box is not set while a transform from <c>PdfCanvas.Concat</c>
+    /// which measure 0 (#470) unless <c>PdfDocument.UseSymbolFontEncodings</c> is
+    /// on and the font came from <c>PdfDocument.UseFont</c>. The box is not set while a transform from <c>PdfCanvas.Concat</c>
     /// applies to the canvas.
     /// </remarks>
     public void Draw(DrawContext ctx)

@@ -156,9 +156,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // table's stamp is in the key because the table can change while a caller keeps the renderer,
     // between two saves or between two pages of one. The save is in it too for a table that holds
     // a reference: the epoch starts over in every save, so it does not tell two saves' labels
-    // apart (#894).
+    // apart (#894). And whether symbol fonts have widths, which a renderer a caller keeps can meet
+    // both ways, in two documents.
     private (double Width, double Top0, double Bottom0, double Top1, double Bottom1, long Labels,
-        (int, int, long) Table, long Save)? _decidedFor;
+        (int, int, long) Table, long Save, bool SymbolWidths)? _decidedFor;
 
     // What all the rows answer, handed to the pieces this renderer splits into, so that a page does
     // not read the whole table again (#517).
@@ -476,8 +477,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // over stands: the cells it read unbroken are the cells this layout reads unbroken.
             var key = fresh is { Length: 2 }
                 ? (area.Width, fresh[0].Y, fresh[0].Bottom, fresh[1].Y, fresh[1].Bottom, LabelsEpoch(), _table.RowStamp,
-                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0)
-                : ((double, double, double, double, double, long, (int, int, long), long)?)null;
+                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0, FontReference.BuiltInSymbolEncodings)
+                : ((double, double, double, double, double, long, (int, int, long), long, bool)?)null;
             var decided = key is not null && _decidedFor is { } was && was.Equals(key.Value);
             if (!decided)
             {
@@ -934,7 +935,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (string.IsNullOrEmpty(text)) return 1;
 
         var words = text.Split(' ');
-        var spaceW = style.MeasureString(" ");
+        var spaceW = style.LayoutWidth(" ");
 
         // The length of the line under way, as WrapLine's buffer holds it: an empty word at the
         // start of a line leaves the buffer empty, so the next word starts a line again.
@@ -944,7 +945,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         foreach (var word in words)
         {
-            var ww = style.MeasureString(word);
+            var ww = style.LayoutWidth(word);
             if (length > 0)
             {
                 var joined = lineW + spaceW + ww;
@@ -997,7 +998,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var fragmentW = 0.0;
         foreach (var rune in word.EnumerateRunes())
         {
-            var charW = style.MeasureString(RuneString(rune));
+            var charW = style.LayoutWidth(RuneString(rune));
             if (open)
             {
                 var grown = fragmentW + charW;
@@ -1913,7 +1914,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// the style's font and of its <see cref="TextStyle.FallbackFonts"/> that draw the line. It is not
     /// set while a transform from <c>PdfCanvas.Concat</c> applies to the canvas.</para>
     /// <para><b>Some ink can pass the box.</b> Ink that leans past a line's advance width is not counted.
-    /// Text in Symbol or ZapfDingbats measures 0 wide (#470), so only its start is. The width of a
+    /// With <see cref="VellumPdf.Layout.Document.UseSymbolFontEncodings"/> off, text in Symbol or
+    /// ZapfDingbats measures 0 wide (#470), so only its start is. The width of a
     /// caption line is not counted, so a character wider than the table passes it.</para>
     /// <para><b>Calling this method before <see cref="Layout"/> draws nothing when the table has no
     /// repeatable header, and throws <see cref="IndexOutOfRangeException"/> when it has one.</b>
@@ -2475,12 +2477,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             var lineW = 0.0;
             if (fragments is null)
             {
-                lineW = cs.MeasureString(line);
+                lineW = cs.LayoutWidth(line);
             }
             else
             {
                 foreach (var fragment in fragments)
-                    lineW += fragment.Style.MeasureString(fragment.Text);
+                    lineW += fragment.Style.LayoutWidth(fragment.Text);
             }
 
             // Floored at the cell's own left edge (#473), the same clamp #472 applied to a
@@ -2548,7 +2550,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
                 TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
 
-                var fragmentW = fragment.Style.MeasureString(fragment.Text);
+                var fragmentW = fragment.Style.LayoutWidth(fragment.Text);
                 extent?.AddText(x, fragmentW, baselineY, fragment.Style, fragment.Text);
                 if (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null)
                 {
@@ -2720,7 +2722,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// "Start of a fresh line" is tested on <c>lineBuilder.Length == 0</c>, not on <c>lineW == 0</c>
     /// as an earlier version of this method did: <c>lineW</c> is a measured advance, not an
     /// emptiness flag, and a character whose advance is zero — 38 of the first 256 codes in the
-    /// Helvetica and Times faces, 32 in Courier, and every one of the 256 in Symbol and
+    /// Helvetica and Times faces, 32 in Courier, and, while
+    /// PdfDocument.UseSymbolFontEncodings is off, every one of the 256 in Symbol and
     /// ZapfDingbats, which is the metrics gap #470 is about — leaves the buffer holding a
     /// pending, un-flushed line while <c>lineW</c> still reads 0. Testing <c>lineW</c> there made
     /// the next over-wide word believe it was starting fresh too, so it pushed its own hard-break
@@ -2735,13 +2738,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (string.IsNullOrEmpty(text)) { result.Add(string.Empty); return result; }
 
         var words = text.Split(' ');
-        var spaceW = style.MeasureString(" ");
+        var spaceW = style.LayoutWidth(" ");
         var lineBuilder = new System.Text.StringBuilder();
         var lineW = 0.0;
 
         foreach (var word in words)
         {
-            var ww = style.MeasureString(word);
+            var ww = style.LayoutWidth(word);
             if (lineBuilder.Length == 0)
             {
                 if (ww > maxWidth)
@@ -2845,7 +2848,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         foreach (var rune in word.EnumerateRunes())
         {
             var ch = rune.ToString();
-            var charW = style.MeasureString(ch);
+            var charW = style.LayoutWidth(ch);
             if (fragment.Length > 0 && fragmentW + charW > maxWidth)
             {
                 lines.Add(fragment.ToString());
@@ -2889,7 +2892,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     {
         var measured = new LongWordBreaks.Word(word.Length);
         foreach (var rune in word.EnumerateRunes())
-            measured.Add(rune, style.MeasureString(RuneString(rune)));
+            measured.Add(rune, style.LayoutWidth(RuneString(rune)));
         return measured;
     }
 }

@@ -65,9 +65,11 @@ public sealed class TableRowCostTests
         return t.Rows.Count;
     }
 
-    private static (long RowVisits, long SpanSteps, int Rows) Counted(string shape, int n, double pageHeight = 80)
+    private static (long RowVisits, long SpanSteps, int Rows) Counted(
+        string shape, int n, double pageHeight = 80, bool symbolEncodings = false)
     {
         using var doc = SmallPage(pageHeight);
+        doc.UseSymbolFontEncodings = symbolEncodings;
         var rows = Build(doc, shape, n);
         var probe = new TableMeasureProbe();
         TableMeasureProbe.Current = probe;
@@ -112,6 +114,16 @@ public sealed class TableRowCostTests
         var onHalfAsMany = Counted("plain", 1000, pageHeight: 140);
 
         Assert.Equal(onManyPages.RowVisits, onHalfAsMany.RowVisits);
+    }
+
+    /// <summary><see cref="Document.UseSymbolFontEncodings"/> adds no read of the rows on any page.</summary>
+    [Fact]
+    public void RowsReadAreTheSameWithTheSymbolFontSettingOn()
+    {
+        var off = Counted("plain", 2000);
+        var on = Counted("plain", 2000, symbolEncodings: true);
+
+        Assert.Equal(off.RowVisits, on.RowVisits);
     }
 
     private static long AllocatedBySaving(string shape, int n)

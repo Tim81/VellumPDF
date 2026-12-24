@@ -157,7 +157,9 @@ public static class Standard14Metrics
     /// them. Any other character outside WinAnsiEncoding measures as the '?' glyph, matching
     /// the substitution <see cref="VellumPdf.Canvas.PdfCanvas.ShowText"/> makes when rendering it, so
     /// measured and rendered widths agree. Returns 0 for a control character (below 0x20) or when
-    /// <paramref name="font"/> is not a text font (Symbol, ZapfDingbats).
+    /// <paramref name="font"/> is not a text font (Symbol, ZapfDingbats). This method has no
+    /// document, so it returns 0 for those two also when
+    /// <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/> is on.
     /// </summary>
     public static int GetWidth(Standard14 font, char c)
     {

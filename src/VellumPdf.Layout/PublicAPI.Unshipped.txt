@@ -453,3 +453,5 @@ VellumPdf.Layout.Core.LayoutContext.FitExactHeights.get -> bool
 VellumPdf.Layout.Core.LayoutContext.FitExactHeights.init -> void
 VellumPdf.Layout.Document.FitExactHeights.get -> bool
 VellumPdf.Layout.Document.FitExactHeights.set -> void
+VellumPdf.Layout.Document.UseSymbolFontEncodings.get -> bool
+VellumPdf.Layout.Document.UseSymbolFontEncodings.set -> void

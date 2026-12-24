@@ -89,7 +89,8 @@ public enum LayoutDiagnosticCode
     /// <see cref="LayoutDiagnostic.Count"/> is the number of times it was substituted. It mirrors
     /// <see cref="Document.TextEncodingWarnings"/>, except that it leaves out the characters past
     /// the channel's limit of 1,000 items, which <see cref="DiagnosticsDropped"/> counts, and the
-    /// text the library wrote itself.
+    /// text the library wrote itself, except the number of a numbered list with
+    /// <see cref="Document.UseSymbolFontEncodings"/> on.
     /// </summary>
     /// <remarks>
     /// A character outside the Basic Multilingual Plane is one item and is written as two question
@@ -98,6 +99,11 @@ public enum LayoutDiagnosticCode
     /// <see cref="Core.DrawContext"/> you built can list it.
     /// <para>A style with <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> reports only a
     /// character no font of its chain covers, and the message names the fallback fonts tried.</para>
+    /// <para>With <see cref="Document.UseSymbolFontEncodings"/> on, Symbol and ZapfDingbats report a
+    /// character their built-in encoding does not have, which is written as a question mark or a
+    /// space. The message names the font, and the item is separate from one for the same character
+    /// in WinAnsiEncoding. Under that setting the number or letter of a numbered list is reported
+    /// too, although the library wrote it, because the list loses it.</para>
     /// </remarks>
     UnencodableCharacter = 103,
 

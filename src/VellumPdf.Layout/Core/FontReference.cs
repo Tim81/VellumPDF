@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Fonts;
+using VellumPdf.Layout.Rendering;
 
 namespace VellumPdf.Layout.Core;
 
@@ -119,7 +120,9 @@ public readonly struct FontReference
     /// enumeration does not name, measure 0 for every character at any finite size. A paragraph set
     /// wholly in Symbol or ZapfDingbats is therefore never wrapped. A run in either that follows
     /// text in another font can still move to the next line, because the space character before it
-    /// is measured in that other font.</para>
+    /// is measured in that other font. This method has no document and returns 0 for the two also
+    /// when <see cref="VellumPdf.Layout.Document.UseSymbolFontEncodings"/> is on; a layout with the
+    /// setting on uses the fonts' widths, and wraps their text.</para>
     /// <para>On an embedded font, every character measured that the subset does not already hold is
     /// added to it, so a string you measure but never draw can still make the embedded font
     /// larger.</para>
@@ -137,6 +140,21 @@ public readonly struct FontReference
             ? _embedded!.MeasureStringWithoutRegistering(text, pointSize)
             : _embedded!.MeasureString(text, pointSize))
         : Standard14Metrics.MeasureString(_standard14, text, pointSize);
+
+    // PdfDocument.UseSymbolFontEncodings of the document being laid out. It is read from the run,
+    // which is an AsyncLocal, so a renderer of a caller's that lays out on another thread sees it
+    // too. The public MeasureString has no document and never reads it.
+    internal static bool BuiltInSymbolEncodings =>
+        ListLayoutRun.Current is { Pdf.UseSymbolFontEncodings: true };
+
+    internal bool IsSymbolFont => !IsEmbedded && SymbolFontEncoding.IsSymbolFont(_standard14);
+
+    internal bool IsBuiltInSymbolFont => IsSymbolFont && BuiltInSymbolEncodings;
+
+    // The width the layout uses: that of the bytes the canvas will write.
+    internal double LayoutWidth(string text, double pointSize) => IsBuiltInSymbolFont
+        ? SymbolFontEncoding.MeasureString(_standard14, text, pointSize)
+        : MeasureString(text, pointSize);
 
     // Set by a layout that measures text it may never draw, such as the table decision's trial of a
     // measurement it can drop: the width is the same, and nothing is added to the subset.

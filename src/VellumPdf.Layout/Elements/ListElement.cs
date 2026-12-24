@@ -64,7 +64,8 @@ public enum ListStyle
     /// <remarks>
     /// The marker is U+2022 where the item's font, or a font of its
     /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a filled circle drawn as a path,
-    /// which Symbol and ZapfDingbats get. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// which Symbol and ZapfDingbats get, except that Symbol draws U+2022 itself when
+    /// <see cref="Document.UseSymbolFontEncodings"/> is on. Poppler's <c>pdftotext</c> did not return a path marker.
     /// A path marker is not linked, also where the item's style sets a link.
     /// </remarks>
     UnorderedDisc,
@@ -120,7 +121,11 @@ public enum ListStyle
 /// what it draws for any character it lacks. <b>Symbol and ZapfDingbats keep the level's own
 /// character</b>, which they draw as <c>?</c> with a <see cref="Document.TextEncodingWarnings"/>
 /// entry for each, as before nested markers were chosen by font: they read a byte through their own
-/// encoding and not WinAnsiEncoding, so no other character is one they draw as itself.</para>
+/// encoding and not WinAnsiEncoding, so no other character is one they draw as itself. With
+/// <see cref="Document.UseSymbolFontEncodings"/> on, Symbol draws U+2022 as itself, and takes it
+/// for the small square of the third level; a marker a
+/// font does not have is written as <c>?</c> in Symbol and as a space, which shows nothing, in
+/// ZapfDingbats.</para>
 /// <para>The four styles from <see cref="ListStyle.UnorderedDisc"/> to
 /// <see cref="ListStyle.UnorderedNone"/> keep their own marker at every level; see
 /// <see cref="ListStyle"/>.</para>
@@ -256,7 +261,7 @@ public sealed class ListElement
     /// <para>These keep their earlier output, and are not reported by
     /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>: a gutter that leaves the text a width,
     /// however narrow; an entry with no word that measures wider than zero, such as one holding
-    /// only white space, set at font size 0 or set in Symbol or ZapfDingbats, whose text is
+    /// only white space, set at font size 0 or set in Symbol or ZapfDingbats while <see cref="Document.UseSymbolFontEncodings"/> is off, whose text is
     /// discarded; and an entry with a run that holds text and has a non-finite font size or a
     /// non-finite colour channel, whose text is discarded and which does not make the save throw,
     /// because a width would have let the layout read that style and refuse it. So does every

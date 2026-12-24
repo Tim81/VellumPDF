@@ -61,7 +61,9 @@ namespace VellumPdf.Layout.Elements;
 /// as a space of that width and report no <see cref="Document.TextEncodingWarnings"/> entry. In an
 /// embedded font they use the font's own glyph, or U+00A0's, or a plain space's, when the font
 /// lacks it. They are not stretched by <see cref="HorizontalAlignment.Justify"/>, as U+00A0 never
-/// was.</para>
+/// was. <see cref="Document.UseSymbolFontEncodings"/> changes this for Symbol and ZapfDingbats:
+/// there U+00A0 is written as the space, and a justified line with no embedded font on it stretches
+/// it, and U+202F and U+2007 are replaced and reported.</para>
 /// <para>A paragraph whose text holds no character other than white space, where the no-break
 /// spaces count as characters other than white space, is laid out at the leading of
 /// <see cref="TextStyle.Default"/>, whatever its style: one line for each line break it holds, and
@@ -366,7 +368,8 @@ public sealed class Paragraph
     /// <remarks>
     /// <see cref="HorizontalAlignment.Justify"/> stretches every line except the paragraph's last,
     /// which stays left-aligned, and a line that ends at a hard line break is stretched too. A line
-    /// with no space in it is not stretched. White space is drawn as the type remarks describe; see
+    /// with no space in it is not stretched, except as <see cref="HorizontalAlignment.Justify"/>
+    /// says for Symbol and ZapfDingbats. White space is drawn as the type remarks describe; see
     /// <see cref="HorizontalAlignment.Justify"/> for trailing line breaks. A justified line in the
     /// standard-14 text faces (every standard-14 font but Symbol and ZapfDingbats) ends at the right
     /// edge, including one holding runs with different <see cref="TextStyle"/> instances; see <see cref="HorizontalAlignment.Justify"/> for Symbol and ZapfDingbats.

@@ -2603,17 +2603,17 @@ public sealed partial class DocumentRenderer
     /// asks for it, so the characters of the template that are never reached are never copied
     /// either. That bound has one hole, and it is worth stating its consequence and not only its
     /// mechanism. A glyph may advance zero: the 38 code points U+0000 to U+001F, U+007F and
-    /// WinAnsi's five undefined codes measure zero in every face, and every character measures
-    /// zero in Symbol and ZapfDingbats, the two of the fourteen Standard 14 faces whose width
-    /// tables are absent from the metrics lookup.
+    /// WinAnsi's five undefined codes measure zero in every text face, and with
+    /// PdfDocument.UseSymbolFontEncodings off every character measures zero in Symbol and
+    /// ZapfDingbats.
     ///
-    /// So a band in one of those two faces measures zero however long it is, fits by definition, is
-    /// never cut, and is positioned by an alignment formula fed a width of zero. That is the defect
+    /// So with the setting off a band in one of those two faces measures zero however long it is,
+    /// fits by definition, is never cut, and is positioned by an alignment formula fed a width of zero. That is the defect
     /// this method exists to fix, surviving for those two faces. Measured: a 500-glyph Symbol
     /// footer on a 300pt page emits all 500 glyphs and reports no truncation. They are a supported
     /// configuration rather than a dead corner, since PdfFontResource omits /Encoding for exactly
     /// them so their symbolic encoding applies and their glyphs carry real advances in a viewer.
-    /// The metrics gap is #470; this method cannot close it, having no width to work from.
+    /// The metrics gap is #470; with the setting off this method has no width to work from.
     ///
     /// Two subtleties. It advances two UTF-16 units for a well-formed surrogate pair, so for
     /// well-formed input every candidate cut lands on a code-point boundary. Malformed input is a
@@ -2656,7 +2656,7 @@ public sealed partial class DocumentRenderer
                 ? 2
                 : 1;
 
-            var piece = style.MeasureString(text.Slice(i, len));
+            var piece = style.LayoutWidth(text.Slice(i, len));
             if (width + piece > maxWidth) break;
 
             width += piece;
@@ -2678,7 +2678,7 @@ public sealed partial class DocumentRenderer
         if (cut == length)
         {
             var whole = text.Prefix(length);
-            return (whole, style.MeasureString(whole));
+            return (whole, style.LayoutWidth(whole));
         }
 
         // Prefer the last word boundary. For a band this is not only tidier: a template ending in

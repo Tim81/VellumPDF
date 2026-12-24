@@ -486,7 +486,7 @@ internal sealed class CellRunText
             var segEnd = seg + 1 < _starts.Length ? _starts[seg + 1] : Text.Length;
             var stop = Math.Min(end, segEnd);
             var style = _styles[seg];
-            total += style.MeasureString(d.Substring(start, stop - start));
+            total += style.LayoutWidth(d.Substring(start, stop - start));
             start = stop;
             seg++;
         }
@@ -496,11 +496,14 @@ internal sealed class CellRunText
     private double SpaceWidth(int index)
     {
         var seg = SegmentAt(index);
+        // The cell outlives a save, and can be in two documents. A symbol font's width depends on
+        // the document, so it is measured each time; the cache holds the other value only.
+        if (_styles[seg].FontRef.IsBuiltInSymbolFont) return _styles[seg].LayoutWidth(" ");
         var cached = _spaceWidths[seg];
         if (!double.IsNaN(cached)) return cached;
 
         var style = _styles[seg];
-        var measured = style.MeasureString(" ");
+        var measured = style.LayoutWidth(" ");
         // A NaN width is never cached, so a NaN font size measures again, as the string cell does.
         _spaceWidths[seg] = measured;
         return measured;

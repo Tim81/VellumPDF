@@ -287,8 +287,8 @@ public sealed class Preformatted
     /// leading); a <see cref="TextStyle.Color"/> channel that is not a number from 0 to 1, the
     /// range ISO 32000-2:2020, 8.6.8 gives each <c>rg</c> and <c>RG</c> operand; a
     /// <see cref="TextStyle.FontRef"/> that is a <see cref="Standard14"/> value the enumeration
-    /// does not name, or Symbol or ZapfDingbats, which have no WinAnsiEncoding glyphs and measure
-    /// as zero wide; and a <see cref="TextStyle.LinkUri"/> or a <see cref="TextStyle.LinkAnchor"/>,
+    /// does not name, or Symbol or ZapfDingbats, whose encodings are not WinAnsiEncoding, whatever
+    /// <see cref="Document.UseSymbolFontEncodings"/> says; and a <see cref="TextStyle.LinkUri"/> or a <see cref="TextStyle.LinkAnchor"/>,
     /// because a link on a block that is not drawn as text runs would be dropped without a word, and
     /// a style whose <see cref="TextStyle.FallbackFonts"/> is not empty, because the block draws
     /// every character in the style's own font and would never use them.
@@ -411,7 +411,7 @@ public sealed class Preformatted
                         $"The style's font is the Standard14 value {(int)standard}, which the enumeration does not name."));
             if (standard is Standard14.Symbol or Standard14.ZapfDingbats)
                 throw Refused(
-                    $"The style's font is {standard}, which has no WinAnsiEncoding glyphs and measures as zero wide, so no line could be wrapped.");
+                    $"The style's font is {standard}, which a preformatted block does not take, because its encoding is not WinAnsiEncoding. Use another standard 14 font or an embedded font.");
         }
 
         if (style.LinkUri is not null)
