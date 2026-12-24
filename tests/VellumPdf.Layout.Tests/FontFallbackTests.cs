@@ -495,8 +495,15 @@ public sealed class FontFallbackTests
         Assert.Contains("ISO 19005-2:2011, 6.2.11.7.3", e.Message, StringComparison.Ordinal);
         Assert.Contains("U+EF00", e.Message, StringComparison.Ordinal);
 
-        // The remedy names the enumeration value to set, which is what the property takes.
-        Assert.EndsWith("or set Document.Conformance to PdfA2u or None.", e.Message, StringComparison.Ordinal);
+        // The remedy names the enumeration value to set, which is what the property takes. The
+        // whole text after the site, which differs with the element:
+        Assert.EndsWith(
+            " holds U+EF00 at index 1 of its text in a style with a fallback chain, and the document claims PDF/A-2a. "
+            + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, "
+            + "and this text has none. An index term, a list marker and a running band given as a string hold no run: "
+            + "remove the character there, or give the band a zone of runs. Elsewhere, put it in a TextRun with "
+            + "ActualText set, remove it, or set Document.Conformance to PdfA2u or None.",
+            e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

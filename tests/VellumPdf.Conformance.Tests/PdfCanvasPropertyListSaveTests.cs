@@ -226,7 +226,7 @@ public sealed class PdfCanvasPropertyListSaveTests
             {
                 var ex = Assert.Throws<ArgumentException>(() => Write(doc, path));
                 Assert.Equal(parameter, ex.ParamName);
-                Assert.True(ex.Message.Length < 300, ex.Message);
+                Assert.True(ex.Message.Length < 450, ex.Message);
             }
             else
             {

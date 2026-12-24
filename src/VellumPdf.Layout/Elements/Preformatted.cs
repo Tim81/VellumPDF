@@ -53,7 +53,8 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/>. Under PDF/A-2a a private-use
 /// character (U+E000 to U+F8FF, U+F0000 to U+FFFFD, U+100000 to U+10FFFD) is refused too, whether
 /// or not the font has a glyph for it: ISO 19005-2, 6.2.11.7.3 asks for <c>/ActualText</c>, which
-/// the library does not write. The default style is Courier,
+/// this block cannot give. Use a <see cref="TextRun"/> with <see cref="TextRun.ActualText"/> in a
+/// <see cref="Paragraph"/> for such a character. The default style is Courier,
 /// which is not embedded, so a document that claims a standard must pass an embedded font.</para>
 /// <para><b>With no claim</b>, a character the embedded font has no glyph for is drawn as glyph 0,
 /// and the save lists it as <see cref="LayoutDiagnosticCode.NotdefGlyph"/>, as for a paragraph;
@@ -62,8 +63,8 @@ namespace VellumPdf.Layout.Elements;
 /// and tables. Alignment, justification and hyphenation do not exist on this element. A paragraph
 /// tab stop does not apply: a tab is a number of spaces. No language is written for the
 /// block.</para>
-/// <para>In a tagged document each drawn piece, the part of the block on one page, is one <c>P</c>
-/// structure element. The show string of a drawn line ends in a space, so that
+/// <para>In a tagged document the block is one <c>P</c> structure element, with marked content on
+/// each page it is on. The show string of a drawn line ends in a space, so that
 /// a reader of the character stream finds the line end: the text's own where the line ends in one,
 /// and otherwise one the library adds. None is added to a line the wrap cut, nor when the font has
 /// no space glyph. Under PDF/A-2a, where the wrap cuts a line just before a space, that space ends

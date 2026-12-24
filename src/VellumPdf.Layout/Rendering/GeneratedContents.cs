@@ -167,14 +167,14 @@ internal static class GeneratedContents
             // The number the heading draws goes in front of the title, inside the link. A control
             // white space in it is read as a space, as the title's is, so a tab in a separator does
             // not reach the line's tab stop.
-            var shown = prefixes?[index] is { } prefix ? LayoutText.ControlSpacesToSpaces(prefix) + title : title;
+            var number = prefixes?[index] is { } prefix ? LayoutText.ControlSpacesToSpaces(prefix) : string.Empty;
 
             var level = h.Level;
             var style = StyleOf(element, level);
             var indent = level * element.IndentPerLevel;
             var paragraph = new Paragraph(
             [
-                new TextRun(shown, style.WithLinkAnchor(anchor)),
+                .. h.TitleRuns(number, style.WithLinkAnchor(anchor)),
                 new TextRun("\t", style),
                 TextRun.PageReference(anchor, style),
             ])

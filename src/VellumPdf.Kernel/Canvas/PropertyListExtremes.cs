@@ -11,9 +11,4 @@ namespace VellumPdf.Canvas;
 /// <param name="StringPreview">That string cut for a message, for <c>lang</c> only.</param>
 /// <param name="BBoxMagnitude">The largest magnitude of a written <c>BBox</c> number.</param>
 internal readonly record struct PropertyListExtremes(
-    int StringBytes, string? StringParameter, string? StringPreview, double BBoxMagnitude)
-{
-    internal const int MaxPdfAStringBytes = 32767;
-
-    internal const double MaxPdfAReal = 3.403e38;
-}
+    int StringBytes, string? StringParameter, string? StringPreview, double BBoxMagnitude);

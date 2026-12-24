@@ -57,8 +57,13 @@ public sealed class SaveMatrixTests
     [Theory]
     [MemberData(nameof(SaveMatrix.KernelCells), MemberType = typeof(SaveMatrix))]
     public Task APlainDocument_savesOrIsRefused(PdfConformance claim, SaveCall call, SaveSettings settings) =>
-        SaveMatrix.RunKernel(Plain, claim, call, settings, outcome =>
-            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType()));
+        SaveMatrix.RunKernel(
+            Plain,
+            claim,
+            call,
+            settings,
+            outcome => Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType()),
+            compareSigningWithPlain: true);
 
     [Theory]
     [InlineData(PdfConformance.None, SaveCall.Save, SaveSettings.None)]

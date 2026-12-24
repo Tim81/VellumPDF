@@ -28,6 +28,34 @@ internal sealed class CellRunLines : List<string>
     internal bool CutAfter(int line) =>
         Ranges is { } ranges && line + 1 < ranges.Count && ranges[line].End == ranges[line + 1].Start;
 
+    /// <summary>True when the cell these lines were wrapped from has a run with ActualText.</summary>
+    internal bool Replaces { get; init; }
+
+    private Dictionary<RunReplacement, (int First, int Last, string LastShown)>? _replacements;
+
+    /// <summary>
+    /// For each replacement the first line that shows it, and the last text that does with its line. Read once for
+    /// a wrap and kept with its lines, not with the cell, which two documents may draw at once.
+    /// </summary>
+    internal (int First, int Last, string LastShown) Shown(RunReplacement replacement)
+    {
+        if (_replacements is null)
+        {
+            _replacements = [];
+            for (var line = 0; line < Fragments.Count; line++)
+            {
+                foreach (var fragment in Fragments[line])
+                {
+                    if (fragment.Style.Replacement is not { } by) continue;
+                    if (!_replacements.TryGetValue(by, out var seen)) seen = (line, line, string.Empty);
+                    _replacements[by] = fragment.Text.Length > 0 ? (seen.First, line, fragment.Text) : seen;
+                }
+            }
+        }
+
+        return _replacements[replacement];
+    }
+
     internal void AddLine(CellFragment[] fragments)
     {
         Add(fragments.Length switch
@@ -75,10 +103,17 @@ internal sealed class CellRunText
         {
             if (run.Anchor is not null) (_anchored ??= []).Add((run, text.Length));
             if (run.Text.Length == 0) continue;
-            if (styles.Count == 0 || !ReferenceEquals(styles[^1], run.Style))
+            var style = run.Style;
+            if (run.ActualText is { } replacement)
+            {
+                style = style.WithReplacement(replacement);
+                Replaces = true;
+            }
+
+            if (styles.Count == 0 || !ReferenceEquals(styles[^1], style))
             {
                 starts.Add(text.Length);
-                styles.Add(run.Style);
+                styles.Add(style);
             }
             text.Append(run.Text);
         }
@@ -105,6 +140,9 @@ internal sealed class CellRunText
     /// style is the cell's, and the styles of its runs are not read.
     /// </summary>
     internal bool HasText => _styles.Length > 0;
+
+    /// <summary>True when a run with text has <see cref="TextRun.ActualText"/>.</summary>
+    internal bool Replaces { get; }
 
     /// <summary>The text of every run, joined.</summary>
     internal string Text { get; }
@@ -151,7 +189,7 @@ internal sealed class CellRunText
         var from = double.NegativeInfinity;
         var below = double.PositiveInfinity;
         var ranges = Wrap(d, HardLines(honourBreaks), maxWidth, ref from, ref below, atPlaces);
-        var lines = new CellRunLines();
+        var lines = new CellRunLines { Replaces = Replaces };
         foreach (var (start, end) in ranges)
             lines.AddLine(Fragments(d, start, end, removeControlSpaces: !honourBreaks));
         lines.Ranges = ranges;
