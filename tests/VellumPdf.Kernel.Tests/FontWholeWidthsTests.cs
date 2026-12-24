@@ -59,6 +59,30 @@ public sealed class FontWholeWidthsTests
         Assert.Equal(636, Assert.IsType<PdfInteger>(w[at + 2]).Value);
     }
 
+    // Four is the shortest run of one width written as a range: glyphs 100 to 103 of DejaVu Sans are
+    // 636 wide, and glyphs 31 to 33, a run of three between other widths, are 838.
+    [Fact]
+    public void ARunOfFourEqualWidthsIsARangeAndARunOfThreeIsNot()
+    {
+        var w = WidthsArray(FontEmbeddingPermissionTests.WithOs2(DejaVu, 3, 0x0100));
+
+        var ranges = new List<(long First, long Last, long Width)>();
+        for (var i = 0; i < w.Count;)
+        {
+            if (w[i + 1] is PdfArray)
+            {
+                i += 2;
+                continue;
+            }
+
+            ranges.Add((((PdfInteger)w[i]).Value, ((PdfInteger)w[i + 1]).Value, ((PdfInteger)w[i + 2]).Value));
+            i += 3;
+        }
+
+        Assert.Contains((100L, 103L, 636L), ranges);
+        Assert.DoesNotContain(ranges, r => r.First <= 33 && r.Last >= 31);
+    }
+
     // A CID-keyed CFF table: /W is keyed by CID, which the charset gives, so no width is added until
     // the charset is read (#979).
     [Theory]
