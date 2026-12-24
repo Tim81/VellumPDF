@@ -61,8 +61,10 @@ public interface IRenderer
     /// that returns <c>Nothing</c> for exactly the content area's height and fits the one step
     /// shorter was saved by an earlier build on a geometry where the shorter height was offered
     /// first; the save now throws <see cref="InvalidOperationException"/> for it.</para>
-    /// <para><b>A built-in renderer you call from yours lays out as it did before a fix that
-    /// would change the continuation limit's verdict.</b> A
+    /// <para><b>A table or list renderer you call from yours lays out as it did before the fixes of
+    /// #679, #476 and #685.</b> Its words, and those of a paragraph or heading, end where this
+    /// version ends them, so a very long text can be refused where 2.3.3 saved it; see
+    /// <see cref="Document.Add(IRenderer)"/>. A
     /// <see cref="VellumPdf.Layout.Rendering.Table.TableRenderer"/> reads the breaks of its
     /// cells only when the document called it, so one that your <see cref="Layout"/> forwards to
     /// reads every cell unbroken (#679); see
@@ -72,8 +74,8 @@ public interface IRenderer
     /// is laid out as it was before the fixes of #476 and #685.</b> Through the context you were
     /// given, through <see cref="LayoutContext.WithArea"/> or through the public
     /// <see cref="LayoutContext"/> constructor, it narrows no entry's gutter and moves no entry to
-    /// the next page, so the list saves, or is refused for the continuation limit, as it did, over
-    /// the entries <see cref="VellumPdf.Layout.Rendering.ListRenderer.Layout"/> says it reads. The
+    /// the next page, so those two fixes do not change whether the list saves or is refused for the
+    /// continuation limit, over the entries <see cref="VellumPdf.Layout.Rendering.ListRenderer.Layout"/> says it reads. The
     /// document applies those fixes only to a list it lays out itself, where it can see the limit.
     /// <b>Do not</b> rely on where such a list lands: 3.0 lays a list out one way, whatever called
     /// it.</para>

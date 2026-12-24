@@ -708,7 +708,7 @@ public sealed class FormFontTests
         Assert.Equal("value", Assert.Throws<ArgumentException>(() => doc.Save(ms)).ParamName);
     }
 
-    // As before this method existed: the write finds it, after the header.
+    // The write finds it, while it builds the objects and before it writes the header.
     [Fact]
     public void WithoutAFormFontAndAClaimACharacterOutsideWinAnsiIsRefusedByTheWrite()
     {
@@ -717,7 +717,7 @@ public sealed class FormFontTests
         using var ms = new MemoryStream();
 
         Assert.Throws<ArgumentException>(() => doc.Save(ms));
-        Assert.NotEqual(0, ms.Length);
+        Assert.Equal(0, ms.Length);
     }
 
     // ── The character a glyph is looked up for ──────────────────────────────────────────────
