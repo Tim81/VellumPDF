@@ -1454,6 +1454,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A little-endian 16-bit TIFF with Predictor 2 decodes to its sample values (#613, item 14).**
+  The running sum was taken with the two bytes of each sample in the wrong order, so a carry from
+  the low byte into the high byte was lost, and one out of the high byte was added to the low byte,
+  without an error. Only these files can get other image bytes; `MM` files, 8-bit images and images
+  without the predictor keep theirs.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
