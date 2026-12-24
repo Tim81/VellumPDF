@@ -83,6 +83,10 @@ public sealed partial class WordSpacePins
                 runs.AddRow().AddCell(new Cell([new TextRun(Words + " ", plain), new TextRun("large words here ", large), new TextRun(Words, plain)]));
                 doc.Add(runs);
                 break;
+            case "preformatted":
+                // No space in the long line: under 2a a cut just before one moves the next line.
+                doc.Add(new Preformatted(Words.Replace(' ', '-') + "\n  indented line  \n\nlast " + string.Concat(Enumerable.Repeat("abcdefghij\n", 30)), plain));
+                break;
             case "pages":
                 for (var i = 0; i < 6; i++)
                     doc.Add(new Paragraph(Words + " " + Words, plain) { Alignment = i % 2 == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Justify });
@@ -130,6 +134,7 @@ public sealed partial class WordSpacePins
     [InlineData("pages")]
     [InlineData("cell")]
     [InlineData("cell-runs")]
+    [InlineData("preformatted")]
     public void TheSpaceAtTheEndOfAWordMovesNothing(string shape)
     {
         var actual = new System.Text.StringBuilder();
@@ -156,6 +161,7 @@ public sealed partial class WordSpacePins
 
     private static readonly Dictionary<string, string> Pins = new(StringComparer.Ordinal)
     {
+        ["preformatted"] = "none 5C0ABE373553E998;2b D9C991EE2A6A7624;2u 034108E821768D6A;tagged F02607FC7B2CAF8F;2a F02607FC7B2CAF8F;ua1 F02607FC7B2CAF8F;",
         ["wrapped"] = "none 00F6B86E0159BB00;2b 67443A8BDA8BE23F;2u 9B69E07F7D76148D;tagged E9EBCD0D065D71B1;2a E9EBCD0D065D71B1;ua1 E9EBCD0D065D71B1;",
         ["justified"] = "none EBF3E17EC943958C;2b 65D3413B60AABBF5;2u 3EBD0B43AE98261E;tagged 6BD530C5632FE564;2a 6BD530C5632FE564;ua1 6BD530C5632FE564;",
         ["justified-standard14"] = "none E36B8EBF935A1056;2b 4633022CE6668E7F;2u 2BA271DDE3B33BAF;tagged 5E7BD2A34910BA6C;2a 5E7BD2A34910BA6C;ua1 5E7BD2A34910BA6C;",

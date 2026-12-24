@@ -172,7 +172,9 @@ public sealed partial class ConformanceAuditG2Tests
         Assert.Equal(2, strings.Count);
         // The tab after "  int  x;" (9 columns) reaches the next multiple of eight columns, 16, so it
         // is seven spaces. Leading, repeated and trailing spaces are written as given.
-        Assert.Equal("  int  x;       // a", strings[0].Text);
+        // A tagged block ends a line in a space (#588); a line that ends in spaces of its own gets none.
+        var end = claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1 ? " " : "";
+        Assert.Equal("  int  x;       // a" + end, strings[0].Text);
         Assert.Equal("    return  x ;  ", strings[1].Text);
         Assert.All(strings, s => Assert.DoesNotContain('\t', s.Text));
         Assert.DoesNotContain(0, strings.SelectMany(s => Codes(s.Shown.Codes)));
@@ -192,26 +194,11 @@ public sealed partial class ConformanceAuditG2Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_3_2_APreformattedLineEndHasNoSpaceInItsShowStringAsIssue588Describes()
-    {
-        // The state #588's comment on Preformatted describes: one marked-content sequence holds the whole
-        // block, each line is its own show string with its own text matrix, and nothing in the character
-        // stream separates two lines, so a tagged reader reads "betagamma". poppler gets the break from
-        // glyph positions, which 14.8.2.5 note 2 says a reader does not need to guess from.
-        var strings = TaggedStrings((d, s) => d.Add(new Preformatted("alpha beta" + Lf + "gamma delta", s)));
-
-        Assert.Equal(["alpha beta", "gamma delta"], strings);
-        Assert.Equal("alpha betagamma delta", string.Concat(strings));
-    }
-
-    [Fact(Skip = "Gap #588: a Preformatted line ends without a space in its show string, so the character " +
-        "stream of a tagged file reads 'betagamma' across the line; 14.8.2.5 asks for the separator " +
-        "that plain text would have.")]
     public void Iso19005_2_6_7_3_2_APreformattedLineEndHasASpaceInItsShowString()
     {
         var strings = TaggedStrings((d, s) => d.Add(new Preformatted("alpha beta" + Lf + "gamma delta", s)));
 
-        Assert.EndsWith(" ", strings[0], StringComparison.Ordinal);
+        Assert.Equal(["alpha beta ", "gamma delta "], strings);
     }
 
     [Fact]
@@ -238,8 +225,9 @@ public sealed partial class ConformanceAuditG2Tests
         // 120 columns of Courier-metric text are wider than the 468-point content area at 10 pt, so
         // the line is split. No character is dropped and the hook is not text.
         Assert.True(strings.Count >= 2);
-        Assert.Equal(line, string.Concat(strings.Select(s => s.Text)));
-        Assert.All(strings, s => Assert.Matches("^[a-j]+$", s.Text));
+        // The last piece ends in the space of #588; a cut gets none.
+        Assert.Equal(line + " ", string.Concat(strings.Select(s => s.Text)));
+        Assert.All(strings.SkipLast(1), s => Assert.Matches("^[a-j]+$", s.Text));
         Assert.Contains(document!.Diagnostics, d => d.Code == LayoutDiagnosticCode.PreformattedLineWrapped);
 
         var marked = new Stack<string>();

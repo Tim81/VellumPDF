@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Canvas;
+using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements.Table;
@@ -2356,17 +2357,50 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
     private static bool SameColor(ColorRgb a, ColorRgb b) => a.R == b.R && a.G == b.G && a.B == b.B;
 
+    // Under PDF/A-2a a word that ends at the end of a show string has its space in that string
+    // (ISO 19005-2, 6.7.3.2). The runs of a cell keep a space in the run that holds it, so it is
+    // shown after the word and the next run starts after its width. No other claim asks for it:
+    // ISO 32000-1, 14.8.2.5 is met with the space in either string. A paragraph's wrap already
+    // leaves the space with the string before. A word whose last font has no space glyph is left
+    // alone.
+    private static bool TakesNextSpace(DrawContext ctx, string text, TextStyle style, string next)
+    {
+        if (!ctx.Tagged || ctx.Conformance != PdfConformance.PdfA2a || !next.StartsWith(' ')
+            || text.Length == 0 || text.EndsWith(' '))
+        {
+            return false;
+        }
+
+        var font = style.FontRef;
+        if (style.HasChain)
+        {
+            var pieces = new FontPieces(style, text);
+            while (pieces.MoveNext()) font = pieces.Font;
+        }
+
+        return !font.IsEmbedded || font.Embedded.Covers(' ');
+    }
+
     // The value of a replaced run ends in a space when the last string of the run does: the run's
-    // own, or one the line's end adds.
+    // own, one the line's end adds, or one taken from the run after it. A replaced run keeps its
+    // leading space, which its value stands for, so under PDF/A-2a ISO 19005-2, 6.7.3.2 stays open
+    // for the word before it.
     private static bool ReplacedValueEndsInSpace(
         DrawContext ctx, CellRunLines runLines, RunReplacement by, int lastLine, string lastShown)
     {
         if (lastShown.EndsWith(' ')) return true;
-        if (!ctx.Tagged || runLines.CutAfter(lastLine)) return false;
+        if (!ctx.Tagged) return false;
 
-        var last = runLines.Fragments[lastLine][^1];
-        return ReferenceEquals(last.Style.Replacement, by)
-            && ParagraphRenderer.WithWordSpace(last.Text, last.Style).Length > last.Text.Length;
+        var line = runLines.Fragments[lastLine];
+        var last = Array.FindLastIndex(line, f => ReferenceEquals(f.Style.Replacement, by) && f.Text.Length > 0);
+        if (last < 0) return false;
+
+        var text = line[last].Text;
+        var next = Array.FindIndex(line, last + 1, f => f.Text.Length > 0);
+        var adds = next < 0
+            ? last == line.Length - 1 && !runLines.CutAfter(lastLine)
+            : line[next].Style.Replacement is null && TakesNextSpace(ctx, text, line[last].Style, line[next].Text);
+        return adds && ParagraphRenderer.WithWordSpace(text, line[last].Style).Length > text.Length;
     }
 
     private void DrawCell(DrawContext ctx, Cell cell, Row row, int colIdx,
@@ -2563,7 +2597,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 links?.Show(line, openStyle, 0, innerBox.X + txOffset, lineW, innerBox.Y + lineIdx * lineHeight, lineHeight);
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
                 var shownLine = endsWord ? ParagraphRenderer.WithWordSpace(line, openStyle) : line;
-                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length);
+                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length,
+                    new TextEmitter.LineOrigin(innerBox.X + txOffset, pdfTextY));
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
@@ -2579,38 +2614,59 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // line and cut to the cell.
             var x = innerBox.X + txOffset;
             var lineTop = innerBox.Y + lineIdx * lineHeight;
+            // The fragment whose first space the word before it shows.
+            var spaceTaken = -1;
             for (var i = 0; i < fragments.Length; i++)
             {
                 var fragment = fragments[i];
+                var text = fragment.Text;
+                var textX = x;
+                if (i == spaceTaken)
+                {
+                    text = text[1..];
+                    textX += fragment.Style.MeasureString(" ");
+                }
+
                 var fragmentW = fragment.Style.MeasureString(fragment.Text);
                 extent?.AddText(x, fragmentW, baselineY, fragment.Style, fragment.Text);
                 links?.Show(fragment.Text, fragment.Style, fragment.Segment, x, fragmentW, lineTop, lineHeight);
-                var shown = endsWord && i == fragments.Length - 1
-                    ? ParagraphRenderer.WithWordSpace(fragment.Text, fragment.Style)
-                    : fragment.Text;
-                TextEmitter.SelectFont(ctx, canvas, fragment.Style, shown, ref cellFont);
-                if (!SameColor(currentColor, fragment.Style.Color))
-                {
-                    canvas.SetFillColorRgb(fragment.Style.Color.R, fragment.Style.Color.G, fragment.Style.Color.B);
-                    currentColor = fragment.Style.Color;
-                }
 
-                canvas.SetTextMatrix(1, 0, 0, 1, x, pdfTextY);
-                if (spans is not null)
-                {
-                    if (fragment.Style.Replacement is { } replacement)
-                    {
-                        var (firstShown, lastLine, lastShown) = runLines!.Shown(replacement);
-                        spans.Enter(canvas, replacement, firstShown >= firstLine,
-                            ReplacedValueEndsInSpace(ctx, runLines, replacement, lastLine, lastShown));
-                    }
-                    else
-                    {
-                        spans.Close(canvas);
-                    }
-                }
+                var next = Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0);
+                var takes = next >= 0 && fragments[next].Style.Replacement is null
+                    && TakesNextSpace(ctx, text, fragment.Style, fragments[next].Text);
+                if (takes) spaceTaken = next;
 
-                TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > fragment.Text.Length);
+                // A fragment that was one space has nothing left to show.
+                if (text.Length > 0 || i != spaceTaken)
+                {
+                    var shown = takes || (endsWord && i == fragments.Length - 1)
+                        ? ParagraphRenderer.WithWordSpace(text, fragment.Style)
+                        : text;
+                    TextEmitter.SelectFont(ctx, canvas, fragment.Style, shown, ref cellFont);
+                    if (!SameColor(currentColor, fragment.Style.Color))
+                    {
+                        canvas.SetFillColorRgb(fragment.Style.Color.R, fragment.Style.Color.G, fragment.Style.Color.B);
+                        currentColor = fragment.Style.Color;
+                    }
+
+                    canvas.SetTextMatrix(1, 0, 0, 1, textX, pdfTextY);
+                    if (spans is not null)
+                    {
+                        if (fragment.Style.Replacement is { } replacement)
+                        {
+                            var (firstShown, lastLine, lastShown) = runLines!.Shown(replacement);
+                            spans.Enter(canvas, replacement, firstShown >= firstLine,
+                                ReplacedValueEndsInSpace(ctx, runLines, replacement, lastLine, lastShown));
+                        }
+                        else
+                        {
+                            spans.Close(canvas);
+                        }
+                    }
+
+                    TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > text.Length,
+                        new TextEmitter.LineOrigin(textX, pdfTextY));
+                }
 
                 if (!tags && (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null))
                 {
