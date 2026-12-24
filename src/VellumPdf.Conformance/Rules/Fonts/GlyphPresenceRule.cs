@@ -21,9 +21,10 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <remarks>
 /// Cites ISO 19005-2:2011, 6.2.11.4.1 and ISO 32000-1:2008, 9.4.3 / 9.7.4. Its behaviour was
 /// checked against veraPDF's PDF/A-2 profile, and ISO 19005-2 was not held when it was written. The
-/// 2026-11-21 audit against the clause text (#418) found it narrower: it returns before every check
-/// when the text rendering mode is 3, where 6.2.11.8 refuses a reference to <c>.notdef</c> in any
-/// mode, and it reads page content streams only. The embedded program's glyph count comes from <see
+/// 2026-11-21 audit against the clause text (#418) found it narrower: it read page content only, and
+/// judged nothing in text rendering mode 3, where 6.2.11.8 refuses a reference to <c>.notdef</c> in any
+/// mode. It now judges <c>.notdef</c> in every mode, and reads normal annotation appearances too
+/// (#952). The embedded program's glyph count comes from <see
 /// cref="SfntMetrics"/> (the maxp table); the glyph indices used are read from the page content
 /// streams. Cross-validated against veraPDF (a Type0/Identity-H font shown a glyph index beyond its
 /// TrueType program's glyph count fails clause 6.2.11.4.1-2).
@@ -36,8 +37,8 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 ///   <item>Simple non-symbolic TrueType / WinAnsi or MacRoman encoding (4c).</item>
 /// </list>
 /// CIDFontType0 (CFF) and simple Type 1 fonts are covered by further paths in this class. Glyphs
-/// drawn from within form XObjects, patterns, Type 3 procedures, or annotation appearances are not
-/// yet detected here.
+/// drawn from within form XObjects, patterns, Type 3 procedures, or a rollover or down appearance are
+/// not detected here (#450).
 /// </para>
 /// </remarks>
 internal sealed class GlyphPresenceRule : IConformanceRule
@@ -69,6 +70,7 @@ internal sealed class GlyphPresenceRule : IConformanceRule
     {
         // Keyed "<program object>:<finding>" so each program is flagged at most once per finding kind.
         var reported = new HashSet<string>();
+        var cache = new Dictionary<object, CheckedFont?>(ReferenceEqualityComparer.Instance);
 
         foreach (var page in context.EnumeratePages())
         {
@@ -77,11 +79,7 @@ internal sealed class GlyphPresenceRule : IConformanceRule
             if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fonts)
                 continue;
 
-            var fontMap = new Dictionary<string, CheckedFont>(StringComparer.Ordinal);
-            foreach (var entry in fonts.Entries)
-                if (TryGetCheckedFont(context, entry.Value) is { } font)
-                    fontMap[entry.Key.Value] = font;
-
+            var fontMap = FontMap(context, fonts, cache);
             if (fontMap.Count == 0)
                 continue;
 
@@ -91,6 +89,19 @@ internal sealed class GlyphPresenceRule : IConformanceRule
 
             ScanContent(context, content, fontMap, reported);
         }
+
+        context.ForEachAppearance((fonts, _, content) =>
+            ScanContent(context, content, FontMap(context, fonts, cache), reported));
+    }
+
+    private static Dictionary<string, CheckedFont> FontMap(
+        PreflightContext context, PdfDictionary fonts, Dictionary<object, CheckedFont?> cache)
+    {
+        var fontMap = new Dictionary<string, CheckedFont>(StringComparer.Ordinal);
+        foreach (var entry in fonts.Entries)
+            if (context.ForFont(cache, entry.Value, () => TryGetCheckedFont(context, entry.Value)) is { } font)
+                fontMap[entry.Key.Value] = font;
+        return fontMap;
     }
 
     // ── Font resolution ───────────────────────────────────────────────────────────────────────────
@@ -537,17 +548,16 @@ internal sealed class GlyphPresenceRule : IConformanceRule
     {
         if (current is null)
             return;
-        // Text rendering mode 3 (invisible): glyph not rendered, exempt from presence/width checks.
-        if (tr == 3)
-            return;
-        current.CheckStrings(context, strings, reported, this);
+        // Text rendering mode 3 (invisible): a glyph is not rendered, so presence and width are not
+        // judged. 6.2.11.8 refuses a reference to .notdef in any mode.
+        current.CheckStrings(context, strings, reported, this, invisible: tr == 3);
     }
 
     // ── Shared glyph-level checks ─────────────────────────────────────────────────────────────────
 
     internal void CheckGlyph(
         PreflightContext context, int gid, int declaredWidth,
-        int programObject, SfntMetrics metrics, HashSet<string> reported)
+        int programObject, SfntMetrics metrics, HashSet<string> reported, bool invisible)
     {
         if (gid == 0 && reported.Add($"{programObject}:notdef"))
         {
@@ -557,6 +567,9 @@ internal sealed class GlyphPresenceRule : IConformanceRule
                 + "which is not permitted in PDF/A-2.");
             return;
         }
+
+        if (invisible)
+            return;
 
         if (gid >= metrics.NumGlyphs && reported.Add($"{programObject}:present"))
         {
@@ -585,7 +598,7 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         public SfntMetrics? Metrics { get; } = metrics;
 
         public abstract void CheckStrings(
-            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule);
+            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule, bool invisible);
     }
 
     // Original + 4a path: Type0 / Identity-H/V. Bytes are 2-byte-BE GIDs.
@@ -598,7 +611,7 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         private readonly byte[]? _cidToGidMap = cidToGidMap;
 
         public override void CheckStrings(
-            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule)
+            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule, bool invisible)
         {
             foreach (var bytes in strings)
             {
@@ -607,7 +620,7 @@ internal sealed class GlyphPresenceRule : IConformanceRule
                     var cid = (bytes[i] << 8) | bytes[i + 1];
                     var gid = MapCidToGid(cid);
                     var declaredWidth = _widths.GetWidth(cid);
-                    rule.CheckGlyph(context, gid, declaredWidth, ProgramObject, Metrics!, reported);
+                    rule.CheckGlyph(context, gid, declaredWidth, ProgramObject, Metrics!, reported, invisible);
                 }
             }
         }
@@ -634,7 +647,7 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         private readonly byte[]? _cidToGidMap = cidToGidMap;
 
         public override void CheckStrings(
-            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule)
+            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule, bool invisible)
         {
             foreach (var bytes in strings)
             {
@@ -644,7 +657,7 @@ internal sealed class GlyphPresenceRule : IConformanceRule
                         continue;
                     var gid = MapCidToGid(cid);
                     var declaredWidth = _widths.GetWidth(cid);
-                    rule.CheckGlyph(context, gid, declaredWidth, ProgramObject, Metrics!, reported);
+                    rule.CheckGlyph(context, gid, declaredWidth, ProgramObject, Metrics!, reported, invisible);
                 }
             }
         }
@@ -673,29 +686,29 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         private readonly ParsedCMap? _cmap = cmap;
 
         public override void CheckStrings(
-            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule)
+            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule, bool invisible)
         {
             if (_cmap is null)
-                CheckIdentityStrings(context, strings, reported, rule);
+                CheckIdentityStrings(context, strings, reported, rule, invisible);
             else
-                CheckCMapStrings(context, strings, reported, rule);
+                CheckCMapStrings(context, strings, reported, rule, invisible);
         }
 
         private void CheckIdentityStrings(
-            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule)
+            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule, bool invisible)
         {
             foreach (var bytes in strings)
             {
                 for (var i = 0; i + 1 < bytes.Length; i += 2)
                 {
                     var cid = (bytes[i] << 8) | bytes[i + 1];
-                    CheckCid(context, cid, reported, rule);
+                    CheckCid(context, cid, reported, rule, invisible);
                 }
             }
         }
 
         private void CheckCMapStrings(
-            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule)
+            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule, bool invisible)
         {
             foreach (var bytes in strings)
             {
@@ -703,12 +716,13 @@ internal sealed class GlyphPresenceRule : IConformanceRule
                 {
                     if (!_cmap.TryLookupCid(code, out var cid))
                         continue;
-                    CheckCid(context, cid, reported, rule);
+                    CheckCid(context, cid, reported, rule, invisible);
                 }
             }
         }
 
-        private void CheckCid(PreflightContext context, int cid, HashSet<string> reported, GlyphPresenceRule rule)
+        private void CheckCid(
+            PreflightContext context, int cid, HashSet<string> reported, GlyphPresenceRule rule, bool invisible)
         {
             // Map CID → GID
             int gid;
@@ -730,6 +744,9 @@ internal sealed class GlyphPresenceRule : IConformanceRule
                     + "which is not permitted in PDF/A-2.");
                 return;
             }
+
+            if (invisible)
+                return;
 
             if (gid >= _cffWidths.GlyphCount && reported.Add($"{ProgramObject}:present"))
             {
@@ -774,8 +791,11 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         private readonly int[]? _widthArray = widthArray;
 
         public override void CheckStrings(
-            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule)
+            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule, bool invisible)
         {
+            if (invisible)
+                return;
+
             foreach (var bytes in strings)
             {
                 foreach (var b in bytes)
@@ -834,8 +854,11 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         private readonly int[]? _widthArray = widthArray;
 
         public override void CheckStrings(
-            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule)
+            PreflightContext context, List<byte[]> strings, HashSet<string> reported, GlyphPresenceRule rule, bool invisible)
         {
+            if (invisible)
+                return;
+
             foreach (var bytes in strings)
             {
                 foreach (var b in bytes)

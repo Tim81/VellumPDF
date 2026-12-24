@@ -19,6 +19,7 @@ internal sealed class PreflightContext
     private HashSet<object>? _renderedFonts;
     private bool _paintingUnknown;
     private int? _appearancePage;
+    private bool _findingIsInText;
 
     internal PreflightContext(
         PdfDocumentReader reader,
@@ -416,9 +417,22 @@ internal sealed class PreflightContext
             check(font, () => IsUsedForRendering(key));
         }
 
+        ForEachAppearanceFont(onPages, check);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="check"/> on each font that a normal annotation appearance shows a glyph
+    /// with, as <see cref="ForEachShownFont(Action{PdfDictionary})"/> does for the fonts no page
+    /// selects, without leaving any out.
+    /// </summary>
+    public void ForEachAppearanceFont(Action<PdfDictionary> check)
+        => ForEachAppearanceFont([], (font, _) => check(font));
+
+    private void ForEachAppearanceFont(HashSet<object> skip, Action<PdfDictionary, Func<bool>> check)
+    {
         foreach (var (key, font, page) in _appearanceFonts ??= ReadAppearanceFonts())
         {
-            if (onPages.Contains(key))
+            if (skip.Contains(key))
                 continue;
 
             _appearancePage = page;
@@ -435,6 +449,64 @@ internal sealed class PreflightContext
                 _appearancePage = null;
             }
         }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="check"/> on each normal appearance stream of the annotations that has
+    /// <c>/Font</c> resources of its own, hidden annotations included, with those resources, the
+    /// stream's usage and its content. A finding that <paramref name="check"/> reports says that the
+    /// text is in an appearance and names the page. Where <paramref name="check"/> throws, that stream
+    /// is skipped, except for the exceptions <see cref="PdfPreflight"/> lets through from any rule.
+    /// A stream that several annotations share is read once. Forms inside an appearance, and rollover
+    /// and down appearances, are not read (#450).
+    /// </summary>
+    public void ForEachAppearance(Action<PdfDictionary, ContentUsage, byte[]> check)
+    {
+        var read = new HashSet<object>();
+        var pageNumber = 0;
+        foreach (var page in EnumeratePages())
+        {
+            pageNumber++;
+            foreach (var (fonts, usage, content) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            {
+                _appearancePage = pageNumber;
+                _findingIsInText = true;
+                try
+                {
+                    check(fonts, usage, content);
+                }
+                catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
+                {
+                    // A damaged stream or object is skipped.
+                }
+                finally
+                {
+                    _appearancePage = null;
+                    _findingIsInText = false;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// What <paramref name="read"/> returns. Inside <see cref="ForEachAppearance"/> a damaged object
+    /// gives null, so that one font does not end the check of its stream. Elsewhere it throws.
+    /// </summary>
+    public T? Guarded<T>(Func<T?> read)
+        => _appearancePage is null ? read() : ContentStreamUsage.OrNull(read);
+
+    /// <summary>
+    /// What <paramref name="read"/> returns for the font that <paramref name="entry"/> names, read once
+    /// for each font dictionary and kept in <paramref name="cache"/>. A damaged object is treated as
+    /// <see cref="Guarded"/> describes.
+    /// </summary>
+    public T? ForFont<T>(Dictionary<object, T?> cache, PdfObject? entry, Func<T?> read)
+    {
+        if (Guarded(() => Resolve(entry)) is not { } font)
+            return default;
+        if (!cache.TryGetValue(font, out var value))
+            cache.Add(font, value = Guarded(read));
+        return value;
     }
 
     // For a page font: painted, or its use cannot be read in full.
@@ -467,7 +539,7 @@ internal sealed class PreflightContext
                     : null) is { } pageFonts)
                 AddRendered(rendered, pageFonts, onPage);
 
-            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            foreach (var (fonts, usage, _) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
                 AddRendered(rendered, fonts, usage);
         }
 
@@ -499,7 +571,7 @@ internal sealed class PreflightContext
         foreach (var page in EnumeratePages())
         {
             pageNumber++;
-            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            foreach (var (fonts, usage, _) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
             {
                 foreach (var name in ContentStreamUsage.ShownWithGlyph(usage))
                 {
@@ -700,10 +772,15 @@ internal sealed class PreflightContext
     {
         if (_appearancePage is { } page)
         {
-            message += string.Create(
-                CultureInfo.InvariantCulture,
-                $" The font is used in the appearance of an annotation on page {page} ({clause}). "
-                + $"Change that font, or remove the conformance claim.");
+            message += _findingIsInText
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $" The text is in the appearance of an annotation on page {page} ({clause}). "
+                    + $"Change that appearance or its font, or remove the conformance claim.")
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $" The font is used in the appearance of an annotation on page {page} ({clause}). "
+                    + $"Change that font, or remove the conformance claim.");
         }
 
         if (message is { Length: > MaxMessageChars })

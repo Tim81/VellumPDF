@@ -26,7 +26,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// Scope: same as <see cref="UaNotdefGlyphRule"/> — composite (Type0) fonts with /Encoding =
 /// /Identity-H or /Identity-V, descendant CIDFontType2, /CIDToGIDMap absent or /Identity.
 /// Shown bytes are split as 2-byte big-endian codes. All rendering modes are checked (no Tr
-/// exemption in the veraPDF predicate).
+/// exemption in the veraPDF predicate). Page content and normal annotation appearances are read.
 /// </para>
 /// <para>
 /// On any parse failure the rule silently skips (no finding) to stay FP-safe.
@@ -63,6 +63,8 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
     {
         var reported = false; // fire at most once per document
 
+        var cache = new Dictionary<object, Dictionary<int, int[]>?>(ReferenceEqualityComparer.Instance);
+
         foreach (var page in context.EnumeratePages())
         {
             if (reported) break;
@@ -72,9 +74,18 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
             if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontResources)
                 continue;
 
-            var usage = ContentStreamUsage.Analyze(context, page);
+            Check(fontResources, ContentStreamUsage.Analyze(context, page));
+        }
+
+        context.ForEachAppearance((fonts, usage, _) => Check(fonts, usage));
+
+        void Check(PdfDictionary fontResources, ContentUsage usage)
+        {
+            if (reported)
+                return;
+
             if (usage.TextShows.Count == 0)
-                continue;
+                return;
 
             // Build map: resource name → parsed ToUnicode lookup (only for in-scope fonts that have
             // a /ToUnicode stream; skip fonts without /ToUnicode — null mapping is compliant).
@@ -84,23 +95,11 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
                 var name = entry.Key.Value;
                 if (!usage.UsedFonts.Contains(name))
                     continue;
-                if (!IsInScopeFont(context, entry.Value, out var type0Font))
-                    continue;
-                if (type0Font is null)
-                    continue;
-                // Attempt to get and parse the /ToUnicode stream.
-                var toUnicodeStream = context.ResolveStream(type0Font.Get(_toUnicode));
-                if (toUnicodeStream is null)
-                    continue; // no ToUnicode — compliant (null mapping is fine)
-                var streamBytes = context.DecodeStream(toUnicodeStream);
-                if (streamBytes is null)
-                    continue; // can't decode — skip (FP-safe)
-                var map = ParseToUnicodeCMap(streamBytes);
-                if (map is not null)
+                if (context.ForFont(cache, entry.Value, () => ReadToUnicode(context, entry.Value)) is { } map)
                     codeToUnicode[name] = map;
             }
             if (codeToUnicode.Count == 0)
-                continue;
+                return;
 
             // Check only the SHOWN codes.
             foreach (var show in usage.TextShows)
@@ -136,6 +135,18 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
                 }
             }
         }
+    }
+
+    // The ToUnicode map of an in-scope font, or null: a font out of scope, one without a ToUnicode
+    // stream, or a stream that cannot be read.
+    private static Dictionary<int, int[]>? ReadToUnicode(PreflightContext context, PdfObject? fontRef)
+    {
+        if (!IsInScopeFont(context, fontRef, out var type0Font) || type0Font is null)
+            return null;
+        if (context.ResolveStream(type0Font.Get(_toUnicode)) is not { } stream
+            || context.DecodeStream(stream) is not { } bytes)
+            return null;
+        return ParseToUnicodeCMap(bytes);
     }
 
     // Returns true when fontRef resolves to an in-scope Type0 font (Identity-H/V + CIDFontType2 +

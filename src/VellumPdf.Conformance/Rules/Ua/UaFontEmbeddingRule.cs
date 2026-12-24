@@ -82,7 +82,7 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
 
             // An appearance stream has its own resources, not the page's. A widget with no value
             // shows an empty string there, which references no glyph.
-            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
+            foreach (var (fonts, usage, _) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
                 Check(context, fonts, usage, reportedFonts, pageNumber);
         }
     }

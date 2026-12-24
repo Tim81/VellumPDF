@@ -27,7 +27,7 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <para>
 /// <strong>Scope:</strong> only composite (Type 0) fonts with an embedded CMap stream (not
 /// Identity-H/V or a predefined named CMap) that are actually selected via a <c>Tf</c> operator
-/// in page content are evaluated. veraPDF evaluates these rules on the <c>CMapFile</c> /
+/// in page content, or that a normal annotation appearance shows, are evaluated. veraPDF evaluates these rules on the <c>CMapFile</c> /
 /// <c>PDReferencedCMap</c> objects reachable from rendered text operators, which includes a font
 /// shown inside a form XObject; this rule does not read one there, so a mismatched <c>/WMode</c>
 /// in such a font passes here and fails veraPDF 1.30.2 and 1.30.4 (#418). Unused fonts present in
@@ -107,6 +107,12 @@ internal sealed class CMapContentRule : IConformanceRule
 
             ScanContent(context, content, embeddedCMaps, reported2, reported3);
         }
+
+        context.ForEachAppearanceFont(font =>
+        {
+            if (TryGetEmbeddedCMap(context, font) is { } info)
+                CheckCMap(context, info, reported2, reported3);
+        });
     }
 
     // Resolves a font reference to an EmbeddedCMapInfo when it is a Type0 font with an embedded

@@ -245,8 +245,7 @@ public static class ConformanceCatalog
             "/ToUnicode passes here and fails veraPDF, and so does an Identity-H font with no " +
             "/ToUnicode shown inside a form XObject (#418).",
         ["6.2.11.8-1"] =
-            "A .notdef glyph shown in text rendering mode 3 passes here and fails veraPDF, and " +
-            "so does code 0 shown in text rendering mode 0 inside a form XObject (#418).",
+            "A .notdef glyph shown inside a form XObject passes here and fails veraPDF (#418).",
         ["6.3.1-1"] = "An annotation of an unknown subtype passes here and fails veraPDF (#418).",
         ["6.3.3-1"] =
             "A rectangle with one zero dimension is exempt from the appearance requirement here, " +
@@ -411,7 +410,8 @@ public static class ConformanceCatalog
             "/Encoding names no predefined CMap, shown inside a form XObject, passes here and " +
             "fails veraPDF (#418).",
         ["6.2.11.3.3-2"] =
-            "Only fonts that page content selects with Tf are checked: an embedded CMap whose " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: an embedded CMap whose " +
             "/WMode differs between its stream dictionary and its program, in a font shown " +
             "inside a form XObject, passes here and fails veraPDF (#418).",
         ["6.2.11.4.1-1"] =
@@ -419,7 +419,7 @@ public static class ConformanceCatalog
             "shows, are checked: a non-embedded Helvetica " +
             "shown only inside a form XObject passes here and fails veraPDF (#418).",
         ["6.2.11.4.1-2"] =
-            "Only fonts that page content selects with Tf are checked: a code beyond the glyph " +
+            "Only page content and normal annotation appearances are read: a code beyond the glyph " +
             "count of an embedded CIDFontType2, shown inside a form XObject, passes here and " +
             "fails veraPDF (#418).",
         ["6.2.11.4.2-1"] =
@@ -433,7 +433,7 @@ public static class ConformanceCatalog
             "whose /CIDSet omits a shown CID, shown inside a form XObject, passes here and fails " +
             "veraPDF (#418).",
         ["6.2.11.5-1"] =
-            "Only fonts that page content selects with Tf are checked: a TrueType font whose " +
+            "Only page content and normal annotation appearances are read: a TrueType font whose " +
             "/Widths differ from the embedded program, shown inside a form XObject, passes here " +
             "and fails veraPDF (#418).",
         ["6.2.11.6-1"] =
@@ -728,13 +728,13 @@ public static class ConformanceCatalog
             "simple font with a glyph name outside the Adobe Glyph List and no /ToUnicode, shown " +
             "inside a form XObject, passes here and fails veraPDF too (#428).",
         ["7.21.7-2"] =
-            "Only Identity CIDFontType2 fonts that page content selects with Tf are examined: a " +
-            "simple font whose /ToUnicode maps the shown code to U+0000 passes here and fails " +
+            "Only Identity CIDFontType2 fonts in page content and normal annotation appearances " +
+            "are examined: a simple font whose /ToUnicode maps the shown code to U+0000 passes here and fails " +
             "veraPDF, and so does an Identity CIDFontType2 font with that mapping shown inside a " +
             "form XObject (#428).",
         ["7.21.8-1"] =
-            "Only Identity CIDFontType2 fonts that page content selects with Tf are examined: a " +
-            "/Differences entry that maps a shown code to .notdef in a simple font passes here " +
+            "Only Identity CIDFontType2 fonts in page content and normal annotation appearances " +
+            "are examined: a /Differences entry that maps a shown code to .notdef in a simple font passes here " +
             "and fails veraPDF, and so does code 0 shown in an Identity CIDFontType2 font inside " +
             "a form XObject (#428).",
         ["7.21.4.1-2"] =

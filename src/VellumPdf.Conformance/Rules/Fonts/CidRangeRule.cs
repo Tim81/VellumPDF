@@ -12,7 +12,7 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// than 65,535. This rule checks composite (Type 0) fonts that use an embedded CMap stream (not
 /// Identity-H, Identity-V, or a predefined named CMap) by parsing the CMap's
 /// <c>begincidrange</c> and <c>begincidchar</c> sections and looking up the CID produced for each
-/// character code used in page content. If any resolved CID exceeds 65,535, a finding is emitted
+/// character code used in page content or in a normal annotation appearance. If any resolved CID exceeds 65,535, a finding is emitted
 /// naming the offending CID value.
 /// </summary>
 /// <remarks>
@@ -64,6 +64,7 @@ internal sealed class CidRangeRule : IConformanceRule
     {
         // Keyed by the CMap stream's object number so each CMap is flagged at most once.
         var reported = new HashSet<int>();
+        var cache = new Dictionary<object, EmbeddedCMapEntry?>(ReferenceEqualityComparer.Instance);
 
         foreach (var page in context.EnumeratePages())
         {
@@ -72,12 +73,7 @@ internal sealed class CidRangeRule : IConformanceRule
             if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontsDict)
                 continue;
 
-            // Collect the embedded CMaps for every Type0 font in this page's resources.
-            var embeddedCMaps = new Dictionary<string, EmbeddedCMapEntry>(StringComparer.Ordinal);
-            foreach (var entry in fontsDict.Entries)
-                if (TryGetEmbeddedCMap(context, entry.Value) is { } cmap)
-                    embeddedCMaps[entry.Key.Value] = cmap;
-
+            var embeddedCMaps = CMaps(context, fontsDict, cache);
             if (embeddedCMaps.Count == 0)
                 continue;
 
@@ -87,6 +83,20 @@ internal sealed class CidRangeRule : IConformanceRule
 
             ScanContent(context, content, embeddedCMaps, reported);
         }
+
+        context.ForEachAppearance((fonts, _, content) =>
+            ScanContent(context, content, CMaps(context, fonts, cache), reported));
+    }
+
+    // The embedded CMaps of the Type 0 fonts in one font resource dictionary.
+    private static Dictionary<string, EmbeddedCMapEntry> CMaps(
+        PreflightContext context, PdfDictionary fonts, Dictionary<object, EmbeddedCMapEntry?> cache)
+    {
+        var embeddedCMaps = new Dictionary<string, EmbeddedCMapEntry>(StringComparer.Ordinal);
+        foreach (var entry in fonts.Entries)
+            if (context.ForFont(cache, entry.Value, () => TryGetEmbeddedCMap(context, entry.Value)) is { } cmap)
+                embeddedCMaps[entry.Key.Value] = cmap;
+        return embeddedCMaps;
     }
 
     // Resolves a font dictionary reference to an EmbeddedCMapEntry descriptor when it is a Type0 font

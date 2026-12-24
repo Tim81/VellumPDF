@@ -38,6 +38,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// Scope is usage-based: only fonts whose resource name appears in a <c>Tf</c> operator on the
 /// page are evaluated. A font present in /Resources/Font but never selected is not checked
 /// (veraPDF validates only shown glyphs — a width mismatch on an unused glyph is not a failure).
+/// Page content and normal annotation appearances are read, not form XObjects (#450).
 /// </para>
 /// <para>
 /// FP-safety invariants:
@@ -75,6 +76,8 @@ internal sealed class UaGlyphWidthRule : IConformanceRule
     {
         var reported = false;
 
+        var cache = new Dictionary<object, InScopeFont?>(ReferenceEqualityComparer.Instance);
+
         foreach (var page in context.EnumeratePages())
         {
             if (reported) break;
@@ -84,20 +87,29 @@ internal sealed class UaGlyphWidthRule : IConformanceRule
             if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontResources)
                 continue;
 
-            var usage = ContentStreamUsage.Analyze(context, page);
+            Check(fontResources, ContentStreamUsage.Analyze(context, page));
+        }
+
+        context.ForEachAppearance((fonts, usage, _) => Check(fonts, usage));
+
+        void Check(PdfDictionary fontResources, ContentUsage usage)
+        {
+            if (reported)
+                return;
+
             if (usage.TextShows.Count == 0)
-                continue;
+                return;
 
             var inScopeFonts = new Dictionary<string, InScopeFont>(StringComparer.Ordinal);
             foreach (var entry in fontResources.Entries)
             {
                 if (!usage.UsedFonts.Contains(entry.Key.Value))
                     continue;
-                if (TryGetInScopeFont(context, entry.Value) is { } info)
+                if (context.ForFont(cache, entry.Value, () => TryGetInScopeFont(context, entry.Value)) is { } info)
                     inScopeFonts[entry.Key.Value] = info;
             }
             if (inScopeFonts.Count == 0)
-                continue;
+                return;
 
             foreach (var show in usage.TextShows)
             {

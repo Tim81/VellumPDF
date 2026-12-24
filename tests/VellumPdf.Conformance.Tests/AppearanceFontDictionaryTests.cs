@@ -538,7 +538,7 @@ public sealed class AppearanceFontDictionaryTests
         }
     }
 
-    private static int Program(HandFile file)
+    internal static int Program(HandFile file)
     {
         using var asset = typeof(OracleCorpus).Assembly.GetManifestResourceStream("DejaVuSans.ttf")!;
         using var program = new MemoryStream();
@@ -553,7 +553,7 @@ public sealed class AppearanceFontDictionaryTests
             $"<< /Type /FontDescriptor /FontName /{name} /Flags {flags} /FontBBox [-1021 -463 1793 1232] ")
         + $"/ItalicAngle 0 /Ascent 928 /Descent -236 /CapHeight 928 /StemV 80 {entries} >>");
 
-    private static int TrueType(HandFile file, int program, int flags, string encoding)
+    internal static int TrueType(HandFile file, int program, int flags, string encoding)
     {
         var descriptor = Descriptor(file, "DejaVuSans", flags, $"/FontFile2 {program} 0 R");
         return file.Add(
@@ -570,7 +570,7 @@ public sealed class AppearanceFontDictionaryTests
             + $"/FirstChar 65 /LastChar 65 /Widths [0] /FontDescriptor {descriptor} 0 R >>");
     }
 
-    private static int CidFont(
+    internal static int CidFont(
         HandFile file, string name, int program, string entries, string descriptorEntries = "",
         string ordering = "Identity")
     {
@@ -581,7 +581,7 @@ public sealed class AppearanceFontDictionaryTests
             + $"/FontDescriptor {descriptor} 0 R {entries} >>");
     }
 
-    private static int Type0(HandFile file, string encoding, int cidFont) => file.Add(
+    internal static int Type0(HandFile file, string encoding, int cidFont) => file.Add(
         $"<< /Type /Font /Subtype /Type0 /BaseFont /DejaVuSans /Encoding {encoding} "
         + $"/DescendantFonts [{cidFont} 0 R] >>");
 
@@ -649,10 +649,10 @@ public sealed class AppearanceFontDictionaryTests
         return ms.ToArray();
     }
 
-    private static List<PreflightAssertion> Found(byte[] bytes, PdfConformance level)
+    internal static List<PreflightAssertion> Found(byte[] bytes, PdfConformance level)
         => [.. PdfPreflight.Validate(bytes, level).Assertions];
 
-    private static bool VeraPdfFails(byte[] bytes, (PdfConformance Level, string Id, string Clause, int Test) rule)
+    internal static bool VeraPdfFails(byte[] bytes, (PdfConformance Level, string Id, string Clause, int Test) rule)
     {
         var (profile, name) = rule.Level switch
         {

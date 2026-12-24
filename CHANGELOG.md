@@ -1389,6 +1389,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   skipped. The checks of glyphs and widths still read page content only, and no check reads
   rollover or down appearances. Files with such a fault in an appearance font now fail preflight.
 
+- **The glyph and CMap checks read annotation appearances (#952).** A .notdef reference, a glyph
+  the program lacks, a width that differs, a CID above 65535, a CMap whose `WMode` differs, and a
+  forbidden ToUnicode value are now reported where only a normal appearance holds the text or the
+  font. The finding names the page. A .notdef reference is also reported in text rendering mode 3 for
+  PDF/A-2 (6.2.11.8), which was skipped before.
+
 - **The PDF/UA-1 cmap check of 7.21.6-1 is asked of fonts used for rendering (#952).** A
   non-symbolic TrueType font with no non-symbolic cmap entry, whose glyphs are shown in rendering
   mode 3 only, such as a hidden OCR text layer, is no longer reported, on a page or in an appearance
