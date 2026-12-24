@@ -96,6 +96,19 @@ public sealed class ContentStreamUsageReadTests
         => Assert.Equal(
             ["F1:a"], Shows("BT /F1 12 Tf ET q BI /W 1 ID xEI BI /W 1 ID y EI Q BT (a) Tj ET"));
 
+    // Where an EI is passed over, no font from before the image is used after it.
+    [Theory]
+    [InlineData(
+        "BT /F1 12 Tf ET q BI /W 1 ID xEI Q BT /F2 12 Tf (\u0001\u0002) Tj ET\n"
+        + "q BI /W 1 ID y EI Q BT (b) Tj ET", "?:b")]
+    [InlineData("BT /F1 12 Tf ET BI /W 1 ID y EI/F2 12 Tf (\u0001\u0002) Tj\nBI /W 1 ID y EI BT (b) Tj ET", "?:b")]
+    [InlineData(
+        "q BI /W 1 ID y EI/F1 (\u0001) Tj\nBI /W 1 ID y EI Q BT /F2 12 Tf ET q BT /F1 12 Tf ET Q BT (b) Tj ET",
+        "F2:b")]
+    [InlineData("BT /F1 12 Tf ET q BI /W 1 ID x EI Q BT (b) Tj ET", "F1:b")]
+    public void AFontSavedBeforeAnImageWithAnEiPassedOverIsNotUsedAfterIt(string content, string last)
+        => Assert.Equal(last, Shows(content)[^1]);
+
     // Five samples A, E, I, 0Ah, 90h; samples that read as words; an unknown word after EI.
     [Theory]
     [InlineData("q BI /W 5 /H 1 /CS /G /BPC 8 ID AEI\n\u0090EI Q", 0)]

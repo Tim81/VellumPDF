@@ -779,7 +779,10 @@ internal static class ContentStreamUsage
 
         // Graphics-state stack for q/Q save-restore. Each entry is (fontResourceName, renderingMode,
         // fillCs, strokeCs, fontDoubtFrom). Default rendering mode = 0 (fill text), default font/CS = null.
-        var gsStack = new Stack<(string? Font, int Mode, string? FillCs, string? StrokeCs, int Doubt)>();
+        var gsStack = new Stack<(string? Font, int Mode, string? FillCs, string? StrokeCs, int Doubt, int Skips)>();
+        // How many inline images had an EI passed over. A font saved before the last of them, and
+        // one that a Q without a matching q would restore, is unknown.
+        var skips = 0;
         // Past this position the current font is unknown.
         var fontDoubtFrom = int.MaxValue;
         var currentFont = (string?)null;
@@ -1074,14 +1077,23 @@ internal static class ContentStreamUsage
                             case "q":
                                 // Save graphics state.
                                 gsStack.Push(
-                                    (currentFont, currentRenderingMode, currentFillCs, currentStrokeCs, fontDoubtFrom));
+                                    (currentFont, currentRenderingMode, currentFillCs, currentStrokeCs, fontDoubtFrom, skips));
                                 break;
 
                             case "Q":
                                 // Restore graphics state.
                                 if (gsStack.Count > 0)
-                                    (currentFont, currentRenderingMode, currentFillCs, currentStrokeCs, fontDoubtFrom) =
-                                        gsStack.Pop();
+                                {
+                                    (currentFont, currentRenderingMode, currentFillCs, currentStrokeCs, fontDoubtFrom,
+                                        var saved) = gsStack.Pop();
+                                    if (saved != skips)
+                                        currentFont = null;
+                                }
+                                else if (skips > 0)
+                                {
+                                    currentFont = null;
+                                }
+
                                 break;
 
                             case "Tj":
@@ -1234,7 +1246,14 @@ internal static class ContentStreamUsage
                                 simpleContentItems.Add(BuildSimpleContentItem(mcStack));
                                 arrayDepth = 0;
                                 tjStrings.Clear();
-                                fontDoubtFrom = Math.Min(fontDoubtFrom, SkipInlineImageData(lexer, content));
+                                fontDoubtFrom = Math.Min(
+                                    fontDoubtFrom, SkipInlineImageData(lexer, content, out var passedOver));
+                                if (passedOver)
+                                {
+                                    skips++;
+                                    currentFont = null;
+                                }
+
                                 // The end of inline image data is a guess.
                                 truncated = true;
                                 break;
@@ -1857,13 +1876,18 @@ internal static class ContentStreamUsage
     /// with a delimiter after it, ends the data where readable content follows.
     /// </summary>
     /// <returns>
-    /// A position past which the graphics state cannot be told for certain, or
-    /// <see cref="int.MaxValue"/>. It is the end of the <c>EI</c> taken where an <c>EI</c> without
-    /// white space before it was passed over. Otherwise, where the <c>EI</c> taken has no white space
-    /// before it, it is the next <c>EI</c>. After an end mark there is no such position.
+    /// Where the <c>EI</c> taken has no white space before it and follows no end mark, the position of
+    /// the next <c>EI</c>: past it the graphics state cannot be told for certain.
+    /// <see cref="int.MaxValue"/> otherwise.
     /// </returns>
     internal static int SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content)
+        => SkipInlineImageData(lexer, content, out _);
+
+    // passedOver: an EI was not taken as the end, so the bytes before the one taken may hold
+    // operators that were meant to be read.
+    private static int SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content, out bool passedOver)
     {
+        passedOver = false;
         var search = _inlineImageSearches.GetValue(lexer, _ => new InlineImageSearch());
         var filter = InlineImageFilter(content, search.DataStart, lexer.Position - 2);
 
@@ -1880,7 +1904,6 @@ internal static class ContentStreamUsage
             return int.MaxValue;
         }
 
-        var passed = false; // an EI without white space before it was not taken
         for (var i = start; (i = NextEndImage(content, i)) != int.MaxValue; i += 2)
         {
             var spacedBefore = i == 0 || IsWhitespace(content[i - 1]);
@@ -1888,13 +1911,10 @@ internal static class ContentStreamUsage
                 || ReadableContentFollows(content, i + 2))
             {
                 lexer.Seek(i + 2);
-                if (passed)
-                    return i + 2;
-
                 return spacedBefore ? int.MaxValue : RememberedEndImage(content, i + 2, search);
             }
 
-            passed |= !spacedBefore;
+            passedOver = true;
         }
 
         lexer.Seek(content.Length);
