@@ -735,7 +735,7 @@ public sealed partial class PdfDocument : IDisposable
 
     // Whether a rectangle misses the page box, or only touches it, with both as they are written. ISO 14289-1, 7.18.1
     // exempts an annotation outside the CropBox, and the Kernel writes no CropBox, so it is the MediaBox.
-    private static bool IsOffPage(PdfRectangle rect, PdfRectangle box)
+    internal static bool IsOffPage(PdfRectangle rect, PdfRectangle box)
     {
         static double Written(double value) =>
             double.IsFinite(value) ? double.Parse(PdfNumberFormat.FormatReal(value), CultureInfo.InvariantCulture) : value;

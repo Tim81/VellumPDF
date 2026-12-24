@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using VellumPdf.TestSupport;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
@@ -40,6 +41,21 @@ public sealed class TaggedLinkValueTests
         doc.Add(new ListElement { DefaultStyle = s(null), Caption = new Caption(Runs()) }.Add(new ListItem(Runs())));
         doc.Add(new NoteBlock().Add(new Paragraph(Runs())));
         doc.Add(new AnchoredBlock(150).Add(new Paragraph(Runs())));
+    }
+
+    private static void Cells(Document doc, Func<string?, TextStyle> s)
+    {
+        var table = new TableElement();
+        table.SetColumnWidths(100, 100);
+        table.AddHeaderRow().AddCell(new Cell([new("head ", s(null)), new("link", s(U))])).AddCell(new Cell("plain") { Style = s(null) });
+        for (var i = 0; i < 6; i++)
+        {
+            table.AddRow()
+                .AddCell(new Cell([new("see ", s(null)), new("a link that wraps over lines", s(U))]))
+                .AddCell(new Cell("a string cell that links") { Style = s(U) });
+        }
+
+        doc.Add(table);
     }
 
     [Fact]
@@ -203,10 +219,12 @@ public sealed class TaggedLinkValueTests
     [Theory]
     [InlineData("containers")]
     [InlineData("wrapped")]
+    [InlineData("cells")]
     public void VeraPdfAcceptsTheFileThatHoldsTheLinks_andQpdfAndPopplerReadIt(string fixture)
     {
         Action<Document, Func<string?, TextStyle>> build = fixture == "containers"
             ? Containers
+            : fixture == "cells" ? Cells
             : (d, s) => d.Add(new Paragraph([new("see ", s(null)), new(string.Join(' ', Enumerable.Repeat("word", 150)), s(U))])
             {
                 Alignment = HorizontalAlignment.Justify,

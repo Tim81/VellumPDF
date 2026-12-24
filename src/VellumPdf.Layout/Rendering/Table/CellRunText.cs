@@ -8,7 +8,7 @@ using VellumPdf.Layout.Elements;
 namespace VellumPdf.Layout.Rendering.Table;
 
 /// <summary>A stretch of one drawn line of a cell that is shown in one style.</summary>
-internal readonly record struct CellFragment(string Text, TextStyle Style);
+internal readonly record struct CellFragment(string Text, TextStyle Style, int Segment);
 
 /// <summary>
 /// The lines a run cell wraps into. Each entry of the list is the text of the line, which is what
@@ -191,6 +191,87 @@ internal sealed class CellRunText
         if (_anchored is not null) lines.Ranges = ranges;
         return lines;
     }
+
+    /// <summary>
+    /// The link each stretch of runs belongs to, by <see cref="CellFragment.Segment"/>, or null when
+    /// no run links. One link is consecutive linked text with one target, read as in
+    /// <c>ParagraphRenderer.DescribeLinks</c>: white space and text of no width between two parts
+    /// of it stay inside it. Linked text that is only spaces is no link.
+    /// </summary>
+    internal LinkSpan?[]? Links(bool honourBreaks)
+    {
+        LinkSpan?[]? links = null;
+        var open = (Link: (LinkSpan?)null, First: 0, Last: 0);
+        for (var seg = 0; seg < _styles.Length; seg++)
+        {
+            var style = _styles[seg];
+            if (ParagraphRenderer.IsLinked(style))
+            {
+                if (open.Link is null || !open.Link.HasTargetOf(style))
+                {
+                    Close();
+                    open = (new LinkSpan(style.LinkUri, style.LinkAnchor), seg, seg);
+                }
+
+                open.Last = seg;
+            }
+            else if (open.Link is not null && SegmentText(seg) is var text && !string.IsNullOrWhiteSpace(text)
+                && HasWidth(style, text))
+            {
+                Close();
+            }
+        }
+
+        Close();
+        return links;
+
+        void Close()
+        {
+            if (open.Link is not { } link) return;
+            open.Link = null;
+            var end = open.Last + 1 < _starts.Length ? _starts[open.Last + 1] : Text.Length;
+            var text = Text[_starts[open.First]..end];
+            if (!honourBreaks) text = LayoutText.RemoveControlSpaces(text);
+            if (text.All(LayoutText.IsWordSeparator)) return;
+
+            if (Replaces) text = AsRead(open.First, open.Last, honourBreaks);
+            link.Contents = LinkDescription.Of(text, link.Target);
+            links ??= new LinkSpan?[_styles.Length];
+            Array.Fill(links, link, open.First, open.Last - open.First + 1);
+        }
+    }
+
+    // Measured without registering: this is the text as written, which the wrap did not measure, so a
+    // break or a tab in it would otherwise add a glyph to the subset that nothing draws.
+    private static bool HasWidth(TextStyle style, string text)
+    {
+        var before = FontReference.MeasuringWithoutRegistering;
+        FontReference.MeasuringWithoutRegistering = true;
+        try
+        {
+            return style.MeasureString(text) > 0;
+        }
+        finally
+        {
+            FontReference.MeasuringWithoutRegistering = before;
+        }
+    }
+
+    // The text of the runs first..last as a paragraph's link reads it, replacements included.
+    private string AsRead(int first, int last, bool honourBreaks)
+    {
+        var runs = new TextRun[last - first + 1];
+        for (var seg = first; seg <= last; seg++)
+        {
+            var text = SegmentText(seg);
+            runs[seg - first] = new TextRun(honourBreaks ? text : LayoutText.RemoveControlSpaces(text), _styles[seg]);
+        }
+
+        return ParagraphRenderer.AsDescribed(runs);
+    }
+
+    private string SegmentText(int seg) =>
+        Text[_starts[seg]..(seg + 1 < _starts.Length ? _starts[seg + 1] : Text.Length)];
 
     /// <summary>True when a run of the cell holds an anchor.</summary>
     internal bool HasAnchors => _anchored is not null;
@@ -467,7 +548,7 @@ internal sealed class CellRunText
             var stop = Math.Min(end, segEnd);
             var piece = d.Substring(start, stop - start);
             if (removeControlSpaces) piece = LayoutText.RemoveControlSpaces(piece);
-            if (piece.Length > 0) found.Add(new CellFragment(piece, _styles[seg]));
+            if (piece.Length > 0) found.Add(new CellFragment(piece, _styles[seg], seg));
             start = stop;
             seg++;
         }

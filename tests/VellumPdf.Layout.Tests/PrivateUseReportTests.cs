@@ -21,7 +21,8 @@ public sealed class PrivateUseReportTests
     private const string Text = "A\uF000B";
 
     public static TheoryData<string> Places =>
-        ["paragraph", "heading", "list item", "cell of a string", "cell of runs", "header", "zone", "note block"];
+        ["paragraph", "heading", "list item", "cell of a string", "cell of runs", "linked cell of a string",
+            "linked cell of runs", "header", "zone", "note block"];
 
     private static Document Build(PdfConformance claim, string place, bool replaced = false, bool strict = false)
     {
@@ -54,6 +55,16 @@ public sealed class PrivateUseReportTests
                 runs.AddRow().AddCell(new Cell([run]));
                 doc.Add(runs);
                 break;
+            case "linked cell of a string":
+                var linkedStrings = new TableElement();
+                linkedStrings.AddRow().AddCell(new Cell(Text) { Style = Linked(style) });
+                doc.Add(linkedStrings);
+                break;
+            case "linked cell of runs":
+                var linkedRuns = new TableElement();
+                linkedRuns.AddRow().AddCell(new Cell([new TextRun(Text, Linked(style))]));
+                doc.Add(linkedRuns);
+                break;
             case "header":
                 doc.Header = new RunningBand(Text, style);
                 doc.Add(new Paragraph("body", style));
@@ -71,6 +82,9 @@ public sealed class PrivateUseReportTests
 
         return doc;
     }
+
+    private static TextStyle Linked(TextStyle style) =>
+        new() { FontRef = style.FontRef, FontSize = style.FontSize, LinkUri = "https://example.com/" };
 
     [Theory]
     [MemberData(nameof(Places))]
@@ -117,6 +131,20 @@ public sealed class PrivateUseReportTests
 
         Save(doc);
 
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.PrivateUseWithoutActualText);
+    }
+
+    // Under PDF/UA-1 a cell's link is tagged and its text is drawn stretch by stretch, a path of its own.
+    [Theory]
+    [InlineData("linked cell of a string")]
+    [InlineData("linked cell of runs")]
+    public void ATaggedCellLink_reportsNothingOfItUnderPdfUA1(string place)
+    {
+        using var doc = Build(PdfConformance.PdfUA1, place);
+
+        var bytes = Save(doc);
+
+        Assert.Single(new TaggedLinkSupport(bytes).LinkElements());
         Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.PrivateUseWithoutActualText);
     }
 
