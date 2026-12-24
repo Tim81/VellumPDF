@@ -54,6 +54,8 @@ public sealed partial class PdfCanvas
     private string? _longestTag;
     // What a PDF/A save judges in the content written so far (ISO 19005-2, 6.1.13).
     private ContentLimits _limits;
+    // Where the shown strings over 32,767 bytes are divided when the document claims PDF/A.
+    private List<TextSplit>? _splits;
     private int _qDepth;
     private int _mcidCounter;
 
@@ -822,6 +824,8 @@ public sealed partial class PdfCanvas
     /// those are. A PDF/A-2 or PDF/UA-1 file must not reference glyph 0 (ISO 19005-2, 6.2.11.8; ISO
     /// 14289-1, 7.21.8). <b>Do not pass</b> glyph 0 for either claim; the save accepts it, and a
     /// validator then reports the file.
+    /// <para>A file with a PDF/A-2 claim holds a shown string over 32,767 bytes as several <c>Tj</c> operators (ISO
+    /// 19005-2, 6.1.13), except in content bytes a caller sets (<see cref="Document.PdfPage.ContentBytes"/>).</para>
     /// </remarks>
     public PdfCanvas ShowGlyphs(ReadOnlySpan<ushort> glyphIds)
     {
@@ -855,8 +859,12 @@ public sealed partial class PdfCanvas
     private void WriteGlyphs(ReadOnlySpan<ushort> glyphIds)
     {
         _ops.WriteByte((byte)'<');
-        foreach (var gid in glyphIds)
+        const int GlyphsInString = PdfALimits.MaxStringBytes / 2;
+        for (var i = 0; i < glyphIds.Length; i++)
         {
+            var gid = glyphIds[i];
+            if (i > 0 && i % GlyphsInString == 0)
+                (_splits ??= []).Add(new TextSplit((int)_ops.Position, Hex: true));
             _ops.WriteByte(HexNibble(gid >> 12));
             _ops.WriteByte(HexNibble((gid >> 8) & 0xF));
             _ops.WriteByte(HexNibble((gid >> 4) & 0xF));
@@ -910,6 +918,8 @@ public sealed partial class PdfCanvas
     /// one. <see cref="Fonts.Standard14Metrics"/> measures them the same way, so the width measured
     /// for a string is the width drawn.
     /// <para><b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no text to write).</para>
+    /// <para>A file with a PDF/A-2 claim holds a shown string over 32,767 bytes as several <c>Tj</c> operators (ISO
+    /// 19005-2, 6.1.13), except in content bytes a caller sets (<see cref="Document.PdfPage.ContentBytes"/>).</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public PdfCanvas ShowText(string text)
@@ -949,7 +959,7 @@ public sealed partial class PdfCanvas
                 _textEncodingWarnings.Add(new TextEncodingWarning(Rune.ReplacementChar));
             }
         }
-        WritePdfString(bytes);
+        WriteShownString(bytes);
         _ops.Write(" Tj\n"u8);
         return this;
     }
@@ -1053,7 +1063,8 @@ public sealed partial class PdfCanvas
     {
         foreach (var (name, font) in _usedFonts)
             _page.RegisterStandard14FontUsage(name, font);
-        _page.SetContent(_ops.ToArray(), _notdef?.Snapshot(), _longestTag, _extremes, _limits);
+        _page.SetContent(
+            _ops.ToArray(), _notdef?.Snapshot(), _longestTag, _extremes, _limits with { Splits = _splits?.ToArray() });
     }
 
     // ── Private helpers ─────────────────────────────────────────────────────
@@ -1165,23 +1176,41 @@ public sealed partial class PdfCanvas
         }
     }
 
-    private void WritePdfString(byte[] bytes) => WritePdfString(_ops, bytes);
-
     private static void WritePdfString(MemoryStream target, byte[] bytes)
     {
         target.WriteByte((byte)'(');
         foreach (var b in bytes)
-        {
-            switch (b)
-            {
-                case (byte)'(': target.WriteByte((byte)'\\'); target.WriteByte((byte)'('); break;
-                case (byte)')': target.WriteByte((byte)'\\'); target.WriteByte((byte)')'); break;
-                case (byte)'\\': target.WriteByte((byte)'\\'); target.WriteByte((byte)'\\'); break;
-                case 0x0A: target.WriteByte((byte)'\\'); target.WriteByte((byte)'n'); break;
-                case 0x0D: target.WriteByte((byte)'\\'); target.WriteByte((byte)'r'); break;
-                default: target.WriteByte(b); break;
-            }
-        }
+            WriteEscapedByte(target, b);
         target.WriteByte((byte)')');
+    }
+
+    private static void WriteEscapedByte(MemoryStream target, byte b)
+    {
+        switch (b)
+        {
+            case (byte)'(': target.WriteByte((byte)'\\'); target.WriteByte((byte)'('); break;
+            case (byte)')': target.WriteByte((byte)'\\'); target.WriteByte((byte)')'); break;
+            case (byte)'\\': target.WriteByte((byte)'\\'); target.WriteByte((byte)'\\'); break;
+            case 0x0A: target.WriteByte((byte)'\\'); target.WriteByte((byte)'n'); break;
+            case 0x0D: target.WriteByte((byte)'\\'); target.WriteByte((byte)'r'); break;
+            default: target.WriteByte(b); break;
+        }
+    }
+
+    // WritePdfString for a shown string, noting where one over 32,767 bytes can be divided. A part is an even
+    // number of bytes, so that two-byte codes written through ShowText stay whole.
+    private void WriteShownString(byte[] bytes)
+    {
+        const int Part = PdfALimits.MaxStringBytes - 1;
+        var divide = bytes.Length > PdfALimits.MaxStringBytes;
+        _ops.WriteByte((byte)'(');
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            if (divide && i > 0 && i % Part == 0)
+                (_splits ??= []).Add(new TextSplit((int)_ops.Position, Hex: false));
+            WriteEscapedByte(_ops, bytes[i]);
+        }
+
+        _ops.WriteByte((byte)')');
     }
 }

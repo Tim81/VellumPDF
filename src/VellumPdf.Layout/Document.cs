@@ -146,6 +146,8 @@ public sealed class Document : IDisposable
     /// tag, under PDF/A-2a or PDF/UA-1),
     /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> (a font a page uses that states
     /// Restricted License or bitmap-only embedding, under a claim),
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> (a private-use character drawn
+    /// with no replacement text under PDF/A-2a),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
@@ -175,8 +177,9 @@ public sealed class Document : IDisposable
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
     /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
-    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item and the font name of a
-    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item, each cut after 40.</para>
+    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item, the font name of a
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item and the drawn string of a
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> item, each cut after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -370,6 +373,10 @@ public sealed class Document : IDisposable
     /// warning that <see cref="StrictDiagnostics"/> saves; text extraction returns the value
     /// written. <b>Do not pass</b> U+FEFF, which is also a byte order mark, to such a
     /// document.</para>
+    /// <para>Under PDF/A-2a a private-use character that Layout draws in an embedded font that has
+    /// a glyph for it, with no <see cref="Elements.TextRun.ActualText"/>, is listed as
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>, an error that
+    /// <see cref="StrictDiagnostics"/> refuses.</para>
     /// <para>A style with <see cref="TextStyle.FallbackFonts"/> is refused rather than reported:
     /// under a claim the save throws for a Standard 14 primary font, a character no font of the
     /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and, under
@@ -393,6 +400,9 @@ public sealed class Document : IDisposable
     /// that breaks ISO 14289-1, 7.4.2 (<see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>)
     /// and a <c>Language</c> that is not a language tag (<see cref="LayoutDiagnosticCode.LanguageNotATag"/>,
     /// also under <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/>).
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is
@@ -446,7 +456,12 @@ public sealed class Document : IDisposable
     /// refuses them. See <see cref="PdfDocument.Language"/>.</para>
     /// <para>Do not pass a value that is not a language tag, a lone surrogate, U+FFFE, U+FFFF or
     /// such a control code. A later major version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// property, before any layout, when <see cref="StrictDiagnostics"/> is set and the document claims
@@ -971,6 +986,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetDefaultFont(TextStyle style) { _defaultStyle = style; return this; }
 
@@ -1011,6 +1029,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetHeader(string template, TextStyle? style = null, HorizontalAlignment alignment = HorizontalAlignment.Center)
     {
@@ -1055,6 +1076,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetFooter(string template, TextStyle? style = null, HorizontalAlignment alignment = HorizontalAlignment.Center)
     {
@@ -1676,6 +1700,9 @@ public sealed class Document : IDisposable
     /// Helvetica or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document Add(string text, TextStyle? style = null)
         => Add(new Paragraph(text, style ?? _defaultStyle));
@@ -1691,6 +1718,14 @@ public sealed class Document : IDisposable
     /// never gets smaller reaches that limit; <see cref="IRenderer.Layout"/> has the rule. The save
     /// then throws <see cref="InvalidOperationException"/> naming the limit. Split a long element
     /// yourself.
+    /// <para><b>A very long text can be split into words as 2.3.3 split it.</b> A paragraph, heading
+    /// or list that you add to the document, and that would be refused at the limit, is placed with
+    /// a word also ending at U+202F, at U+2007 and at the end of a run, and a space is drawn at each,
+    /// where it then stays within the limit. <b>Do not</b> rely on it: 3.0 splits every text one way
+    /// (#688). Split a long text yourself. A paragraph or list that a renderer of yours lays out, a
+    /// <see cref="ParagraphRenderer"/> with a start line other than 0 and a
+    /// <see cref="ListRenderer"/> with a start item other than 0 always get this version's split, and
+    /// so can be refused where 2.3.3 saved them. So does a piece that a <c>Layout</c> returned.</para>
     /// <para>A <see cref="ListRenderer"/> that a renderer of yours lays out is laid out as it was
     /// before the fixes of #476 and #685, whatever context your renderer passes it, and so is every
     /// list of a document that holds a renderer of yours; see
@@ -1802,7 +1837,12 @@ public sealed class Document : IDisposable
     /// UTF-16 surrogate in either is not a character and is written as U+FFFD.</para>
     /// <para>Do not pass bytes that are not an ICC profile, a count that does not match it, or a
     /// lone surrogate. A later major version will refuse all three.</para>
+    /// <para><b>Under a PDF/A-2 claim an identifier or <paramref name="info"/> over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for either string over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="iccProfile"/> is null or empty.
     /// </exception>
@@ -1833,7 +1873,12 @@ public sealed class Document : IDisposable
     /// <see cref="PdfConformance.None"/>. The identifier is written as a text string,
     /// as on <see cref="SetPdfAOutputIntent"/>: a lone UTF-16 surrogate is written as U+FFFD, and
     /// version 3.0 will refuse it.
+    /// <para><b>Under a PDF/A-2 claim an identifier over 32,767 bytes as written is refused by the save</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the identifier over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="outputConditionIdentifier"/> is <see langword="null"/>.
     /// </exception>

@@ -35,11 +35,16 @@ public sealed class Heading
     /// <see cref="TextRun.ActualText"/> gives the bookmark, and a band's <c>{chapter}</c>, that
     /// value in place of its text; this property keeps the text.</para>
     /// <para><b>An unpaired surrogate in a Standard 14 font gives the outline title U+FFFD.</b> The
-    /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
+    /// title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
     /// be part of, and the save succeeds, unless a running band prints the title in an embedded
     /// font, as below. In an embedded font the save throws, as below. <b>Do not pass</b> one:
     /// version 3.0 will refuse it in both.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from this text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, when the text holds an unpaired surrogate and is measured in an embedded
@@ -144,7 +149,7 @@ public sealed class Heading
     /// Null means use <see cref="Text"/>, with the <see cref="TextRun.ActualText"/> of a run that
     /// has one in place of its text. Empty is an empty bookmark title.
     /// <para><b>An unpaired surrogate in the outline is written as U+FFFD.</b> The title is a
-    /// UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
+    /// text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
     /// <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it. A heading
     /// whose <see cref="Text"/> holds one is a different case, which <see cref="Text"/> describes: in
     /// an embedded font the save throws, and in a Standard 14 font it succeeds and, when this
@@ -165,7 +170,12 @@ public sealed class Heading
     /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
     /// set here is used as given, without the number. A <see cref="TableOfContents"/> line prints the
     /// number before either, so <b>do not put the number in this property</b>.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title, from this property or from the text, over 32,767 bytes as
+    /// written is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, as described above.
@@ -339,7 +349,13 @@ public sealed class Heading
     /// writes U+FFFD in its place.</para>
     /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
     /// version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// property, before any layout, when <see cref="Document.StrictDiagnostics"/> is set, the document claims
@@ -363,7 +379,12 @@ public sealed class Heading
     /// style out</b> of an element in a PDF/A or PDF/UA document; give it a style with an embedded
     /// font. A later major version refuses an element that falls back to Helvetica under either
     /// claim.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from the text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from here, under a PDF/A-2 claim, for
+    /// the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> is <see langword="null"/>.
     /// </exception>
@@ -375,6 +396,9 @@ public sealed class Heading
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from here, before any layout, when the document numbers the
@@ -421,7 +445,12 @@ public sealed class Heading
     /// <para>A tagged document gets one <c>Hn</c> structure element, and <see cref="Language"/>
     /// applies to all of the heading. <b>Per-run language is not written.</b> Do not build a
     /// heading from runs in other languages expecting each to be marked as such.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from the text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from here, under a PDF/A-2 claim, for
+    /// the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="runs"/> is <see langword="null"/> or contains <see langword="null"/>.
     /// </exception>
