@@ -67,6 +67,10 @@ public sealed class PdfPage
     /// even when the bytes set are ones a canvas wrote. A font name given to
     /// <see cref="Canvas.PdfCanvas.SetFont"/> stays among the page's resources and is still
     /// checked.</para>
+    /// <para>Setting it leaves the page's graphics states and shadings as they are, so a name such as
+    /// <c>GS1</c> or <c>Sh1</c> in bytes set here stands for the value of the canvas finished last on the
+    /// page, where that canvas used the name. <b>Do not pass</b> bytes joined from two canvases: every
+    /// canvas numbers these names from 1, so both parts are then drawn with one canvas's values.</para>
     /// </remarks>
     public byte[]? ContentBytes
     {

@@ -449,13 +449,13 @@ public sealed partial class ConformanceAuditG5Tests
     private const string FinishAdvice =
         " Name the PdfFontResource differently. This call changed nothing.";
 
-    private static Scan.PDict FontBehind(byte[] pdf, string written)
+    private static Scan.PDict ResourceBehind(byte[] pdf, string category, string written)
     {
         var parsed = Scan.Parse(pdf);
         var page = AllDictionaries(parsed).Single(d => d["Type"] is Scan.PName { Raw: "Page" });
         var resources = (Scan.PDict)parsed.Resolve(page["Resources"])!;
-        var fonts = (Scan.PDict)parsed.Resolve(resources["Font"])!;
-        return (Scan.PDict)parsed.Resolve(fonts[written])!;
+        var entries = (Scan.PDict)parsed.Resolve(resources[category])!;
+        return (Scan.PDict)parsed.Resolve(entries[written])!;
     }
 
     private sealed class ShowsOwnFontName(string fontName) : IRenderer
@@ -535,12 +535,17 @@ public sealed partial class ConformanceAuditG5Tests
     {
         using var doc = NewNameDocument(PdfConformance.None);
         var page = doc.AddPage();
-        CanvasShowing(page, "F\u6F22", "one").Finish();
+        var first = CanvasShowing(page, "F\u6F22", "one");
+        first.SetFillAlpha(0.5);
+        first.Finish();
         var second = CanvasShowing(page, "F\u5B57", "two");
+        second.SetFillAlpha(0.2);
         Assert.Throws<InvalidOperationException>(second.Finish);
 
+        var pdf = SaveKeepingDocument(doc);
         // The resource key and the use in the content.
-        Assert.Equal(2, NameTokens(SaveKeepingDocument(doc), "F?"));
+        Assert.Equal(2, NameTokens(pdf, "F?"));
+        Assert.Equal("0.5", ((Scan.PNum)ResourceBehind(pdf, "ExtGState", "GS1")["ca"]!).Raw);
     }
 
     [Fact]
@@ -580,7 +585,7 @@ public sealed partial class ConformanceAuditG5Tests
 
         var pdf = SaveKeepingDocument(doc);
         Assert.Equal(2, NameTokens(pdf, "F?"));
-        Assert.Equal("Courier", ((Scan.PName)FontBehind(pdf, "F?")["BaseFont"]!).Raw);
+        Assert.Equal("Courier", ((Scan.PName)ResourceBehind(pdf, "Font", "F?")["BaseFont"]!).Raw);
     }
 
     [Fact]
@@ -640,7 +645,7 @@ public sealed partial class ConformanceAuditG5Tests
         doc.RegisterEmbeddedFontUsage(page, doc.UseTrueTypeFont(DejaVu));
 
         // The embedded font takes the Standard-14 font's place behind the name.
-        Assert.Equal("Type0", ((Scan.PName)FontBehind(SaveKeepingDocument(doc), "TT1")["Subtype"]!).Raw);
+        Assert.Equal("Type0", ((Scan.PName)ResourceBehind(SaveKeepingDocument(doc), "Font", "TT1")["Subtype"]!).Raw);
     }
 
     [Fact]

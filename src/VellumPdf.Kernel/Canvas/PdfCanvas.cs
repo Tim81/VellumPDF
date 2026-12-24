@@ -1058,7 +1058,9 @@ public sealed partial class PdfCanvas
     /// the snapshot until <c>Finish</c> runs again.
     /// <para>The graphics states and shadings the content names are this canvas's own, as the content is.
     /// Every canvas numbers them from 1. After a canvas has been finished on a page, another canvas drawn
-    /// there replaces none of the page's graphics states and shadings until it is finished itself.</para>
+    /// there replaces none of the page's graphics states and shadings until it is finished itself. The names
+    /// an unfinished or refused canvas adds stay on the page, and under a PDF/A claim a number over the limit
+    /// under one of them still refuses the save.</para>
     /// <para><b>A canvas with a font resource name that is written as the same bytes as a different font
     /// name the page already holds is refused</b> with <see cref="InvalidOperationException"/>, and the
     /// call changes nothing. The page holds the names of every canvas finished on it, replaced content

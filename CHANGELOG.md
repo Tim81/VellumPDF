@@ -1645,7 +1645,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on the page as they were drawn. A second canvas on a page replaced the first one's entries, also
   when the first canvas was finished last or the second never, so the kept content was drawn with the
   other canvas's values. The names in the kept content now stand for its own canvas's values. A page
-  with one canvas is written as before.
+  with one canvas is written as before. Under a PDF/A claim the save judges the values the page now
+  holds: it can accept a page it refused, where the number over the limit came from a canvas that was
+  not finished, and refuse one it accepted, where another canvas's entry used to replace that number.
 
 - **Two font names of one page that are written as the same bytes are refused (#856).** `PdfPage`
   merges the font names of all its canvases and of its embedded fonts, and only the names of one

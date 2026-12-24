@@ -21,10 +21,14 @@ public sealed class CanvasStateNameTests
         return canvas;
     }
 
-    private static PdfCanvas WithGradient(PdfPage page, double width)
+    // The size is the end of the axis of an axial gradient, and the outer radius of a radial one.
+    private static PdfCanvas WithGradient(PdfPage page, bool radial, double size)
     {
         var canvas = new PdfCanvas(page);
-        canvas.PaintAxialGradient(0, 0, width, 0, KernelColor.Black, KernelColor.White);
+        if (radial)
+            canvas.PaintRadialGradient(0, 0, 0, 0, 0, size, KernelColor.Black, KernelColor.White);
+        else
+            canvas.PaintAxialGradient(0, 0, size, 0, KernelColor.Black, KernelColor.White);
         return canvas;
     }
 
@@ -42,8 +46,8 @@ public sealed class CanvasStateNameTests
 
     private static string FillAlpha(PdfDocument doc, string name) => ((Scan.PNum)Resource(doc, "ExtGState", name)["ca"]!).Raw;
 
-    private static string GradientEnd(PdfDocument doc, string name) =>
-        ((Scan.PNum)((List<object?>)Resource(doc, "Shading", name)["Coords"]!)[2]!).Raw;
+    private static string GradientSize(PdfDocument doc, bool radial, string name) =>
+        ((Scan.PNum)((List<object?>)Resource(doc, "Shading", name)["Coords"]!)[radial ? 5 : 2]!).Raw;
 
     [Fact]
     public void Finish_FirstCanvasFinishedLast_KeepsItsOwnState()
@@ -119,34 +123,37 @@ public sealed class CanvasStateNameTests
         canvas.Finish();
 
         canvas.SetFillAlpha(0.2);
-        canvas.Finish();
 
         Assert.Equal("0.2", FillAlpha(doc, "GS2"));
     }
 
-    [Fact]
-    public void PaintAxialGradient_SecondCanvasNeverFinished_LeavesTheFirstOnesShading()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PaintGradient_SecondCanvasNeverFinished_LeavesTheFirstOnesShading(bool radial)
     {
         using var doc = new PdfDocument();
         var page = doc.AddPage();
-        WithGradient(page, 100).Finish();
+        WithGradient(page, radial, 100).Finish();
 
-        WithGradient(page, 200);
+        WithGradient(page, radial, 200);
 
-        Assert.Equal("100", GradientEnd(doc, "Sh1"));
+        Assert.Equal("100", GradientSize(doc, radial, "Sh1"));
     }
 
-    [Fact]
-    public void PaintAxialGradient_FirstCanvasFinishedLast_KeepsItsOwnShading()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PaintGradient_FirstCanvasFinishedLast_KeepsItsOwnShading(bool radial)
     {
         using var doc = new PdfDocument();
         var page = doc.AddPage();
-        var first = WithGradient(page, 100);
-        var second = WithGradient(page, 200);
+        var first = WithGradient(page, radial, 100);
+        var second = WithGradient(page, radial, 200);
 
         second.Finish();
         first.Finish();
 
-        Assert.Equal("100", GradientEnd(doc, "Sh1"));
+        Assert.Equal("100", GradientSize(doc, radial, "Sh1"));
     }
 }
