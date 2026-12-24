@@ -480,7 +480,12 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// or <see cref="CaptionCounter.TextSeparator"/>. It is fixed before any layout and does not change
     /// with the pagination. It links to the anchor as <see cref="PageReference(string, TextStyle)"/>
     /// does, in <paramref name="style"/> with the link added; it is a link under PDF/A and without a
-    /// claim. A caption has no language, so the label takes the document's.
+    /// claim. A caption has no language, so the counter's word is in the document's. In a tagged
+    /// document, where the element that holds the label has another language and the label prints
+    /// that word, the label declares the document's: on a <c>Span</c> sequence, or under PDF/UA-1 on
+    /// a <c>Link</c> that holds nothing else (ISO 14289-1, 7.2). A label of numbers alone declares
+    /// nothing, and neither does a label when <see cref="Document.Language"/> is not set or is not a
+    /// language tag by RFC 5646.
     /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
     /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
     /// the run, except as the next paragraph says:</b> an anchor that starts with

@@ -1268,20 +1268,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or a `LinkUri` that is not blank, or remove it. Such a link that lies
   wholly outside the page is exempt (ISO 14289-1, 7.18.1), and one that only touches its edge counts as outside; it saves as
   an untagged annotation. A run of only spaces, no-break spaces aside, is no link and is not refused.
-  A `Link` takes the `Language` of its element, or of its cell, which veraPDF 7.2-24 asks for when
-  the document sets no `Language`. The report of a missing language (604) counts a text that is only
-  a page, heading or caption reference.
+  A `Link` takes the `Language` of its element, or of its cell, except one that holds only a title
+  label or a caption's counter word (#957); veraPDF 7.2-24 asks for a language on a `Link` when the
+  document sets no `Language`. The report of a missing language (604) counts a text that is only a page, heading or caption reference, unless it
+  is a title label whose heading has a well-formed `Language` (#957).
   Running bands, the table of contents and the index are unchanged; the next entry says what happens to
   the links this one does not tag. Files under no claim and under PDF/A keep their bytes.
-- **A heading title that a reference shows is declared in its own language (#957; ISO 14289-1, 7.2).**
-  In a tagged document the label of a `TextRun.HeadingReference` with the title is in the heading's
-  `Language`, or in the document's when the heading has none. Where the element that holds the label
-  has another language, the label declares its own, on a `Span` sequence, or under PDF/UA-1 on a
-  `Link` that holds only the label. A value that is not a language tag by RFC 5646 is not declared. A
-  word cut over lines that runs from the label into a link of your own to the same heading gets no
-  `ActualText` when their languages differ. **Attention:** such a label changes the file against
-  2.4.0-preview.1. No stable release has `HeadingReference`. A file in which neither a heading nor an
-  element round a title reference has a `Language` keeps its bytes.
 - **Under PDF/UA-1, a save refuses a link annotation that no `Link` element references (#745).**
   **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
   before anything is written, for a link that does not meet ISO 14289-1, 7.18.5, where 2.3.4 wrote the
@@ -1295,6 +1287,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   it now adds a `Link` element at the root of the structure tree and writes the URI, cleaned, as the
   annotation's `/Contents`. That element comes before one the renderer registers afterwards. A blank
   URI leaves no description and is refused.
+- **The words a reference shows are declared in their own language (#957; ISO 14289-1, 7.2).** In a
+  tagged document the label of a `TextRun.HeadingReference` with the title is in the heading's
+  `Language`, or in the document's when the heading has none, and the label of a
+  `TextRun.CaptionReference` that prints the counter's word is in the document's. Where the element
+  that holds the label has another language, the label declares its own, on a `Span` sequence, or
+  under PDF/UA-1 on a `Link` that holds only the label. A label of numbers alone declares nothing,
+  and a value that is not a language tag by RFC 5646 is not declared. A word cut over lines that runs
+  from the label into a link of your own with the same target gets no `ActualText` when their
+  languages differ. **Attention:** such a label changes the file against 2.4.0-preview.1. No stable
+  release has `HeadingReference` or `CaptionReference`. A file in which no heading and no element
+  round such a reference has a `Language` keeps its bytes.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
   runner, builds the whole solution, tests its own framework and applies the oracle invocation
   floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and

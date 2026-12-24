@@ -6,15 +6,16 @@ using VellumPdf.Layout.Core;
 
 namespace VellumPdf.Layout.Rendering;
 
-// The language of a heading title that a reference shows (#957; ISO 14289-1, 7.2).
+// The language of the words that a reference shows, a heading title or a counter's word
+// (#957; ISO 14289-1, 7.2).
 internal static class LabelLanguages
 {
     /// <summary>
-    /// The language to declare round a label with a title, or null when none is.
+    /// The language to declare round a label, or null when none is.
     /// <paramref name="title"/> is <see cref="TextStyle.LabelLanguage"/> and
     /// <paramref name="holder"/> the language of the element that holds the label. Each falls back to
     /// the document's when it is null or white space. None is declared in an untagged context, for a
-    /// label without a title, for a language that is the holder's, or for one that is unknown or is
+    /// label of numbers alone, for a language that is the holder's, or for one that is unknown or is
     /// no tag the canvas writes.
     /// </summary>
     internal static string? Declared(string? title, string? holder, DrawContext ctx)

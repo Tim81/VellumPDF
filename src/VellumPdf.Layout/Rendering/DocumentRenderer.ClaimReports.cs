@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Globalization;
+using VellumPdf.Core;
 using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
@@ -143,6 +144,11 @@ public sealed partial class DocumentRenderer
     // creates; a renderer of the caller's is not read.
     private (LayoutElementKind Kind, int? Index, string What)? FirstUndeclaredText()
     {
+        _titlesWithALanguage = [.. _renderers.OfType<HeadingRenderer>()
+            .Select(h => h.Element)
+            .Where(h => h.Anchor is not null && h.Language?.Trim() is { Length: > 0 } tag && Rfc5646.IsWellFormed(tag))
+            .Select(h => h.Anchor!)];
+
         for (var i = 0; i < _renderers.Count; i++)
         {
             if (UndeclaredTextOf(_renderers[i]) is { } what)
@@ -165,9 +171,14 @@ public sealed partial class DocumentRenderer
 
     private static bool Has(string? text) => !string.IsNullOrWhiteSpace(text);
 
-    // A reference run has no text before the layout and prints a label all the same.
-    private static bool HasText(string text, IReadOnlyList<TextRun> runs) =>
-        Has(text) || runs.Any(r => r is { IsReference: true });
+    // The anchors of the headings whose title a reference declares in the heading's language (#957).
+    private HashSet<string> _titlesWithALanguage = [];
+
+    // A reference run has no text before the layout and prints a label all the same. A label with the
+    // title of a heading that has a language is not text without one.
+    private bool HasText(string text, IReadOnlyList<TextRun> runs) =>
+        Has(text) || runs.Any(r => r is { IsReference: true }
+            && !(r.IncludesTitle && _titlesWithALanguage.Contains(r.ReferenceAnchor!)));
 
     private static bool Declares(string? language) => !string.IsNullOrWhiteSpace(language);
 
@@ -202,7 +213,7 @@ public sealed partial class DocumentRenderer
 
     // An artifact block writes no structure element, so its paragraphs carry no /Lang whatever they
     // declare, and its text is still text to veraPDF; an image in it is an artifact with no text.
-    private static bool AnchoredBlockHoldsUndeclaredText(AnchoredBlock block) => block.Content.Any(c => c switch
+    private bool AnchoredBlockHoldsUndeclaredText(AnchoredBlock block) => block.Content.Any(c => c switch
     {
         Paragraph p => HasText(p.Text, p.Runs) && (block.IsArtifact || !Declares(p.Language)),
         LayoutImage => !block.IsArtifact,
@@ -244,7 +255,7 @@ public sealed partial class DocumentRenderer
         return false;
     }
 
-    private static bool TableHoldsUndeclaredText(TableElement table)
+    private bool TableHoldsUndeclaredText(TableElement table)
     {
         if (table.Caption is { } caption && HasText(caption.Text, caption.Runs)) return true;
         foreach (var row in table.Rows)

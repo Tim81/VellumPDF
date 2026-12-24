@@ -251,8 +251,10 @@ internal sealed class CellRunText
 
             if (Replaces) text = AsRead(open.First, open.Last, honourBreaks);
             link.Contents = LinkDescription.Of(text, link.Target);
+            // Only linked text counts, as for a paragraph's link.
             for (var seg = open.First; seg <= open.Last; seg++)
-                link.Read(_styles[seg], SegmentText(seg));
+                if (ParagraphRenderer.IsLinked(_styles[seg]))
+                    link.Read(_styles[seg], SegmentText(seg));
             links ??= new LinkSpan?[_styles.Length];
             Array.Fill(links, link, open.First, open.Last - open.First + 1);
         }

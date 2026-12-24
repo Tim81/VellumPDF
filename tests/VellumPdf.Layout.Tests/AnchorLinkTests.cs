@@ -446,6 +446,15 @@ public sealed class AnchorLinkTests
                 $"{property.Name} was not copied");
         }
 
+        // The copy a reference's label with a language of its own takes carries the same.
+        var labelled = copy.WithLabelLanguage("fr");
+        foreach (var property in typeof(TextStyle).GetProperties().Where(p => p.SetMethod is { IsPublic: true }))
+        {
+            Assert.True(
+                Equals(property.GetValue(copy), property.GetValue(labelled)),
+                $"{property.Name} was not copied to the labelled style");
+        }
+
         Assert.Equal("x", copy.LinkAnchor);
         Assert.Null(copy.LinkUri);
     }

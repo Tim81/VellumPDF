@@ -597,8 +597,10 @@ public sealed class TextStyle
     internal bool IsCitation { get; private init; }
 
     /// <summary>
-    /// Set on the style of a heading reference's label that shows the title: the heading's
-    /// <c>Language</c>, empty when it has none. Null on every other style.
+    /// Set on the style of a label that has words in a language of their own: a heading reference
+    /// with the title has the heading's <c>Language</c>, empty when it has none, and a caption
+    /// reference that prints the counter's word has the empty string, for the document's. Null on
+    /// every other style.
     /// </summary>
     internal string? LabelLanguage { get; private init; }
 

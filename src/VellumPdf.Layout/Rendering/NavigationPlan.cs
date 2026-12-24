@@ -512,7 +512,7 @@ internal sealed class NavigationPlan
             IReadOnlyList<(string Text, string? ActualText)>? parts = null;
             string? language = null;
             var label = run.ReferencesCaption
-                ? CaptionLabel(run, site, name, held)
+                ? CaptionLabel(run, site, name, held, out language)
                 : HeadingLabel(run, site, name, held, out parts, out language);
             if (label is null) continue;
             label = LayoutText.ControlSpacesToSpaces(label);
@@ -559,8 +559,10 @@ internal sealed class NavigationPlan
     // The text of a caption reference: the label and its separator when the run asks for them, and
     // the count, which already leads with the chapter part. The refusals come in the order the
     // remarks of TextRun.CaptionReference give.
-    private string? CaptionLabel(TextRun run, ElementSite site, string name, AnchorSite held)
+    private string? CaptionLabel(
+        TextRun run, ElementSite site, string name, AnchorSite held, out string? language)
     {
+        language = null;
         if (CaptionNumbers is not { } numbers) return null;
         var start = $"{site} holds a caption reference to the anchor \"{name}\", which sits on {held}";
         const string Ending = " Nothing has been laid out, so the document can be saved once ";
@@ -585,7 +587,11 @@ internal sealed class NavigationPlan
                 $"{start}, a placement that draws no caption with a number, so there is none to print.{Ending}" +
                 "the placement draws its caption or the reference is removed.");
 
-        return (run.IncludesLabel && counter.Label.Length > 0 ? counter.Label + counter.LabelSeparator : "") + number.Count;
+        if (!run.IncludesLabel || counter.Label.Length == 0) return number.Count;
+
+        // The counter's word is in the document's language: a caption has none of its own (#957).
+        language = "";
+        return counter.Label + counter.LabelSeparator + number.Count;
     }
 
     private static InvalidOperationException UnderUa(string name, ElementSite site) =>

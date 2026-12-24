@@ -46,8 +46,7 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     /// </summary>
     internal IReadOnlyList<(string Text, string? ActualText)>? Parts { get; private set; }
 
-    /// <summary><see cref="Core.TextStyle.LabelLanguage"/> of the label, for a heading
-    /// reference with its title; null otherwise.</summary>
+    /// <summary><see cref="Core.TextStyle.LabelLanguage"/> of the label.</summary>
     internal string? TitleLanguage { get; private set; }
 
     internal TextRun Run { get; } = run;

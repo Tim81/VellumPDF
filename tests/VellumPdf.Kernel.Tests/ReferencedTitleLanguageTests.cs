@@ -48,6 +48,10 @@ public sealed class ReferencedTitleLanguageTests
         ["title unknown"] = new(null, "de", null, null),
         ["no document language"] = new(null, null, "fr", "fr"),
         ["not a tag"] = new("en", null, "en-1", null),
+        // Without the trim of the heading's value nothing would be declared here, and without the
+        // trim of the holder's something would be declared in the second.
+        ["spaces round the heading's"] = new("en", "de", " fr ", "fr"),
+        ["spaces round the holder's"] = new("en", " de ", "de", "de"),
     };
 
     private static readonly string CutTitle = "Zed" + new string('Z', 80);
@@ -56,7 +60,7 @@ public sealed class ReferencedTitleLanguageTests
     {
         // In DejaVu Sans at 11 pt 30 of these words take 3 lines or more at every width here, and
         // 200 take more than the 12 lines of 13.2 points that a page of 160 points holds.
-        "wraps" => [new(Words(30), style)],
+        "wraps" or "justified" => [new(Words(30), style)],
         "two pages" => [new(Words(200), style)],
         "actual text" => [new("Zed1 ", style), new("Zed2", style) { ActualText = "gamma" }],
         // Wider than any place, so it is cut over lines.
@@ -87,6 +91,10 @@ public sealed class ReferencedTitleLanguageTests
             PageSize = new PdfRectangle(0, 0, 360, 200),
             Margins = new EdgeInsets(20),
             HeadingNumbering = new HeadingNumbering(),
+            CaptionNumbering = new CaptionNumbering
+            {
+                Tables = new CaptionCounter { Label = "Zabel", Suffix = ".", TextSeparator = " " },
+            },
         };
         using (doc)
         {
@@ -98,6 +106,18 @@ public sealed class ReferencedTitleLanguageTests
             TextRun[] content = shape switch
             {
                 "number only" => [new("see ", plain), TextRun.HeadingReference("h", plain), new(" end", plain)],
+                "caption word" => [new("see ", plain), TextRun.CaptionReference("c", plain), new(" end", plain)],
+                "caption number" =>
+                    [new("see ", plain), TextRun.CaptionReference("c", plain, includeLabel: false), new(" end", plain)],
+                // A linked space of the caller's beside the label: it has no language to speak of,
+                // so the Link still holds the label alone.
+                "linked space" =>
+                [
+                    new("see ", plain),
+                    TextRun.HeadingReference("h", plain, includeTitle: true),
+                    new(" ", Linked(plain)),
+                    new("end", plain),
+                ],
                 "joined link" =>
                 [
                     new("see ", Linked(plain)),
@@ -108,17 +128,18 @@ public sealed class ReferencedTitleLanguageTests
             };
             if (runs is not null) content = runs(plain);
             var round = languages.Round;
+            var alignment = shape == "justified" ? HorizontalAlignment.Justify : HorizontalAlignment.Left;
 
             switch (place)
             {
                 case "paragraph":
-                    doc.Add(new Paragraph(content) { Language = round });
+                    doc.Add(new Paragraph(content) { Language = round, Alignment = alignment });
                     break;
                 case "note block":
-                    doc.Add(new NoteBlock().Add(new Paragraph(content) { Language = round }));
+                    doc.Add(new NoteBlock().Add(new Paragraph(content) { Language = round, Alignment = alignment }));
                     break;
                 case "anchored block":
-                    doc.Add(new AnchoredBlock(300).Add(new Paragraph(content) { Language = round }));
+                    doc.Add(new AnchoredBlock(300).Add(new Paragraph(content) { Language = round, Alignment = alignment }));
                     break;
                 case "item":
                     doc.Add(new ListElement { DefaultStyle = plain }.Add(new ListItem(content) { Language = round }));
@@ -140,6 +161,20 @@ public sealed class ReferencedTitleLanguageTests
             }
 
             doc.Add(new Heading(TitleOf(shape, plain)) { Level = 0, Anchor = "h", Language = languages.Heading });
+            if (shape == "two titles")
+                doc.Add(new Heading([new TextRun("Yed", plain)]) { Level = 0, Anchor = "g", Language = "de" });
+            if (shape is "caption word" or "caption number")
+            {
+                var captioned = new TableElement
+                {
+                    DefaultCellStyle = plain,
+                    Caption = new Caption("totals", plain),
+                    Anchor = "c",
+                }.SetColumnWidths(200);
+                captioned.AddRow().AddCell("row");
+                doc.Add(captioned);
+            }
+
             return Save(doc);
         }
     }
@@ -195,6 +230,9 @@ public sealed class ReferencedTitleLanguageTests
     // The title's words hold a Z, and the number stands alone only in a label.
     private static bool IsLabel(Read read) => !read.InHeading && (read.Text.Contains('Z') || read.Text.Trim() == "1");
 
+    // The reference prints no suffix, so the captioned table's own "Zabel 1." is not one.
+    private static bool IsCaptionLabel(Read read) => !read.InHeading && read.Text.Trim() is "Zabel 1" or "1";
+
     private static bool IsAround(Read read) =>
         !read.InHeading && (read.Text.Contains("see", StringComparison.Ordinal) || read.Text.Contains("end", StringComparison.Ordinal));
 
@@ -216,6 +254,16 @@ public sealed class ReferencedTitleLanguageTests
                 foreach (var shape in new[] { "wraps", "two pages", "actual text", "cut word", "joined link", "number only" })
                     foreach (var languages in new[] { "heading differs from the document", "heading differs from round" })
                         data.Add(claim, place, shape, languages);
+
+            foreach (var place in Places)
+                foreach (var shape in new[] { "caption word", "caption number" })
+                    data.Add(claim, place, shape, "round differs from the document");
+
+            foreach (var place in new[] { "paragraph", "note block", "anchored block" })
+                data.Add(claim, place, "justified", "heading differs from round");
+
+            foreach (var place in new[] { "paragraph", "cell" })
+                data.Add(claim, place, "linked space", "heading differs from round");
         }
 
         return data;
@@ -231,11 +279,17 @@ public sealed class ReferencedTitleLanguageTests
         var read = ReadText(pdf);
 
         // A caption has no language of its own.
-        var holder = (place == "caption" ? null : languages.Round) ?? languages.Document;
-        var title = shape == "number only" ? null : languages.Title;
+        var holder = (place == "caption" ? null : languages.Round?.Trim()) ?? languages.Document;
+        // A counter's word is in the document's language; a label of numbers alone has none.
+        var title = shape switch
+        {
+            "number only" or "caption number" => null,
+            "caption word" => languages.Document,
+            _ => languages.Title,
+        };
         var expected = title is null || string.Equals(title, holder, StringComparison.OrdinalIgnoreCase) ? holder : title;
 
-        var label = read.Where(IsLabel).ToList();
+        var label = read.Where(shape is "caption word" or "caption number" ? IsCaptionLabel : IsLabel).ToList();
         Assert.NotEmpty(label);
         Assert.All(label, r => Assert.Equal(expected, r.Language));
         var around = read.Where(IsAround).ToList();
@@ -245,7 +299,7 @@ public sealed class ReferencedTitleLanguageTests
         var streams = Streams(pdf);
         if (expected == holder) Assert.DoesNotContain("/Lang", streams, StringComparison.Ordinal);
         if (shape == "two pages") Assert.True(label.Select(r => r.Page).Distinct().Count() > 1, "the label is on one page");
-        if (shape == "wraps") Assert.True(label.Select(r => (r.Page, r.Y)).Distinct().Count() > 1, "the label is on one line");
+        if (shape is "wraps" or "justified") Assert.True(label.Select(r => (r.Page, r.Y)).Distinct().Count() > 1, "the label is on one line");
         // One sequence for the heading's own text and one or more for the label's.
         if (shape is "actual text" or "cut word") Assert.True(Regex.Count(streams, "/ActualText") >= 2, "the label has none");
     }
@@ -279,16 +333,22 @@ public sealed class ReferencedTitleLanguageTests
     // ── Where the language is written ───────────────────────────────────────────────────────
 
     // Under UA-1 a Link that holds only the label declares the language itself, which its /Contents
-    // is then in too; a Link joined with a caller's text keeps its holder's, and the label has a Span.
+    // is then in too, and no Span is inside it; a Link joined with a caller's text keeps its
+    // holder's, and the label has a Span.
     [Theory]
-    [InlineData("tagged", "one line", true, null)]
-    [InlineData("2a", "one line", true, null)]
-    [InlineData("ua1", "one line", false, "fr")]
-    [InlineData("ua1", "two pages", false, "fr")]
-    [InlineData("ua1", "joined link", true, "de")]
-    public void TheLanguageIsOnTheLinkOrOnASpan(string claim, string shape, bool span, string? link)
+    [InlineData("tagged", "paragraph", "one line", true, null)]
+    [InlineData("2a", "paragraph", "one line", true, null)]
+    [InlineData("ua1", "paragraph", "one line", false, "fr")]
+    [InlineData("ua1", "paragraph", "two pages", false, "fr")]
+    [InlineData("ua1", "paragraph", "justified", false, "fr")]
+    [InlineData("ua1", "paragraph", "joined link", true, "de")]
+    [InlineData("ua1", "paragraph", "linked space", false, "fr")]
+    [InlineData("ua1", "cell", "one line", false, "fr")]
+    [InlineData("ua1", "cell", "joined link", true, "de")]
+    [InlineData("ua1", "cell", "linked space", false, "fr")]
+    public void TheLanguageIsOnTheLinkOrOnASpan(string claim, string place, string shape, bool span, string? link)
     {
-        using var pdf = new Pdf(Build(claim, Cases["heading differs from round"], "paragraph", shape));
+        using var pdf = new Pdf(Build(claim, Cases["heading differs from round"], place, shape));
 
         if (span)
             Assert.Contains("/Span <</Lang (fr)>> BDC", Streams(pdf), StringComparison.Ordinal);
@@ -310,15 +370,15 @@ public sealed class ReferencedTitleLanguageTests
     // languages, so no one sequence with its ActualText can stand over it. The file whose heading
     // has no language shows that the word is cut, because it has that sequence.
     [Theory]
-    [MemberData(nameof(TaggedClaimData))]
-    public void AWordCutOverAChangeOfLanguageGetsNoActualText(string claim)
+    [MemberData(nameof(CutCells))]
+    public void AWordCutOverAChangeOfLanguageGetsNoActualText(string claim, string place)
     {
         TextRun[] Runs(TextStyle plain) =>
         [
             TextRun.HeadingReference("h", plain, includeTitle: true),
             new(new string('Z', 80), Linked(plain)),
         ];
-        byte[] With(string? heading) => Build(claim, new("en", null, heading, null), "paragraph", "cut word edge", Runs);
+        byte[] With(string? heading) => Build(claim, new("en", null, heading, null), place, "cut word edge", Runs);
 
         using var same = new Pdf(With(null));
         using var other = new Pdf(With("fr"));
@@ -327,6 +387,73 @@ public sealed class ReferencedTitleLanguageTests
         Assert.DoesNotContain("/ActualText", Streams(other), StringComparison.Ordinal);
         Assert.Contains(ReadText(other), r => !r.InHeading && r.Language == "fr");
         Assert.Contains(ReadText(other), r => !r.InHeading && r.Language == "en");
+    }
+
+    public static TheoryData<string, string> CutCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var claim in TaggedClaimsHere)
+        {
+            data.Add(claim, "paragraph");
+            data.Add(claim, "cell");
+        }
+
+        return data;
+    }
+
+    // Two labels that touch, each in its own language: the one sequence ends where the other starts.
+    [Theory]
+    [MemberData(nameof(TaggedClaimData))]
+    public void TwoTitlesSideBySideAreEachReadInTheirOwnLanguage(string claim)
+    {
+        using var pdf = new Pdf(Build(claim, new("en", null, "fr", "fr"), "paragraph", "two titles", plain =>
+        [
+            TextRun.HeadingReference("h", plain, includeTitle: true),
+            TextRun.HeadingReference("g", plain, includeTitle: true),
+        ]));
+        var read = ReadText(pdf).Where(r => !r.InHeading).ToList();
+
+        Assert.Contains(read, r => r.Text.Contains('Z'));
+        Assert.Contains(read, r => r.Text.Contains('Y'));
+        Assert.All(read.Where(r => r.Text.Contains('Z')), r => Assert.Equal("fr", r.Language));
+        Assert.All(read.Where(r => r.Text.Contains('Y')), r => Assert.Equal("de", r.Language));
+    }
+
+    // A character of no width without a link stands inside one link and takes nothing from the
+    // language of the labels round it, in a paragraph and in a cell alike.
+    [Theory]
+    [InlineData("paragraph")]
+    [InlineData("cell")]
+    public void UnlinkedTextOfNoWidthLeavesTheLinkInTheTitlesLanguage(string place)
+    {
+        using var pdf = new Pdf(Build("ua1", Cases["heading differs from the document"], place, "one line", plain =>
+        [
+            TextRun.HeadingReference("h", plain, includeTitle: true),
+            new("\u200B", plain),
+            TextRun.HeadingReference("h", plain, includeTitle: true),
+        ]));
+
+        var link = Assert.Single(ReadStructure(pdf).OfType("Link"));
+        Assert.Equal("fr", TextString(link.Dict.Get(N("Lang"))!));
+    }
+
+    // With no Document.Language, a paragraph that holds only a titled reference has its text
+    // declared when the heading has a language, and the report does not name it.
+    [Theory]
+    [InlineData("fr", false)]
+    [InlineData(null, true)]
+    public void TheMissingLanguageReportDoesNotNameADeclaredTitle(string? heading, bool named)
+    {
+        using var doc = new VellumPdf.Layout.Document { Conformance = PdfConformance.PdfUA1 };
+        doc.HeadingNumbering = new HeadingNumbering();
+        doc.Info.Title = "Referenced titles";
+        var plain = new TextStyle { FontRef = doc.UseTrueTypeFont(ConformanceAuditG1Support.DejaVuBytes), FontSize = 11 };
+        doc.Add(new Paragraph([TextRun.HeadingReference("h", plain, includeTitle: true)]));
+        doc.Add(new Heading([new TextRun("Zed", plain)]) { Level = 0, Anchor = "h", Language = heading });
+        Save(doc);
+
+        var report = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage);
+        Assert.Equal(named, report.Message.Contains("the Paragraph at position 0", StringComparison.Ordinal));
     }
 
     public static TheoryData<string> TaggedClaimData()
