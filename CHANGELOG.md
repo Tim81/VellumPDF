@@ -1295,8 +1295,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   under PDF/UA-1 on a `Link` that holds only the label. A label of numbers alone declares nothing,
   and a value that is not a language tag by RFC 5646 is not declared. A word cut over lines that runs
   from the label into a link of your own with the same target gets no `ActualText` when their
-  languages differ. **Attention:** such a label changes the file against 2.4.0-preview.1. No stable
-  release has `HeadingReference` or `CaptionReference`. A file in which no heading and no element
+  languages differ. **Attention:** a title label changes the file against 2.4.0-preview.1, which has
+  no `CaptionReference`. No stable release has `HeadingReference` or `CaptionReference`. A file in which no heading and no element
   round such a reference has a `Language` keeps its bytes.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
   runner, builds the whole solution, tests its own framework and applies the oracle invocation

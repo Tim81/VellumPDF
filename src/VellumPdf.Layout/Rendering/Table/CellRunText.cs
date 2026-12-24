@@ -101,7 +101,7 @@ internal sealed class CellRunText
     // text starts where the text so far ends. Null for a cell with none, so it costs nothing.
     private readonly List<(TextRun Run, int Offset)>? _anchored;
 
-    // True when a run is a label with a title, whose language the draw can have to declare.
+    // True when a run is a label whose language the draw can have to declare.
     private readonly bool _labelled;
 
     internal CellRunText(IReadOnlyList<TextRun> runs)

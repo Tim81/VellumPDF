@@ -63,8 +63,8 @@ internal sealed class TaggedLinks(
             if (_links.Count == 0 || !ReferenceEquals(_links[^1].Span, span))
             {
                 var link = new PdfStructElem("Link");
-                // A link that holds only a referenced title declares the title's language, which
-                // its /Contents is in too (#957); otherwise it has the language of its holder.
+                // A link that holds only a label with a language of its own declares it, and its
+                // /Contents is in that language too (#957); otherwise it has the holder's.
                 var language = LabelLanguages.Declared(span.LabelLanguage, linkLanguage, ctx) ?? linkLanguage;
                 if (language is not null) link.Language = language;
                 Holder(span).AddChild(link);

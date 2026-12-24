@@ -8,7 +8,7 @@ namespace VellumPdf.Layout.Rendering;
 
 /// <summary>
 /// The <c>Span</c> sequences of the runs with <c>ActualText</c> in one element's content, and those
-/// that declare the language of a referenced title. Of each kind one is open at a time, over every
+/// that declare the language of a reference's label. Of each kind one is open at a time, over every
 /// string that follows without another between. A language sequence is outside: the sequence of a
 /// replaced run nests in it (ISO 32000-1, 14.9.2.3).
 /// </summary>

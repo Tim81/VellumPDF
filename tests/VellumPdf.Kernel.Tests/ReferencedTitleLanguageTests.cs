@@ -14,9 +14,10 @@ using TextRun = VellumPdf.Layout.Elements.TextRun;
 namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
-/// The language of a heading title that a reference shows (#957, ISO 14289-1, 7.2): a label with a
-/// title is in the heading's language, or the document's when the heading has none, and it is
-/// declared where the element that holds the label has another.
+/// The language of the words that a reference shows (#957, ISO 14289-1, 7.2): a label with a
+/// heading title is in the heading's language, or the document's when the heading has none, a label
+/// with a caption counter's word is in the document's, and either is declared where the element that
+/// holds the label has another.
 /// </summary>
 /// <remarks>
 /// Each shown string is read with the language a consumer finds for it: that of the nearest
@@ -442,6 +443,9 @@ public sealed class ReferencedTitleLanguageTests
     [Theory]
     [InlineData("fr", false)]
     [InlineData(null, true)]
+    // No tag, so nothing is declared and the label is counted; a tag with spaces round it is one.
+    [InlineData("en-1", true)]
+    [InlineData(" fr ", false)]
     public void TheMissingLanguageReportDoesNotNameADeclaredTitle(string? heading, bool named)
     {
         using var doc = new VellumPdf.Layout.Document { Conformance = PdfConformance.PdfUA1 };
