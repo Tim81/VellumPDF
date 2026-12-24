@@ -574,6 +574,8 @@ public sealed class DrawContext
     /// <para><b>Do not</b> call this on a context built with a page of another document. The call accepts it, and a tagged
     /// document's save then refuses an element with an <see cref="PdfStructElem.Mcid"/> of 0 or more, as
     /// <see cref="PdfStructElem.Page"/> describes.</para>
+    /// <para><b>Do not</b> register one element twice, for example at each draw: the save refuses it, as
+    /// <see cref="PdfDocument.RegisterStructElem"/> describes.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when <paramref name="elem"/> is <see langword="null"/>, or when this
@@ -597,6 +599,8 @@ public sealed class DrawContext
     /// while it builds the structure tree.
     /// <para>Do not pass null. A later major version will throw <see cref="ArgumentNullException"/>
     /// from this call.</para>
+    /// <para><b>Do not</b> register one root twice: the save refuses it, as
+    /// <see cref="PdfDocument.RegisterStructElem"/> describes.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when this context was constructed with a null document, because

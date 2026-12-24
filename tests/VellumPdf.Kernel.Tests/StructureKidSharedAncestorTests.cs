@@ -170,9 +170,10 @@ public sealed class StructureKidSharedAncestorTests
 
     private const string Why =
         " is in the structure tree more than once: it has more than one parent or was added to one parent twice. An element " +
-        "has one parent, which its /P entry names (ISO 32000-1, 14.7.2, Table 323), so the file would not be valid. Add each " +
-        "element to one parent, once, and make a new element for every other place. Nothing was written, and the document is " +
-        "unchanged. No member removes a kid from an element or an element from the document, so build a new document.";
+        "has one parent, which its /P entry names (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323), so the " +
+        "file would not be valid. Add each element to one parent, once, and make a new element for every other place. Nothing " +
+        "was written, and the document is unchanged. No member removes a kid from an element or an element from the document, " +
+        "so build a new document.";
 
     // The partition without a content kid on or below the shared element, and without any content kid in the tree.
     [Theory]
@@ -246,6 +247,68 @@ public sealed class StructureKidSharedAncestorTests
         Assert.Throws<ArgumentNullException>(() => d.Save(new MemoryStream()));
     }
 
+    [Fact]
+    public void ANullChildBesideASharedElementAboveAContentKidGetsTheSharedMessage() =>
+        AssertRefusedBeforeWriting(
+            () =>
+            {
+                var d = NewDoc();
+                var shared = new PdfStructElem("Sect");
+                shared.AddChild(new PdfStructElem("P").AddMarkedContent(d.AddPage(), 0));
+                shared.AddChild(null!);
+                d.RegisterStructElem(shared);
+                d.RegisterStructElem(shared);
+                return d;
+            },
+            "The Sect structure element" + Why);
+
+    // A chain where each element is the child of the one above it twice, with a null child or a cycle at the bottom. The
+    // check raises it, each element entered once, and the document is not spent.
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(14, false)]
+    [InlineData(18, false)]
+    [InlineData(10, true)]
+    [InlineData(14, true)]
+    [InlineData(18, true)]
+    public void ASharedElementWithASecondFaultIsRefusedByTheCheck(int depth, bool cycle)
+    {
+        var d = DoublyLinkedChain(depth, bottom => bottom.AddChild(cycle ? bottom : null!));
+
+        foreach (var attempt in new[] { 1, 2 })
+        {
+            var destination = new MemoryStream();
+            var ex = Assert.ThrowsAny<Exception>(() => d.Save(destination));
+
+            if (cycle)
+                Assert.Equal(CycleMessage, Assert.IsType<InvalidOperationException>(ex).Message);
+            else
+                Assert.Equal("child", Assert.IsType<ArgumentNullException>(ex).ParamName);
+            Assert.Equal(0, destination.Length);
+            Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
+            Assert.Equal(0, d.LastStructureBuildSteps);
+        }
+    }
+
+    [Fact]
+    public void AFixableRefusalComesFirstAndThenTheNullChild()
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        var shared = new PdfStructElem("Sect");
+        shared.AddChild(null!);
+        d.RegisterStructElem(shared);
+        d.RegisterStructElem(shared);
+        var link = Link();
+        d.RegisterStructElem(new PdfStructElem("Link").AddLinkReference(page, link));
+
+        var first = Assert.Throws<InvalidOperationException>(() => d.Save(new MemoryStream()));
+        Assert.Contains("not registered", first.Message, StringComparison.Ordinal);
+        d.RegisterLinkAnnotation(page, link);
+        Assert.Throws<ArgumentNullException>(() => d.Save(new MemoryStream()));
+        Assert.Throws<ArgumentNullException>(() => d.Save(new MemoryStream()));
+    }
+
     // A document that is not tagged writes no tree.
     [Fact]
     public void AnUntaggedDocumentWithASharedElementStillSaves()
@@ -264,7 +327,7 @@ public sealed class StructureKidSharedAncestorTests
     }
 
     // Each element of the chain is the child of the one above it twice, so there are 2^n paths to the bottom.
-    private static PdfDocument DoublyLinkedChain(int depth)
+    private static PdfDocument DoublyLinkedChain(int depth, Action<PdfStructElem>? atBottom = null)
     {
         var d = NewDoc();
         var page = d.AddPage();
@@ -278,10 +341,13 @@ public sealed class StructureKidSharedAncestorTests
             bottom = next;
         }
 
+        atBottom?.Invoke(bottom);
         d.RegisterStructElem(top);
         d.RegisterStructElem(new PdfStructElem("P").AddMarkedContent(page, 0));
         return d;
     }
+
+    private const string CycleMessage = "The structure tree contains a cycle: an element is its own ancestor, so the tree cannot be walked.";
 
     [Theory]
     [InlineData(10)]
@@ -292,7 +358,7 @@ public sealed class StructureKidSharedAncestorTests
         var d = DoublyLinkedChain(depth);
         Assert.Throws<InvalidOperationException>(d.RefuseUnresolvableStructure);
 
-        // The chain has depth + 1 elements and 2 * depth links; the three walks follow each link once each.
+        // The chain has depth + 1 elements and 2 * depth links; the two walks follow each link once each.
         Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
     }
 
@@ -315,7 +381,8 @@ public sealed class StructureKidSharedAncestorTests
 
         d.RegisterStructElem(top);
         d.RegisterStructElem(new PdfStructElem("P").AddMarkedContent(page, 0));
-        d.RefuseUnresolvableStructure();
+        var ex = Assert.Throws<InvalidOperationException>(d.RefuseUnresolvableStructure);
+        Assert.Equal(CycleMessage, ex.Message);
 
         Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
     }

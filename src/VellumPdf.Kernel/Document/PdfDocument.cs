@@ -851,6 +851,9 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>The elements entered and the child links followed by the last structure check's walks of the tree.</summary>
     internal long LastStructureWalkSteps => _structureTree.LastCheckWalkSteps;
 
+    /// <summary>The elements the last build of the structure tree entered; 0 when a save was refused before it.</summary>
+    internal long LastStructureBuildSteps => _structureTree.LastBuildSteps;
+
     // Why a reference to a form field names no widget, or null when it does. A radio group has one widget per button, so
     // it is referenced by (name, export value); every other kind has one widget and is referenced by name alone.
     private string? DescribeFieldReferenceProblem(StructureLookups lookups, string name, string? exportValue)
@@ -1392,10 +1395,15 @@ public sealed partial class PdfDocument : IDisposable
     /// Only has an effect when <see cref="Tagged"/> is true; ignored otherwise.
     /// </summary>
     /// <remarks>
-    /// <b>An element has one parent.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw
-    /// <see cref="InvalidOperationException"/> before anything is written for an element registered twice, or registered
-    /// and also added to another element. Do not register one element twice.
+    /// <b>An element has one parent.</b> For a tagged document <c>Save</c>, <c>SaveAsync</c> and
+    /// <c>PrepareForSigning</c> throw <see cref="InvalidOperationException"/> before anything is written for an element that
+    /// this method put in the tree twice, or that it put there and that was also added to another element. Do not register
+    /// one element twice.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c>, not from this call, when the document is tagged
+    /// and the element is in the structure tree more than once.
+    /// </exception>
     public void RegisterStructElem(PdfStructElem elem)
     {
         if (Tagged)
@@ -2230,7 +2238,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <paramref name="destination"/> is a closed stream whose <c>Write</c> throws it.
     /// </exception>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="destination"/> is <see langword="null"/>. It is also raised from the write, not
+    /// <paramref name="destination"/> is <see langword="null"/>. It is also raised by this call, not
     /// from the call that stored the null, for a <see langword="null"/> value in a
     /// <see cref="PdfDictionary"/> that is written (<c>ParamName</c> <c>value</c>) and for a
     /// <see langword="null"/> child of a <see cref="PdfStructElem"/> reachable from the structure tree
@@ -2294,8 +2302,10 @@ public sealed partial class PdfDocument : IDisposable
     /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
     /// removes a kid.</para>
     /// <para><b>A structure element under two parents, or twice under one, is refused the same way,</b> with or without
-    /// such a kid: an element has one parent (ISO 32000-1, 14.7.2, Table 323, <c>/P</c>). The message names the element's
-    /// type, and its <see cref="PdfStructElem.AltText"/> where set.</para>
+    /// such a kid: an element has one parent (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323, <c>/P</c>).
+    /// The message names the element's type, and its <see cref="PdfStructElem.AltText"/> where set. A tree that also holds a
+    /// null child or a cycle, with no such kid below the shared element, gets that refusal instead, also before anything is
+    /// written.</para>
     /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a

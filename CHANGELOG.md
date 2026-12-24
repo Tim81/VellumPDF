@@ -1455,11 +1455,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A structure element under two parents is refused with a message that says so (#613, items 11 and 24).** A tagged
-  document whose tree holds one `PdfStructElem` under two parents, or twice under one, failed with `Object 8 was
+  document whose tree holds one `PdfStructElem` under two parents, or twice under one, failed with `Object N was
   reserved but never assigned a value`, or with a message about a duplicate MCID. `Save`, `SaveAsync` and
   `PrepareForSigning` now throw `InvalidOperationException` before anything is written, naming the element's type
-  and its `AltText` where set (ISO 32000-1, 14.7.2, Table 323, `/P`), and the document is unchanged. No document that
-  saved before is refused, and no bytes change.
+  and its `AltText` where set (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323, `/P`), and the
+  document is unchanged. A tree that also holds a null child or a cycle, with no marked content or reference below the
+  shared element, keeps the exception and message of that fault, now also raised before anything is written, so the
+  document stays usable. No document that saved before is refused, and no bytes change.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
@@ -2618,14 +2621,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each element's `/Pg` and check its types no longer recurse, so the depth of the tree is not limited
   by `Save`, `SaveAsync` or `PrepareForSigning`. Where each element has one parent, the walks take
   time and memory in proportion to the number of elements; `Linearize` takes longer than that on a
-  very large tree, because the linearization planner searches a list once for each object. An
-  element added under two parents is walked once per path, so the time can grow exponentially with
-  the depth before `Save` refuses the tree with `InvalidOperationException`.
+  very large tree, because the linearization planner searches a list once for each object.
   The page of a grouping element is now found in one pass over the tree rather than by walking the
   subtree of every element, which made a chain's cost grow with the square of its depth. A
-  duplicate MCID, an MCID above the supported maximum, a non-standard type and a shared element
-  without an MCID are refused with the same exception and message as on 2.3.3, the cycle and
-  null-child refusals stay as #521 introduced them, and a tree that saved before saves to the same
+  duplicate MCID, an MCID above the supported maximum and a non-standard type are refused with the
+  same exception and message as on 2.3.3, a shared element has a new message (#613, above), the cycle
+  and null-child refusals stay as #521 introduced them, and a tree that saved before saves to the same
   bytes. **Attention**: a tree deeper than the stack allowed ended the
   process on 2.3.3 and now saves; the file is valid, but a reader that walks the structure tree
   recursively can fail on it, so do not build a tree deeper than your readers can walk (ISO 32000-2

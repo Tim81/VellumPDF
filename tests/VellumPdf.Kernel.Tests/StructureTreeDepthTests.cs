@@ -379,8 +379,8 @@ public sealed class StructureTreeDepthTests
 
     private static string Shared(string type) =>
         $"The {type} structure element is in the structure tree more than once: it has more than one parent or was added to " +
-        "one parent twice. An element has one parent, which its /P entry names (ISO 32000-1, 14.7.2, Table 323), so the file " +
-        "would not be valid. Add each element to one parent, once, and make a new element for every other place. Nothing was " +
+        "one parent twice. An element has one parent, which its /P entry names (ISO 32000-2, 14.7.2, Table 355; " +
+        "ISO 32000-1, 14.7.2, Table 323), so the file would not be valid. Add each element to one parent, once, and make a new element for every other place. Nothing was " +
         "written, and the document is unchanged. No member removes a kid from an element or an element from the document, so " +
         "build a new document.";
 
