@@ -199,7 +199,7 @@ public sealed class ReferencedTitleLanguageTests
         var catalog = pdf.Catalog.Get(N("Lang")) is { } l ? TextString(l) : null;
         var fonts = EmbeddedFonts(pdf).ToDictionary(f => f.ResourceName);
 
-        var result = new List<Read>();
+        var result = new List<(int Order, Read Read)>();
         foreach (var sequence in scan.Sequences.Where(s => s.ShowsText))
         {
             string? language = null;
@@ -219,13 +219,15 @@ public sealed class ReferencedTitleLanguageTests
 
             foreach (var shown in sequence.Shown)
             {
-                result.Add(new Read(
+                result.Add((shown.Order, new Read(
                     sequence.Page, Decode(shown, fonts[shown.Resource]), shown.X, shown.Y,
-                    language ?? catalog, inHeading));
+                    language ?? catalog, inHeading)));
             }
         }
 
-        return result;
+        // In content order: a sequence lists its own strings only, so a sequence inside it would
+        // otherwise be read after the strings that follow it.
+        return [.. result.OrderBy(r => r.Read.Page).ThenBy(r => r.Order).Select(r => r.Read)];
     }
 
     // The title's words hold a Z, and the number stands alone only in a label.

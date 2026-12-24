@@ -294,8 +294,10 @@ internal static class ConformanceAuditG2Support
     }
 
     /// <summary>A string shown by Tj, with the font and text matrix in force and the marked content around
-    /// it.</summary>
-    internal sealed record Shown(string Resource, double Size, byte[] Codes, double X, double Y, string[] Marked);
+    /// it. <c>Order</c> is the number of the string on its page, in content order, where
+    /// <see cref="ConformanceAuditG3Support.ScanPages"/> read it, and zero elsewhere.</summary>
+    internal sealed record Shown(
+        string Resource, double Size, byte[] Codes, double X, double Y, string[] Marked, int Order = 0);
 
     /// <summary>The Tj and TJ strings of every page, in order, with the font each used and the marked-content tags
     /// open.</summary>
