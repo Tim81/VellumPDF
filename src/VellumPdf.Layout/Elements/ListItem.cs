@@ -323,7 +323,7 @@ public sealed class ListItem
     /// for a marker that matches them: <c>new ListItem(runs) { Style = style }</c>.</para>
     /// <para>The style of a run that draws no text, one that is empty or holds only white space,
     /// is not checked by the save: a size or colour it would refuse on a run that draws text does
-    /// not throw here. With <see cref="Document.KeepSpacesInTheirRun"/> a run of spaces alone that stands
+    /// not throw here. With <see cref="Document.KeepSpacesInTheirRun"/> a run of white space alone that stands
     /// between two words is checked.</para>
     /// <para>A tagged document gets one structure element for the item content, and
     /// <see cref="Language"/> applies to all of it. <b>Per-run language is not written.</b> Do not

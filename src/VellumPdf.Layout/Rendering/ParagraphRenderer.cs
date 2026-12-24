@@ -553,6 +553,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             if (space is not null) LayoutValidation.ValidateStyle(space, RunOwner);
         }
 
+        _spaceStyles = null;
+
         if (_lineHeight <= 0)
             _lineHeight = TextStyle.Default.EffectiveLeading;
     }
@@ -862,8 +864,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                             textX += frag.Style.MeasureString(" ") + wordSpacing;
                         }
 
-                        var takes = ShowsNextSpace(
-                            ctx, text, frag.Style, fragments, Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0));
+                        var next = SharesWordSpaces(ctx)
+                            ? Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0)
+                            : -1;
+                        var takes = ShowsNextSpace(ctx, text, frag.Style, fragments, next);
                         // A fragment that was one space has nothing left to show.
                         if (text.Length > 0)
                         {
@@ -878,7 +882,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                                 new TextEmitter.LineOrigin(textX, linePdfY));
                         }
 
-                        if (takes) spaceTaken = Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0);
+                        if (takes) spaceTaken = next;
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much
@@ -1119,20 +1123,23 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // KeepSpacesInTheirRun the space can open the next fragment, so it is shown here, as a table
     // cell does it. Widths, link areas and the place of the next text do not change.
     private bool ShowsNextSpace(DrawContext ctx, string text, TextStyle style, LineFragment[] fragments, int next) =>
-        _ownRunSpaces && next >= 0 && fragments[next].Style.Replacement is null
+        SharesWordSpaces(ctx) && next >= 0 && fragments[next].Style.Replacement is null
         && TableRenderer.TakesNextSpace(ctx, text, style, fragments[next].Text);
 
     // Whether the last string of a replaced run takes the space after it, so that its value ends
     // in one too.
     private bool ReplacementTakesSpace(DrawContext ctx, RunReplacement replacement)
     {
-        if (!_ownRunSpaces) return false;
+        if (!SharesWordSpaces(ctx)) return false;
         var line = _lines![replacement.LastLine];
         var last = Array.FindLastIndex(
             line, f => ReferenceEquals(f.Style.Replacement, replacement) && f.Text.Length > 0);
         return last >= 0 && ShowsNextSpace(
             ctx, line[last].Text, line[last].Style, line, Array.FindIndex(line, last + 1, f => f.Text.Length > 0));
     }
+
+    // Only PDF/A-2a needs this.
+    private bool SharesWordSpaces(DrawContext ctx) => _ownRunSpaces && ctx.Conformance == PdfConformance.PdfA2a;
 
     private string? DeclaredLanguage(DrawContext ctx, TextStyle style) =>
         LabelLanguages.Declared(style.LabelLanguage, ElementLanguage, ctx);
@@ -1561,8 +1568,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// and the link does not change which font the style names.
     /// <para>With <see cref="LayoutContext.KeepSpacesInTheirRun"/> a space between words is drawn
     /// in its own run's style, and that style is not asked here. So an entry whose only such font
-    /// is that of a run of spaces alone is answered false, and the count of 207 can hold one entry
-    /// too many. That is the side to err on: the other way an entry is lost without a report.</para>
+    /// is that of a run of spaces alone is answered false, and the count of 207 holds such an
+    /// entry. That is the side to err on: the other way an entry is lost without a report.</para>
     /// </remarks>
     internal static bool DrawsWordInStyle(IReadOnlyList<TextRun> runs, Func<TextStyle, bool> refused)
     {

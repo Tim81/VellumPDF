@@ -298,7 +298,7 @@ public enum LayoutDiagnosticCode
     /// would have moved. An entry counts unless drawing it in the new layout would draw text in a
     /// font the document cannot draw: that makes the save throw, so leaving it as it was gives
     /// nothing up. With <see cref="Document.KeepSpacesInTheirRun"/> a run of spaces alone in
-    /// such a font is not looked at, so one entry too many can be counted.</para>
+    /// such a font is not looked at, so such an entry is counted.</para>
     /// <para>Three lists depart from the definition above: two do not report this code although
     /// they left such an entry, and one reports it although the new layout would have placed its
     /// entries as the twin did.</para>

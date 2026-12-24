@@ -1605,7 +1605,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // for does not count. It measures nothing, so it records no glyph, and the width the clamp
     // gives the text does not change which styles the wrap places. Asked only for the entries the
     // 207 count would otherwise count. With KeepSpacesInTheirRun it does not look at a run of
-    // spaces alone, which is then drawn too, so the count can hold one entry too many. Removed in 3.0 (#688), with the twin.
+    // spaces alone, which is then drawn too, so such an entry is counted. Removed in 3.0 (#688),
+    // with the twin.
     private static bool DrawingWouldThrow(ListLayoutRun? run, TextStyle markerStyle, ListItem item) =>
         !ListLayoutRun.CanDraw(run, markerStyle)
         || (item.OwnRuns is { } runs

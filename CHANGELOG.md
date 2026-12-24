@@ -8,17 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **`Document.KeepSpacesInTheirRun` puts the space between two words in the run it is written in
-  (#1039).** With `"help"` in one run and `" to"` in the next, the space has always taken the style
-  of `"help"`. With the setting on, it is measured and drawn in the second run's font, size and
-  colour, and belongs to that run's link. Off by default, so no file changes. **Setting it can
-  change line breaks and page counts, and can make a save fail that succeeded without it.** It holds
-  for paragraphs, headings, list items, note blocks and captions; index lines come out the same
-  either way, and a contents line shows the space before its leader in the entry style. A run of spaces alone is then drawn text, with its own font, leading and
-  colour. Under PDF/A-2a the word before still shows the space in its string. A table cell already did this; a cell also keeps every
-  space it is given, where a paragraph draws one. The space a tagged file holds at the end of a
-  line stays in the style of the text before it. `LayoutContext.KeepSpacesInTheirRun` carries the
-  value to a renderer of yours. 3.0 is planned to do this always.
+- **`Document.KeepSpacesInTheirRun` draws the space between two words in the run it is written in
+  (#1039).** With `"help"` in one run and `" to"` in the next, the space otherwise takes the style
+  of `"help"`. With the setting on it takes the second run's font, size, colour and link. Off by
+  default, so no file changes. **Setting it can change line breaks and page counts, and can make a
+  save fail that succeeded without it.**
+
+  It holds for paragraphs, headings, list items, note blocks and captions. Contents lines, index
+  lines and table cells do not change, except that in a contents title the space after a run with
+  `ActualText` is no longer in that run's string. A run of spaces alone is then drawn text, with its
+  own font, leading and colour, so give it an embedded font under a PDF/A or PDF/UA claim.
+  `LayoutContext.KeepSpacesInTheirRun` carries the value to a renderer of yours. 3.0 is planned to
+  do this always.
 
 - **A page-label range can go on from the page before (#1048).** With
   `PageLabelRange.ContinueNumbering`, the first page of a range gets the number after that of the

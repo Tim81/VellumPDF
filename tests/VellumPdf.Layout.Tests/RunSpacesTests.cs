@@ -347,21 +347,51 @@ public sealed class RunSpacesTests
         Assert.Equal(SaveWith(false), SaveWith(true));
     }
 
-    // The space a contents line writes before its leader is in no run, and takes the tab's: the
-    // entry style, outside the link of the title.
+    // The library writes the space before the leader, in the title's style, so the setting changes
+    // no contents line. After a replaced run of the title that does not end in a space the next
+    // space is outside that run's string; the link covers the same area.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AContentsLineShowsTheSpaceBeforeItsLeaderInTheTabsRun(bool on)
+    [InlineData("plain", false)]
+    [InlineData("replaced at the end", true)]
+    [InlineData("replaced in the middle", true)]
+    [InlineData("replaced ending in a space, in the middle", false)]
+    [InlineData("replaced ending in a space, at the end", false)]
+    [InlineData("replaced text ending in a space, its value not", false)]
+    [InlineData("replaced value ending in a space, its text not", true)]
+    public void ContentsLinesDifferOnlyAfterAReplacedRun(string title, bool differs)
     {
-        using var doc = new Document { KeepSpacesInTheirRun = on };
-        doc.Add(new TableOfContents());
-        doc.Add(new Heading("Several words", Times()));
+        static byte[] SaveWith(bool on, string title)
+        {
+            using var doc = FontReportSupport.NewDocument(PdfConformance.None);
+            doc.KeepSpacesInTheirRun = on;
+            doc.Add(new TableOfContents());
+            var times = Times();
+            doc.Add(title switch
+            {
+                "replaced at the end" => new Heading([new("Several ", times), new("wrds", times) { ActualText = "words" }]),
+                "replaced in the middle" => new Heading([new("x", times) { ActualText = "a" }, new(" rest", times)]),
+                "replaced ending in a space, in the middle" =>
+                    new Heading([new("x ", times) { ActualText = "a " }, new("rest", times)]),
+                "replaced ending in a space, at the end" =>
+                    new Heading([new("Several ", times), new("wrds ", times) { ActualText = "words " }]),
+                "replaced text ending in a space, its value not" =>
+                    new Heading([new("x ", times) { ActualText = "a" }, new("rest", times)]),
+                "replaced value ending in a space, its text not" =>
+                    new Heading([new("x", times) { ActualText = "a " }, new(" rest", times)]),
+                _ => new Heading("Several words", times),
+            });
+            return Save(doc);
+        }
 
-        var shown = Shown(Save(doc));
+        static (string?, double, double) Extent(byte[] pdf) =>
+            (Links(pdf)[0].Dest, Links(pdf).Min(l => l.X0), Links(pdf).Max(l => l.X1));
 
-        Assert.Contains(on ? "Several words" : "Several words ", shown);
-        Assert.Equal(on, shown.Contains(" "));
+        var (off, on) = (SaveWith(false, title), SaveWith(true, title));
+
+        Assert.Equal(Extent(off), Extent(on));
+        Assert.Equal(string.Concat(Shown(off)), string.Concat(Shown(on)));
+        if (differs) Assert.NotEqual(off, on);
+        else Assert.Equal(off, on);
     }
 
     [Fact]
@@ -599,6 +629,21 @@ public sealed class RunSpacesTests
     [Fact]
     public void TheTabbedWrapPutsTheSpaceInItsRunBetweenWords()
     {
+        TextStyle narrow = Courier(), wide = Times();
+        TextRun[] withASpaceAlone = [new("a", narrow), new(" b", wide), new(" ", Helvetica()), new("c", narrow)];
+        var (placed, _) = ParagraphRenderer.WordWrapWith(
+            withASpaceAlone, 300, out _, [new TabStop(500)], atPlaces: false, ownRunSpaces: true);
+        Assert.Equal(
+            narrow.MeasureString("ac") + wide.MeasureString("b ") + Helvetica().MeasureString(" "),
+            Assert.Single(placed).Sum(f => f.Width), precision: 9);
+        // The run of one space in the style of the word before it joins that fragment.
+        TextRun[] joined = [new("a", narrow), new(" b", wide), new(" ", wide), new("c", narrow)];
+        var (merged, _) = ParagraphRenderer.WordWrapWith(
+            joined, 300, out _, [new TabStop(500)], atPlaces: false, ownRunSpaces: true);
+        Assert.Equal(
+            narrow.MeasureString("ac") + wide.MeasureString("b") + 2 * wide.MeasureString(" "),
+            Assert.Single(merged).Sum(f => f.Width), precision: 9);
+
         TextStyle[] styles = [Courier(), Times()];
         TextRun[] runs = [new("a", styles[0]), new(" b", styles[1]), new(" c", styles[0])];
 
@@ -721,6 +766,9 @@ public sealed class RunSpacesTests
     [InlineData("link after", false)]
     [InlineData("line end", false)]
     [InlineData("replaced", false)]
+    [InlineData("replaced after", false)]
+    [InlineData("pages", false)]
+    [InlineData("pages", true)]
     [InlineData("a b", true)]
     [InlineData("alone", true)]
     [InlineData("line end", true)]
@@ -733,7 +781,7 @@ public sealed class RunSpacesTests
             doc.Info.Title = "Spaces";
             doc.Language = "en-US";
             doc.KeepSpacesInTheirRun = true;
-            doc.PageSize = new PdfRectangle(0, 0, row == "line end" ? 90 : 300, 400);
+            doc.PageSize = row == "pages" ? new PdfRectangle(0, 0, 90, 80) : new PdfRectangle(0, 0, row == "line end" ? 90 : 300, 400);
             doc.Margins = new EdgeInsets(20);
             var sans = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
             TextStyle small = new() { FontRef = sans, FontSize = 10 };
@@ -747,9 +795,11 @@ public sealed class RunSpacesTests
                 "link after" => [new("aa", small), new(" bb", linked)],
                 "line end" => [new("aa", small), new(" bb", large), new(" cc", small), new(" dd", large), new(" ee", small), new(" ff", large)],
                 "replaced" => [new("xx", small) { ActualText = "aa" }, new(" bb", large)],
+                "replaced after" => [new("aa", small), new(" xx", large) { ActualText = "dd" }],
+                "pages" => [.. Enumerable.Range(0, 8).SelectMany(_ => new TextRun[] { new("aa", small), new(" bb ", large) })],
                 _ => [new("aa", small), new(" bb", large)],
             };
-            if (justified && row != "line end")
+            if (justified && row is not ("line end" or "pages"))
                 runs = [.. runs, new(" cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww", small)];
 
             doc.Add(new Paragraph(runs)
@@ -764,6 +814,8 @@ public sealed class RunSpacesTests
         var ua = SaveAs(PdfConformance.PdfUA1);
 
         var strings = Strings(a);
+        if (row == "pages")
+            Assert.True(Regex.Matches(System.Text.Encoding.Latin1.GetString(a), @"/Type /Page\b").Count > 2);
         Assert.DoesNotContain(strings, s => s.StartsWith(' '));
         Assert.All(strings, s => Assert.EndsWith(" ", s, StringComparison.Ordinal));
         Assert.Contains(Strings(ua), s => s.StartsWith(' '));
@@ -928,6 +980,39 @@ public sealed class RunSpacesTests
         else doc.Add(new ListElement { Caption = caption }.Add(new ListItem("item")));
 
         Assert.Contains(" to", Shown(Save(doc)));
+    }
+
+    [Fact]
+    public void ANonFiniteColourOfASpaceAtALineBreakIsRefused()
+    {
+        var bad = new TextStyle { Font = Standard14.Courier, FontSize = 10, Color = new ColorRgb(double.NaN, 0, 0) };
+        var good = Courier();
+        using var doc = new Document { KeepSpacesInTheirRun = true };
+        doc.PageSize = new PdfRectangle(0, 0, 20 + good.MeasureString("aaaa") + 1, 400);
+        doc.Margins = new EdgeInsets(10);
+        doc.Add(new Paragraph([new("aaaa", good), new(" ", bad), new("bbbb", good)]));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("colour", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // A font the document cannot use is met in the save, with the type the font's kind gives.
+    [Theory]
+    [InlineData("foreign", typeof(ArgumentException))]
+    [InlineData("undefined", typeof(IndexOutOfRangeException))]
+    public void ASpaceInAFontTheDocumentCannotUseIsRefusedFromTheSave(string font, Type expected)
+    {
+        var bad = new TextStyle
+        {
+            FontRef = font == "foreign"
+                ? new Document().UseTrueTypeFont(FontReportSupport.DejaVuBytes)
+                : new FontReference((Standard14)99),
+            FontSize = 10,
+        };
+        using var doc = new Document { KeepSpacesInTheirRun = true };
+        doc.Add(new Paragraph([new("a", Times()), new(" ", bad), new("b", Times())]));
+
+        Assert.IsType(expected, Record.Exception(() => Save(doc)));
     }
 
     [Fact]

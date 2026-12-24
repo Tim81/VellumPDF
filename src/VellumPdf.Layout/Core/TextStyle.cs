@@ -155,8 +155,8 @@ public sealed class TextStyle
     /// <para>Each paragraph run, and a heading's text, is checked when it holds a character other
     /// than white space. The no-break spaces U+00A0, U+202F and U+2007 count as such characters; a
     /// tab and other white space do not. A table cell or list item is checked whatever its text holds.
-    /// With <see cref="VellumPdf.Layout.Document.KeepSpacesInTheirRun"/> a run of spaces alone between two words
-    /// is checked as well.</para>
+    /// With <see cref="VellumPdf.Layout.Document.KeepSpacesInTheirRun"/> a run of white space alone between two
+    /// words is checked as well.</para>
     /// <para>A <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a size that is not
     /// finite, is below 0.000005 or is above 1e30 from its constructor, with
     /// <see cref="ArgumentException"/>, not from the save.</para>
