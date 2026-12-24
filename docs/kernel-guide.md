@@ -642,7 +642,8 @@ When any PDF/A level is set the document:
 - Writes a `%PDF-1.7` header (PDF/A-2 is defined against PDF 1.7).
 - Embeds an sRGB ICC `OutputIntent`.
 - Writes `pdfaid:part` / `pdfaid:conformance` in the XMP metadata stream.
-- Sets `/MarkInfo /Marked true` in the catalog.
+- Sets `/MarkInfo /Marked true` in the catalog of a tagged document: `doc.Tagged = true`, or the
+  PDF/A-2a level. An untagged PDF/A-2b or 2u file has no `/MarkInfo`.
 - Rejects `doc.Encrypt(...)` (encryption is forbidden by PDF/A).
 
 Fonts must be embedded for PDF/A compliance.  Standard-14 fonts are **not**

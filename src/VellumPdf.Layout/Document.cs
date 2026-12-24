@@ -421,8 +421,8 @@ public sealed class Document : IDisposable
 
     /// <summary>
     /// When true, the built-in elements wrap their content in marked-content sequences (a custom
-    /// renderer should wrap its own content; see <see cref="DrawContext.Tagged"/>) and a
-    /// /StructTreeRoot is written. Default is false. Forwarded to the underlying
+    /// renderer should wrap its own content; see <see cref="DrawContext.Tagged"/>), and /MarkInfo and a
+    /// /StructTreeRoot are written. Default is false. Forwarded to the underlying
     /// <see cref="PdfDocument"/>.
     /// </summary>
     /// <remarks>

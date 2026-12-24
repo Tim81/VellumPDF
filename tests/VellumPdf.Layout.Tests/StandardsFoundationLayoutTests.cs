@@ -77,7 +77,7 @@ public sealed class StandardsFoundationLayoutTests
     }
 
     [Fact]
-    public void Document_PdfA2b_setsMarkInfo()
+    public void Document_PdfA2b_writesNoMarkInfoWhenNotTagged()
     {
         using var doc = new Document();
         doc.Conformance = PdfConformance.PdfA2b;
@@ -85,8 +85,7 @@ public sealed class StandardsFoundationLayoutTests
 
         var content = SaveToString(doc);
 
-        Assert.Contains("/MarkInfo", content);
-        Assert.Contains("/Marked true", content);
+        Assert.DoesNotContain("/MarkInfo", content);
     }
 
     // ── Tagged via layout Document ────────────────────────────────────────────
@@ -182,7 +181,7 @@ public sealed class StandardsFoundationLayoutTests
     [Fact]
     public void Document_tagged_false_noMarkInfo()
     {
-        // Without Tagged or Conformance, /MarkInfo should NOT appear.
+        // Without Tagged, /MarkInfo should NOT appear.
         using var doc = new Document();
         doc.Add(new Paragraph("No mark info"));
 

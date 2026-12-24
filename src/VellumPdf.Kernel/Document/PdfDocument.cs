@@ -146,8 +146,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>
     /// Requested PDF/A conformance level.
     /// When non-<see cref="PdfConformance.None"/>:
-    /// XMP pdfaid schema is included, /ID is written, and /MarkInfo /Marked true is set.
-    /// PDF/A-2a additionally implies <see cref="Tagged"/> = true.
+    /// XMP pdfaid schema is included and /ID is written.
+    /// PDF/A-2a and PDF/UA-1 additionally imply <see cref="Tagged"/> = true.
     /// </summary>
     /// <remarks>
     /// <b>A ToUnicode value of U+FEFF, U+FFFE or U+0000 is written as another character under
@@ -228,9 +228,10 @@ public sealed partial class PdfDocument : IDisposable
     public bool Linearize { get; set; } = false;
 
     /// <summary>
-    /// When true, a /StructTreeRoot is written and marked-content sequences
-    /// around paragraphs and headings are registered as /StructElem objects.
-    /// Default is false; set to true explicitly or implied by <see cref="PdfConformance.PdfA2a"/>.
+    /// When true, <c>/MarkInfo &lt;&lt; /Marked true &gt;&gt;</c> and a /StructTreeRoot are written, and
+    /// marked-content sequences around paragraphs and headings are registered as /StructElem objects.
+    /// Default is false; set to true explicitly or implied by <see cref="PdfConformance.PdfA2a"/> and
+    /// <see cref="PdfConformance.PdfUA1"/>. An untagged file has no <c>/MarkInfo</c>, also under a claim.
     /// </summary>
     public bool Tagged
     {
@@ -2907,8 +2908,10 @@ public sealed partial class PdfDocument : IDisposable
                 .Set(new PdfName("PageMode"), new PdfName("UseOutlines"));
         }
 
-        // /MarkInfo, required when Tagged, or when PDF/A or PDF/UA-1 conformance is requested
-        if (Tagged || Conformance != PdfConformance.None)
+        // /MarkInfo says the file conforms to Tagged PDF conventions (ISO 32000-1, Table 321), so only a
+        // tagged document has it. PDF/A-2a and PDF/UA-1 imply Tagged (#766). The structure tree root
+        // stands for that here, so a Tagged changed while SaveAsync runs cannot give one without the other.
+        if (parts.StructTreeRoot is not null)
         {
             var markInfo = new PdfDictionary()
                 .Set(new PdfName("Marked"), PdfBoolean.True);

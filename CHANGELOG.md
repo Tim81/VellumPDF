@@ -1193,6 +1193,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **An untagged PDF/A-2b or 2u file no longer says `/MarkInfo << /Marked true >>` (#766).** The
+  entry says that a file conforms to Tagged PDF conventions (ISO 32000-1, Table 321), and such a file
+  has no structure tree. `/MarkInfo` is now written only when the document is tagged: `Tagged` set by
+  you, or implied by PDF/A-2a or PDF/UA-1.
+  - **Deliberate output change:** every untagged PDF/A-2b or 2u file loses the entry, so its bytes
+    differ from before this fix, the signing paths included. Tagged files and files with no claim are written as
+    before, and `SaveDecrypted` keeps the entry it reads.
+
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as
