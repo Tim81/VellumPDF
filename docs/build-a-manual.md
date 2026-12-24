@@ -689,7 +689,7 @@ private void AddBodyRow(TableElement table, string[] cells, bool shaded, int cod
 ```
 
 The runs of a cell come from `CellRuns` of step 7. `Label` replaces the word "Table" of step 3 for one
-caption, and the count goes on. Without a label the caption takes the word of step 3. Step 16 uses it.
+caption, and the count goes on. Without a label the caption takes the word of step 3. Step 16 sets a label.
 
 ## 11. Add a figure
 
@@ -860,8 +860,8 @@ document. A list hands the language to each item:
 public void BulletsIn(string language, params Item[] items) => AddList(ListStyle.Unordered, language, items);
 ```
 
-Chapter 2 is in Dutch, so it passes `nl-NL` to each method, and "Tabel" as the label of its two tables. This is
-in `Safety.cs`.
+Chapter 2 is in Dutch, so it passes `nl-NL` to each method, except for its English summary box, and "Tabel" as
+the label of its two tables. This is in `Safety.cs`.
 
 <!-- from Safety.cs -->
 ```csharp

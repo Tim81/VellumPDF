@@ -87,7 +87,7 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
     });
 
     /// <summary>
-    /// Starts an appendix. A <see cref="Section"/> after it is numbered A.1, A.2 and so on.
+    /// Starts an appendix. A <see cref="Section"/> after it takes its letter, such as A.1.
     /// </summary>
     /// <param name="title">The appendix title.</param>
     /// <param name="name">The name references use.</param>

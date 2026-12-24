@@ -335,6 +335,11 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
                 : lines.Count(l => l == title);
             Assert.True(onPage == 1, $"{name} lands on page {index + 1}, where \"{title}\" is the whole of {onPage} lines.");
         }
+
+        // The index follows the glossary on the same page: appendix C starts no page of its own.
+        Assert.Equal(
+            PageIndexOfDestination(json, objects, dests["glossary"]),
+            PageIndexOfDestination(json, objects, dests["index"]));
     }
 
     [Fact]
@@ -343,11 +348,13 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         using var json = QpdfJson();
 
         var count = 0;
+        var titles = new List<string>();
         void Walk(JsonElement nodes)
         {
             foreach (var node in nodes.EnumerateArray())
             {
                 count++;
+                titles.Add(node.GetProperty("title").GetString()!);
                 Assert.True(node.GetProperty("destpageposfrom1").ValueKind == JsonValueKind.Number,
                     $"The bookmark {node.GetProperty("title")} does not resolve to a page.");
                 Walk(node.GetProperty("kids"));
@@ -356,6 +363,10 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
 
         Walk(json.RootElement.GetProperty("outlines"));
         Assert.True(count >= 40, $"Only {count} bookmarks.");
+
+        // The other tests read white space as one space, so the no-break space that keeps the word and
+        // the letter together is checked here, in the title as the file holds it.
+        Assert.Contains("Appendix\u00A0A Console command reference", titles);
     }
 
     [Fact]
@@ -1056,6 +1067,28 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         Assert.Equal(1, figureCaptions);
         Assert.Equal(17, CountStructure(objects, "/Table"));
         Assert.Equal(18, CountStructure(objects, "/Caption"));
+
+        // The two Dutch captions are those of tables 2 and 3: read in the order of the tag tree, the
+        // paragraph in the caption of these two declares nl-NL, and no other does.
+        var captionLanguages = new List<string?>();
+        ReadCaptionLanguages(RootDictionary(objects).GetProperty("/StructTreeRoot").GetString()!);
+        Assert.Equal(Enumerable.Range(1, 17).Select(n => n is 2 or 3 ? "u:nl-NL" : null), captionLanguages);
+
+        void ReadCaptionLanguages(string reference)
+        {
+            var element = Value(objects, reference);
+            if (element.TryGetProperty("/S", out var elementType) && elementType.GetString() == "/Table")
+            {
+                var paragraph = Assert.Single(Kids(Value(objects, Kids(element)[0])));
+                Assert.Equal("/P", Kind(paragraph));
+                captionLanguages.Add(Value(objects, paragraph).TryGetProperty("/Lang", out var language)
+                    ? language.GetString()
+                    : null);
+            }
+
+            foreach (var kid in Kids(element))
+                ReadCaptionLanguages(kid);
+        }
     }
 
     private static int CountStructure(JsonElement objects, string type) => objects.EnumerateObject()
