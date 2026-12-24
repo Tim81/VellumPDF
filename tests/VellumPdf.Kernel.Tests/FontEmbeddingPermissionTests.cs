@@ -482,7 +482,7 @@ public sealed class FontEmbeddingPermissionTests
     private static int GlyphOf(byte[] font, char c) => new TrueTypeFontEmbedder(font, "F1").GetGlyphId(c);
 
     // loca[gid] past the end of glyf, so glyph gid ends before it starts.
-    private static byte[] WithBrokenGlyph(byte[] font, int gid)
+    internal static byte[] WithBrokenGlyph(byte[] font, int gid)
     {
         var loca = EmbeddedFontFixtures.Table(font, "loca");
         var size = EmbeddedFontFixtures.Table(font, "head")[51] == 0 ? 2 : 4;
