@@ -1441,8 +1441,17 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             inWord = false;
         }
 
+        var replaced = false;
         foreach (var run in runs)
         {
+            // A run with ActualText is a piece of its own in the wrap, so it is one here.
+            if (replaced || run.ActualText is not null)
+            {
+                FlushPiece();
+                pieceStyle = null;
+            }
+
+            replaced = run.ActualText is not null;
             var text = run.Text;
             for (var i = 0; i < text.Length; i++)
             {
@@ -1527,7 +1536,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // A reference draws its label, whatever the label turns out to be.
             if (!runs[i].HoldsText) continue;
             if (runs[i].Style is not { } style || !ListLayoutRun.CanDraw(run, style)) return false;
-            if (!runs[i].IsReference && !ListLayoutRun.CanDrawText(run, style, runs[i].Text)) return false;
+            if (!runs[i].IsReference
+                && !ListLayoutRun.CanDrawText(run, style, runs[i].Text, replaced: runs[i].ActualText is not null))
+            {
+                return false;
+            }
         }
 
         return true;

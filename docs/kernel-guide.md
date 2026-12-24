@@ -343,7 +343,7 @@ Eight formats can be loaded:
 
 | Format | Loader class | Filter written by default |
 |---|---|---|
-| PNG (RGB, RGBA, indexed, 1/2/4/8-bit) | `PngImageLoader.Load(byte[])` | `FlateDecode` |
+| PNG (grey, grey with alpha, RGB, RGBA, indexed; 1 to 16 bits) | `PngImageLoader.Load(byte[])` | `FlateDecode` |
 | JPEG | `JpegImageLoader.Load(byte[])` | `DCTDecode`, the source bytes |
 | BMP (24-bit and 8-bit palette) | `BmpImageLoader.Load(byte[])` | `FlateDecode` |
 | GIF (with transparency) | `GifImageLoader.Load(byte[])` | `FlateDecode` |
@@ -352,10 +352,12 @@ Eight formats can be loaded:
 | JBIG2 | `Jbig2ImageLoader.Load(byte[])` | `JBIG2Decode` |
 | JPEG 2000 | `JpxImageLoader.Load(byte[])` | `JPXDecode` |
 
-The filter column is the default. `ImageLoadOptions.DecodeMode` set to
-`DecodeToRaster` decodes CCITT, JBIG2 and JPEG 2000 to a raster and re-encodes
-with `FlateDecode` instead; TIFF honours it for Group 3 but not for Group 4 or
-for JPEG strips, which pass through either way.
+The filter column is the default. With `ImageLoadOptions.DecodeMode` set to
+`DecodeToRaster`, CCITT Group 3 one-dimensional data and JBIG2 MMR generic
+regions are decoded and re-encoded with `FlateDecode`. CCITT Group 4,
+two-dimensional Group 3 rows, the other JBIG2 codings and all JPEG 2000 throw
+`NotSupportedException` instead. TIFF honours the setting for Group 3 but not
+for Group 4 or for JPEG strips, which pass through either way.
 
 `JBIG2Decode` and `JPXDecode` are passthrough but not byte-for-byte: a JBIG2
 source is split into a page stream and a `/JBIG2Globals` stream with its
@@ -493,7 +495,10 @@ doc.AddOutlineEntry(new PdfOutlineEntry
 
 Outline titles are stored as UTF-16BE and displayed verbatim by viewers.
 Setting `Level` controls nesting: `0` is a root item; `1` is a child of the
-nearest preceding `Level 0` entry, and so on.
+nearest preceding `Level 0` entry, and so on. An entry with no earlier entry one
+level lower is written as a top-level item, and `0` is always top level. Do not
+skip a level or pass a negative one, and do not rely on where such an entry is
+placed.
 
 ---
 

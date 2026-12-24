@@ -182,6 +182,10 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(p.Children, c => Assert.Equal("Link", c.Type));
         // One Link for each page, in page order.
         Assert.Equal(Enumerable.Range(0, pdf.Reader.PageCount), p.Children.Select(c => Assert.Single(SequencesOf(scan, c)).Page));
+        // Each Link holds one annotation of its own, on the page of its text.
+        Assert.All(p.Children, c => Assert.Equal(
+            Assert.Single(SequencesOf(scan, c)).Page, Assert.Single(c.Kids, k => k.Kind == "OBJR").Page));
+        Assert.Equal(p.Children.Count, AnnotationsOf(pdf).Count);
         MatchContentToStructure(pdf, scan, structure);
         Passes(PdfConformance.PdfUA1, bytes);
     }

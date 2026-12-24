@@ -6,6 +6,7 @@ using VellumPdf.Document;
 using VellumPdf.Images;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using VellumPdf.TestSupport;
 using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
@@ -15,7 +16,7 @@ using LayoutDocument = VellumPdf.Layout.Document;
 namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
-/// The <c>/BBox</c> of the Figures of an image and a pie chart (#587; ISO 32000-1, 14.8.5.4.3, Table 344), read
+/// The <c>/BBox</c> of the Figures of an image and a pie chart, and of a Table (#587; ISO 32000-1, 14.8.5.4.3, Table 344), read
 /// from the structure tree of the written file on every save path.
 /// </summary>
 public sealed class FigureBoundingBoxSaveTests
@@ -44,11 +45,45 @@ public sealed class FigureBoundingBoxSaveTests
         return doc;
     }
 
-    private static string[] Boxes(byte[] bytes, string? password = null)
+    private static LayoutDocument ATable(PdfConformance claim)
+    {
+        var doc = new LayoutDocument
+        {
+            PageSize = new PdfRectangle(0, 0, 300, 400),
+            Margins = new EdgeInsets(40),
+            Conformance = claim,
+            Tagged = true,
+            Language = "en-US",
+        };
+        doc.Info.Title = "A table";
+        var table = new TableElement
+        {
+            DefaultCellStyle = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 },
+        };
+        table.SetColumnWidths(50, 60);
+        table.AddRow().AddCell("a").AddCell("b");
+        table.AddRow().AddCell("c").AddCell("d");
+        doc.Add(table);
+        return doc;
+    }
+
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task TheTableBoxIsInTheFileOnEverySavePath(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(ATable, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            if (outcome.Refusal is not null) return;
+            var encrypted = (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0;
+            Assert.Equal(["40 320 150 360"],
+                Boxes(outcome.Bytes, encrypted ? SaveMatrix.OwnerPassword : null, "Table"));
+        });
+
+    private static string[] Boxes(byte[] bytes, string? password = null, string type = "Figure")
     {
         using var pdf = new Pdf(bytes, password);
         var structure = ReadStructure(pdf);
-        return [.. structure.OfType("Figure").Select(figure =>
+        return [.. structure.OfType(type).Select(figure =>
         {
             var attributes = pdf.Dict(figure.Dict.Get(N("A")));
             Assert.Equal("Layout", Assert.IsType<PdfName>(attributes.Get(N("O"))).Value);
