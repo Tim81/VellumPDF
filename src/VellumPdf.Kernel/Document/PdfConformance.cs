@@ -20,8 +20,10 @@ namespace VellumPdf.Document;
 ///   <item><b>§6.1.3</b> — write a document <c>/ID</c> array in the trailer.</item>
 ///   <item><b>§6.7.2.2</b> — set <c>/MarkInfo &lt;&lt; /Marked true &gt;&gt;</c> in the catalog. Note
 ///         this is a Level A requirement only: §6.7.1 says subclause 6.7 applies only to files
-///         meeting Level A conformance, and that Level B and Level U may ignore it. Writing it for
-///         <see cref="PdfA2b"/> and <see cref="PdfA2u"/> is permitted but not required.</item>
+///         meeting Level A conformance, and that Level B and Level U may ignore it. A
+///         <see cref="PdfA2b"/> or <see cref="PdfA2u"/> file has the entry only when
+///         <see cref="PdfDocument.Tagged"/> is set, because the entry says that the file is Tagged PDF
+///         (ISO 32000-1, Table 321).</item>
 /// </list>
 /// </para>
 ///

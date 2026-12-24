@@ -364,7 +364,7 @@ public sealed class StandardsFoundationTests
     }
 
     [Fact]
-    public void Conformance_PdfA2b_setsMarkInfoMarkedTrue()
+    public void Conformance_PdfA2b_writesNoMarkInfoWhenNotTagged()
     {
         using var doc = new PdfDocument();
         doc.Conformance = PdfConformance.PdfA2b;
@@ -372,8 +372,7 @@ public sealed class StandardsFoundationTests
 
         var content = SaveToString(doc);
 
-        Assert.Contains("/MarkInfo", content);
-        Assert.Contains("/Marked true", content);
+        Assert.DoesNotContain("/MarkInfo", content);
     }
 
     [Fact]

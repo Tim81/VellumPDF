@@ -1870,7 +1870,7 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.IsType<Scan.PRef>(saved["Pages"]);
         Assert.IsType<Scan.PRef>(saved["Metadata"]);
         Assert.Equal(claim != PdfConformance.None, saved.Has("OutputIntents"));
-        Assert.Equal(claim != PdfConformance.None, saved.Has("MarkInfo"));
+        Assert.Equal(claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1, saved.Has("MarkInfo"));
         Assert.Equal(claim == PdfConformance.PdfUA1, saved.Has("ViewerPreferences"));
         Assert.Equal(claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1, saved.Has("StructTreeRoot"));
         Assert.Equal(claim != PdfConformance.None ? 1 : 0, claim == PdfConformance.None ? 0 : ((List<object?>)saved["OutputIntents"]!).Count);

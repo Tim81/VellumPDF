@@ -173,27 +173,17 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(UntaggedClaimData))]
-    public void Iso32000_1_14_8_1_MarkInfoOfAnUntaggedFileIsWrittenWhenAClaimIsSetAndSaysMarkedTrue(PdfConformance claim)
+    public void Iso32000_1_14_8_1_AnUntaggedFileHasNoMarkInfo(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(claim));
 
-        // Pinned, as G5 pins it for the catalog: a file with a claim has MarkInfo with Marked true, and a file
-        // with no claim has none. Table 321 says Marked tells whether the document conforms to Tagged PDF
-        // conventions, and 14.8.1 requires the entry of a Tagged PDF document. Whether it may stand on a file
-        // with no structure tree is not said either way, so this is recorded as an ambiguity, not a verdict.
-        if (claim == PdfConformance.None)
-        {
-            Assert.Null(pdf.Catalog.Get(N("MarkInfo")));
-            return;
-        }
-
-        var markInfo = pdf.Dict(pdf.Catalog.Get(N("MarkInfo")));
-        Assert.Equal(PdfBoolean.True, markInfo.Get(N("Marked")));
+        // Table 321: Marked says that the document conforms to Tagged PDF conventions, and its default is
+        // false. This file is not tagged, so the catalog says nothing, under a claim or without one (#766).
+        Assert.Null(pdf.Catalog.Get(N("MarkInfo")));
         Assert.Null(pdf.Catalog.Get(N("StructTreeRoot")));
     }
 
-    [Theory(Skip = "Gap #766: a PDF/A-2b or 2u file with no structure tree says /Marked true; ISO 32000-1 Table 321 " +
-        "defines Marked as the file conforming to Tagged PDF conventions.")]
+    [Theory]
     [InlineData(PdfConformance.PdfA2b)]
     [InlineData(PdfConformance.PdfA2u)]
     public void Iso32000_1_14_8_1_AFileWithNoStructureTreeDoesNotSayItIsMarked(PdfConformance claim)
