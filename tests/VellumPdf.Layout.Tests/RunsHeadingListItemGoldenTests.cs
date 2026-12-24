@@ -123,7 +123,8 @@ public sealed class RunsHeadingListItemGoldenTests
     public void Headings_pinTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
-        Pin("FE92E91417E5F5520FD2185E911BF19A1DB1F068ADB29F14E41F5F51EA9C4C42", Hash(Headings()));
+        // #514: re-recorded; the heading at level 7 is tagged H8, with a /RoleMap to H6 (was H6).
+        Pin("7CFBC484C715F70B174A0C86BE4EA2322A7E7D640558142C81908462EE761935", Hash(Headings()));
 
     [Fact]
     public void PagedHeadings_pinTheBytes() =>

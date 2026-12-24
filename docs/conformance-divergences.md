@@ -21,11 +21,12 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other five are not gated. D4's correction moves toward the
+per-rule comparison in #419. The other six are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
+D10 is a skipped heading level past the sixth that veraPDF does not report.
 
 ---
 
@@ -221,6 +222,23 @@ profile of veraPDF 1.30.4 has no such check and passes the file.
 Checkable: the veraPDF side, yes, with
 `Validate_UnsignedRevocationInfo_IsReportedWhereVeraPdfPassesTheFile`. The clause was read in the
 standard on 2026-12-22 and is not held, so the clause side is a reading, not a quotation.
+
+---
+
+## D10 — A heading level skipped past the sixth
+
+- Rule: `UaHeadingNestingRule` (`ISO14289-1:7.4.2-1`)
+- Clauses: ISO 14289-1:2014, 7.4.2 and 7.4.3
+- Status: not gated · no corpus fixture holds such a file
+
+Heading levels past the sixth are written `H7` and up and shall meet the usage requirements of `H1`
+to `H6`, one of which is that a descending sequence skips no level. This library reports an `H8` that
+follows an `H6`. veraPDF 1.30.4 does not report 7.4.2-1 for it.
+
+Checkable: yes. `Iso14289_1_7_4_2_VeraPdfDoesNotReportAnH8AfterAnH6` holds veraPDF's answer and
+`UaHeadingPastTheSixth_IsReadAtItsOwnLevel` this library's. The file given to veraPDF is a PDF/A-2a
+file checked against the UA-1 profile, so it also fails on what such a file lacks. A PDF/UA-1 file
+with that sequence was not put to veraPDF.
 
 ---
 

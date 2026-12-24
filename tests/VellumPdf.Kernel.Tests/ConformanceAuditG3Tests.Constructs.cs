@@ -251,7 +251,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(roleMap.Entries, e => Assert.Equal("H6", Assert.IsType<PdfName>(e.Value).Value));
     }
 
-    // Not measured before this change: the answers of veraPDF to a role-mapped H7.
+    // veraPDF 1.30.4 passes both files, with H7 to H9 mapped to H6.
     [Theory]
     [InlineData(PdfConformance.PdfUA1, "ua1")]
     [InlineData(PdfConformance.PdfA2a, "2a")]
@@ -288,11 +288,12 @@ public sealed partial class ConformanceAuditG3Tests
         public void Draw(DrawContext ctx) => ctx.RegisterStructElem(new PdfStructElem("H7"));
     }
 
-    // Our preflight reads H8 after H6 as a skip. veraPDF's answer is not measured; a pass here is a
-    // row for docs/conformance-divergences.md. Layout writes that sequence outside PDF/UA-1 alone,
-    // so the file is a PDF/A-2a one checked against the UA-1 profile.
+    // An H8 after an H6 skips a level (ISO 14289-1, 7.4.2 and 7.4.3), and veraPDF 1.30.4 does not
+    // report it (docs/conformance-divergences.md, D10). Layout writes that sequence outside PDF/UA-1
+    // alone, so the file is a PDF/A-2a one checked against the UA-1 profile, and what veraPDF does
+    // report, 5-1 and 7.1-10, is what such a file lacks.
     [Fact]
-    public void Iso14289_1_7_4_2_VeraPdfRefusesAnH8AfterAnH6()
+    public void Iso14289_1_7_4_2_VeraPdfDoesNotReportAnH8AfterAnH6()
     {
         var doc = G3Fixtures.Probe(PdfConformance.PdfA2a, (d, font) =>
         {
@@ -301,7 +302,7 @@ public sealed partial class ConformanceAuditG3Tests
                 d.Add(new Heading("h" + level, style) { Level = level });
         });
 
-        Assert.Contains("7.4.2-1", VeraPdfFailures("ua1", Save(doc)));
+        Assert.Equal(["5-1", "7.1-10"], VeraPdfFailures("ua1", Save(doc)).Order(StringComparer.Ordinal));
     }
 
     [Fact]
