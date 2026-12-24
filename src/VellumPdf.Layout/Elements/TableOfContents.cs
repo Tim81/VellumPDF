@@ -16,7 +16,8 @@ namespace VellumPdf.Layout.Elements;
 /// after it. A negative level is never listed. The lines follow the order the headings were added
 /// in, and each is indented by <see cref="IndentPerLevel"/> for each level.
 /// <para><b>A line.</b> With <see cref="Document.HeadingNumbering"/> set, a line starts with the
-/// number its heading draws, with the suffix and title separator. The title follows: the heading's
+/// number its heading draws, with <see cref="HeadingNumbering.Prefix"/> before it at level 0 and with
+/// the suffix and title separator. The title follows: the heading's
 /// bookmark title (<see cref="Heading.BookmarkTitle"/>, else <see cref="Heading.Text"/>). Number
 /// and title are one link, and each control white-space character in them is read as a space. A
 /// heading with <see cref="Heading.Numbered"/> false has no number, so its line has none. <b>Do not

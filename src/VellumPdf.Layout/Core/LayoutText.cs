@@ -38,7 +38,8 @@ internal static class LayoutText
     }
 
     /// <summary>Returns <paramref name="value"/>, or throws <see cref="ArgumentException"/> naming
-    /// <paramref name="member"/> and the first character of it that cannot be drawn.</summary>
+    /// <paramref name="member"/> and the first control character or unpaired surrogate in it. A glyph
+    /// the font lacks is not checked here.</summary>
     internal static string RequireDrawable(string value, string owner, string member)
     {
         for (var i = 0; i < value.Length; i++)

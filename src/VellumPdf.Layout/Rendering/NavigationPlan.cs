@@ -414,8 +414,10 @@ internal sealed class NavigationPlan
                 throw new InvalidOperationException(
                     $"The heading {Describe(set, new ElementSite(LayoutElementKind.Heading, index))} sets Numbering, " +
                     "but the document has no HeadingNumbering, so none of its headings is numbered. Nothing has been " +
-                    "laid out. Set Document.HeadingNumbering, or build the document without Numbering on this heading. " +
-                    "With it set, every heading is numbered unless its Numbered is false.");
+                    "laid out. " + (set.Level == 0
+                        ? "Set Document.HeadingNumbering, or build the document without Numbering on this heading. " +
+                          "With it set, every heading is numbered unless its Numbered is false."
+                        : "Build the document without Numbering on this heading."));
             renderer.ApplyNumber(null);
             return;
         }

@@ -95,8 +95,12 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
                 throw new InvalidOperationException(
                     $"{where} would get {_counts[k].ToString(CultureInfo.InvariantCulture)} as the part of level " +
                     $"{k.ToString(CultureInfo.InvariantCulture)}, but a Roman numeral is written only up to " +
-                    $"{MaxRoman.ToString(CultureInfo.InvariantCulture)}. Nothing has been laid out, so the document " +
-                    "can be saved once the level uses another format, or fewer headings, or a smaller Start.");
+                    $"{MaxRoman.ToString(CultureInfo.InvariantCulture)}. Nothing has been laid out" +
+                    // The settings of a heading's own run cannot be changed on this document.
+                    (ReferenceEquals(Current, Options)
+                        ? ", so the document can be saved once the level uses another format, or fewer headings, " +
+                          "or a smaller Start."
+                        : ". Build the document again with another format, a smaller Start or fewer headings in the run."));
             text.Append(Format(_counts[k], format));
         }
 

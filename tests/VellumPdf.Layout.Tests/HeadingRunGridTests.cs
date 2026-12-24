@@ -578,6 +578,28 @@ public sealed class HeadingRunGridTests
         Assert.Throws<InvalidOperationException>(() => Save(doc));
     }
 
+    // V20 with a title separator of the run's own, which the reference has to take with the replaced run.
+    [Fact]
+    public void RowV20_aRunWithActualText_andATitleSeparatorOfTheRun()
+    {
+        using var doc = Doc();
+        doc.Add(new Heading(
+        [
+            new TextRun("Al ", Helv(12)), new TextRun("5", Helv(12)) { ActualText = "five" },
+        ])
+        {
+            Numbering = new HeadingNumbering { Formats = [NumberingFormat.UpperAlpha], TitleSeparator = " - " },
+            Anchor = "g",
+        });
+        doc.Add(Refs("g"));
+        var pdf = Save(doc);
+
+        var shown = string.Concat(Regex.Matches(PdfTestUtil.DecompressAllFlatStreams(pdf), @"\(((?:\\.|[^\\)])*)\)\s*Tj")
+            .Select(m => m.Groups[1].Value));
+        Assert.Contains("T=A - Al 5", shown, StringComparison.Ordinal);
+        Assert.Equal(["A - Al five"], Titles(pdf));
+    }
+
     [Fact]
     public void RowV22_aHeadingCutOverTwoPages_hasThePrefixOnce()
     {
@@ -658,6 +680,51 @@ public sealed class HeadingRunGridTests
         else Assert.Equal(0, languages);
     }
 
+    // A chapter level below the top: the count restarts after each level-1 heading, in a chapter and in an
+    // appendix, and the chapter part is written with the run's separator.
+    [Fact]
+    public void ChapterLevel1_overTwoRuns()
+    {
+        using var doc = Doc();
+        doc.CaptionNumbering = new CaptionNumbering
+        {
+            Tables = new CaptionCounter { Label = "Table", Suffix = ".", ChapterLevel = 1 },
+        };
+        var appendices = new HeadingNumbering
+        {
+            Formats = [NumberingFormat.UpperAlpha, NumberingFormat.Decimal],
+            Separator = "-",
+        };
+        void Table(string text)
+        {
+            var table = new TableElement { DefaultCellStyle = Helv(12), Caption = new Caption(text, Helv(12)) };
+            table.SetColumnWidths(200);
+            table.AddRow().AddCell("x");
+            doc.Add(table);
+        }
+
+        doc.Add(H("One"));
+        doc.Add(H("First", 1));
+        Table("a");
+        doc.Add(H("Second", 1));
+        Table("b");
+        doc.Add(H("Commands", run: appendices));
+        doc.Add(H("Third", 1));
+        Table("c");
+        Table("d");
+        doc.Add(H("Fourth", 1));
+        Table("e");
+        doc.Add(H("Two"));
+        doc.Add(H("Fifth", 1));
+        Table("f");
+
+        var lines = PageLines(Save(doc)).SelectMany(p => p).Where(l => l.StartsWith("Table", StringComparison.Ordinal));
+
+        Assert.Equal(
+            ["Table 1.1.1. a", "Table 1.2.1. b", "Table A-1.1. c", "Table A-1.2. d", "Table A-2.1. e", "Table 2.1.1. f"],
+            lines);
+    }
+
     // ── Table L: the language of the prefix ──────────────────────────────────
 
     public sealed record LRow(
@@ -671,6 +738,8 @@ public sealed class HeadingRunGridTests
         new("L3", "heading", "nl-NL", "en-US", 0, "Bijlage A Row", "nl-NL", null, null),
         new("L4", "document", null, "en-US", 0, "Chapter 2 Row", "", null, null),
         new("L5", "document", "nl-NL", "en-US", 0, "Chapter 2 Row", "nl-NL", "en-US", "Chapter 2 "),
+        // L5 with the document's own instance set on the heading: still the document's word.
+        new("L5b", "set", "nl-NL", "en-US", 0, "Chapter 2 Row", "nl-NL", "en-US", "Chapter 2 "),
         new("L6", "document", "EN-us", "en-US", 0, "Chapter 2 Row", "EN-us", null, null),
         new("L7", "document", "nl-NL", null, 0, "Chapter 2 Row", "nl-NL", null, null),
         new("L8", "document", "nl-NL", "en-US", 1, "1.1 Row", "nl-NL", null, null),
@@ -680,11 +749,11 @@ public sealed class HeadingRunGridTests
 
     private static Document LDocument(LRow row, bool? reference)
     {
-        var doc = Doc(numbering: new HeadingNumbering { Prefix = row.Whose == "document" ? "Chapter " : "" });
+        var doc = Doc(numbering: new HeadingNumbering { Prefix = row.Whose is "document" or "set" ? "Chapter " : "" });
         doc.Language = row.Document;
         doc.Add(H("Intro"));
         var run = row.Whose == "heading" ? new HeadingNumbering { Formats = [NumberingFormat.UpperAlpha], Prefix = "Bijlage " } : null;
-        doc.Add(H("Row", row.Level, run, "r", language: row.Heading));
+        doc.Add(H("Row", row.Level, row.Whose == "set" ? doc.HeadingNumbering : run, "r", language: row.Heading));
         if (reference is { } title) doc.Add(new Paragraph([TextRun.HeadingReference("r", Helv(12), title)]));
         return doc;
     }
@@ -761,6 +830,23 @@ public sealed class HeadingRunGridTests
         "Nothing has been laid out. Build the document with this heading at Level 0, or without Numbering.";
 
     private static string Refused(Document doc) => Assert.Throws<InvalidOperationException>(() => Save(doc)).Message;
+
+    // Below the top level a document numbering would not help, so the message does not offer one.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    [InlineData(6)]
+    public void RowX1_noDocumentNumbering_belowTheTopLevel_offersOnlyToDropNumbering(int level)
+    {
+        using var doc = Doc();
+        doc.HeadingNumbering = null;
+        doc.Add(H("Status", level, X()));
+        Assert.Equal(
+            $"The heading Heading 0 (level {level}, text \"Status\") sets Numbering, but the document has no HeadingNumbering, " +
+            "so none of its headings is numbered. Nothing has been laid out. Build the document without Numbering on this " +
+            "heading.",
+            Refused(doc));
+    }
 
     [Theory]
     [InlineData(false)]
@@ -924,6 +1010,20 @@ public sealed class HeadingRunGridTests
         var message = Refused(doc);
         Assert.Contains("Heading 3999", message, StringComparison.Ordinal);
         Assert.Contains("would get 4000 as the part of level 0, but a Roman numeral is written only up to 3999", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RowX9_aRomanRunOfTheHeadingsOwn_isRefused_withAFixInThatRun()
+    {
+        using var doc = Doc();
+        var annex = new HeadingNumbering { Formats = [NumberingFormat.UpperRoman], Start = 3999, Prefix = "Annex " };
+        doc.Add(H("Status", run: annex));
+        doc.Add(H("Status", run: annex));
+        Assert.Equal(
+            "Heading 1 (level 0, text \"Status\") would get 4000 as the part of level 0, but a Roman numeral is written only " +
+            "up to 3999. Nothing has been laid out. Build the document again with another format, a smaller Start or " +
+            "fewer headings in the run.",
+            Refused(doc));
     }
 
     [Fact]

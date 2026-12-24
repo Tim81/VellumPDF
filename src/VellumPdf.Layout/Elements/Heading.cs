@@ -98,7 +98,8 @@ public sealed class Heading
     /// <c>H7</c> can be used for a seventh-level heading. That note is informative, not a
     /// requirement.
     /// <para><b>Attention</b>: a negative level is <b>not</b> refused by a document without
-    /// <see cref="Document.HeadingNumbering"/>, and it does not clamp the way you would expect. The
+    /// <see cref="Document.HeadingNumbering"/>, unless the heading is numbered and sets
+    /// <see cref="Numbering"/>, and it does not clamp the way you would expect. The
     /// mapping's catch-all sends it to <c>H6</c>, the deepest tag, where you almost certainly meant
     /// the shallowest. A later major version will reject it.</para>
     /// <para><b>With <see cref="Document.HeadingNumbering"/> set, a numbered heading at a level
@@ -109,6 +110,8 @@ public sealed class Heading
     /// level</b>: the refusal exists because no number can be composed for such a level, and that
     /// heading gets none. It is tagged as without numbering, <c>H6</c> for a level below 0 or above
     /// 4, and under PDF/UA-1 the level check still reads it.</para>
+    /// <para><b>A numbered heading at level 1 to 5 that sets <see cref="Numbering"/> is refused</b> by
+    /// the save, before any layout, with <see cref="InvalidOperationException"/>.</para>
     /// <para><b>Under PDF/UA-1 the save reports a level that breaks ISO 14289-1, 7.4.2.</b> A
     /// heading that is the first one in the document and whose tag is not <c>H1</c>, or whose tag is
     /// more than one level below the tag of the heading added before it (levels 0, 2 give
@@ -130,9 +133,11 @@ public sealed class Heading
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, before any layout, when <see cref="Document.HeadingNumbering"/> is set
-    /// and the heading is numbered at a level below 0 or above 5, or the document is
-    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> and this heading's tag skips a level;
-    /// see <see cref="HeadingNumbering"/>.
+    /// and the heading is numbered at a level below 0 or above 5, or sets <see cref="Numbering"/> at
+    /// level 1 to 5, or the document is <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> and this
+    /// heading's tag skips a level; see <see cref="HeadingNumbering"/>. It is also raised when
+    /// <see cref="Document.HeadingNumbering"/> is not set and a numbered heading sets
+    /// <see cref="Numbering"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this property, when
@@ -171,7 +176,7 @@ public sealed class Heading
     /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text, with
     /// <see cref="HeadingNumbering.Prefix"/> before the number at level 0. A value
     /// set here is used as given, without the number. A <see cref="TableOfContents"/> line prints the
-    /// number before either, so <b>do not put the number in this property</b>.</para>
+    /// number, with its prefix, before either, so <b>do not put the number in this property</b>.</para>
     /// <para><b>Under a PDF/A-2 claim an outline title, from this property or from the text, over 32,767 bytes as
     /// written is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
@@ -194,8 +199,9 @@ public sealed class Heading
     /// </summary>
     /// <remarks>
     /// <b>Nothing is refused by this setter.</b> A heading with this false is not refused for a
-    /// level below 0 or above 5, because it gets no number to compose from the level. The property
-    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. With it false,
+    /// level below 0 or above 5, because it gets no number to compose from the level. Without a
+    /// <see cref="Document.HeadingNumbering"/> the property matters only on a heading that sets
+    /// <see cref="Numbering"/>: true is refused, false saves. With it false,
     /// <see cref="Numbering"/> is ignored. A <see cref="TableOfContents"/> line prints the number of a numbered heading and none for a heading
     /// with this false: set it false on the heading that titles the contents. A heading with this false is still read by the
     /// level check of a PDF/UA-1 document (see <see cref="HeadingNumbering"/>), and a
@@ -206,8 +212,9 @@ public sealed class Heading
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, before any layout, when <see cref="Document.HeadingNumbering"/> is set
     /// and this is <see langword="true"/> on a heading that is refused as numbered (see
-    /// <see cref="HeadingNumbering"/>), or a heading reference names this heading's anchor while
-    /// this is <see langword="false"/>.
+    /// <see cref="HeadingNumbering"/>), when it is not set and this is <see langword="true"/> on a
+    /// heading that sets <see cref="Numbering"/>, or when a heading reference names this heading's
+    /// anchor while this is <see langword="false"/>.
     /// </exception>
     public bool Numbered { get; init; } = true;
 
@@ -346,6 +353,9 @@ public sealed class Heading
     /// BCP 47, and nothing is checked. An
     /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged.
+    /// <para>One part of the heading can be in another language: a level-0 number with the
+    /// <see cref="HeadingNumbering.Prefix"/> of <see cref="Document.HeadingNumbering"/>, which declares
+    /// the document's language; see that property.</para>
     /// <para>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> that shows this
     /// heading's title is in this language too, or in the document's when this is not set, and
     /// declares it where the element that holds the label has another. A value that is not a tag by
@@ -385,14 +395,14 @@ public sealed class Heading
     /// there is none. A level below 0 or above 5 on a numbered heading is refused for the level, as
     /// without this property.
     /// <para><see cref="Level"/> and this property are init-only, and an added element cannot be taken out
-    /// of a document. So a document refused for the level is built again, and one refused for the missing
-    /// numbering is either built again without this property or saved once
-    /// <see cref="Document.HeadingNumbering"/> is set.</para>
+    /// of a document. So a save refused because this property is set at a level other than 0 needs the
+    /// document built again. A heading of level 0 refused for the missing numbering is built again
+    /// without this property, or saved once <see cref="Document.HeadingNumbering"/> is set.</para>
     /// <para>The object is the run. All numbered level-0 headings that hold the same
     /// <see cref="HeadingNumbering"/> instance count in one sequence, and a run goes on where it left
     /// off after headings of another run: a chapter after an appendix follows the last chapter. All
     /// settings of the numbers, the <see cref="HeadingNumbering.Prefix"/> among them, come from the
-    /// run. The levels below 0 start again after every numbered level-0 heading.</para>
+    /// run. Levels 1 to 5 start again after every numbered level-0 heading.</para>
     /// <para><b>Do not</b> make a new <see cref="HeadingNumbering"/> for each appendix: each object is a
     /// run of its own, so every one reads <c>Appendix A</c>.</para>
     /// <para>It is ignored on a heading with <see cref="Numbered"/> false, which starts no run, and on a
@@ -484,7 +494,9 @@ public sealed class Heading
     /// font another document made, is refused whether or not the run draws text, before any
     /// layout.</para>
     /// <para>A tagged document gets one <c>Hn</c> structure element, and <see cref="Language"/>
-    /// applies to all of the heading. <b>Per-run language is not written.</b> Do not build a
+    /// applies to all of the heading, except a level-0 number with the
+    /// <see cref="HeadingNumbering.Prefix"/> of <see cref="Document.HeadingNumbering"/>, which declares
+    /// the document's language. <b>Per-run language is not written.</b> Do not build a
     /// heading from runs in other languages expecting each to be marked as such.</para>
     /// <para><b>Under a PDF/A-2 claim an outline title taken from the text that is over 32,767 bytes as written is
     /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
@@ -535,7 +547,9 @@ public sealed class Heading
     /// copy: changing the sequence the constructor was given does not change it, and a cast of
     /// this property cannot change it either.
     /// <para><b>Per-run language is not written.</b> Every run is part of the one structure element
-    /// of the heading, and <see cref="Language"/> is the only language it carries.</para>
+    /// of the heading, and <see cref="Language"/> is the only language it carries, apart from the
+    /// document's on a level-0 number with the <see cref="HeadingNumbering.Prefix"/> of
+    /// <see cref="Document.HeadingNumbering"/>.</para>
     /// </remarks>
     public IReadOnlyList<TextRun> Runs => _runs.AsReadOnly();
 

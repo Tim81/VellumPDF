@@ -612,8 +612,8 @@ public sealed class TextStyle
     /// </summary>
     internal string? LabelLanguage { get; private init; }
 
-    /// <summary>A copy of a reference's linked style, or of a caption number's style, which has
-    /// no link, with <see cref="LabelLanguage"/> set.</summary>
+    /// <summary>A copy of a reference's linked style, or of a caption or heading number's style,
+    /// which has no link, with <see cref="LabelLanguage"/> set.</summary>
     internal TextStyle WithLabelLanguage(string language) => new()
     {
         FontRef = FontRef,
