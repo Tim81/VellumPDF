@@ -455,7 +455,7 @@ public sealed partial class ConformanceAuditG3Tests
             Assert.Equal("Column", Assert.IsType<PdfName>(attrs.Get(N("Scope"))).Value);
             Assert.Equal("P", Assert.Single(c.Children).Type);
         });
-        Assert.Equal(["Name", "Value", "Second header", "row"],
+        Assert.Equal(["Name ", "Value ", "Second header ", "row "],
             cells.Select(c => TextOfElem(pdf, scan, c.Children[0])));
     }
 
@@ -475,12 +475,12 @@ public sealed partial class ConformanceAuditG3Tests
         // A cell of runs is one P with one MCID, whatever the number of runs, as a string cell is (14.8.4.3.4,
         // Table 337: TR holds TH and TD, which hold the content).
         var runs = table.Children[1].Children[0].Children.Single();
-        Assert.Equal("cell with bold", TextOfElem(pdf, scan, runs));
+        Assert.Equal("cell with bold ", TextOfElem(pdf, scan, runs));
         Assert.Equal(2, scan.Sequences.Single(s => !s.Artifact && s.Page == runs.Page && s.Mcid == runs.Mcids.Single())
             .Ops.Count(o => o == "Tj"));
         var linked = table.Children[1].Children[1].Children.Single();
         if (claim == PdfConformance.PdfUA1) linked = Assert.Single(linked.Children, c => c.Type == "Link");
-        Assert.Equal("a link", TextOfElem(pdf, scan, linked));
+        Assert.Equal("a link ", TextOfElem(pdf, scan, linked));
         Assert.Equal(3, AnnotationsOf(pdf).Count);
         // The data cells hold no Scope: it belongs to TH (Table 349).
         Assert.Null(table.Children[1].Children[0].Dict.Get(N("A")));
@@ -552,7 +552,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a white-space paragraph, a list of two empty items, a table with an empty cell and
         // a cell "x", and a Preformatted block of the empty string.
         var leaves = Leaves(structure);
-        Assert.Equal(["", "\u2022 ", "", "\u2022 ", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "\u2022 ", "", "\u2022 ", "", "", "x ", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin (class of #589): each empty text is an element whose sequence paints nothing, except the
         // empty cell, whose sequence shows an empty string with Tj (a show operator that draws no glyph).
@@ -577,7 +577,7 @@ public sealed partial class ConformanceAuditG3Tests
         // written as a TR of TH with real content (MCIDs, not an artifact), so "H1" and "H2" are in the tree
         // four times. 14289-1 7.5 does not forbid it.
         Assert.All(tables, t => Assert.Equal(["TH", "TH"], t.Children[0].Children.Select(c => c.Type)));
-        Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1"));
+        Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1 "));
     }
 
     // ── Preformatted: one P for a block, split or not (#662, #285) ─────────────────────────────────────────

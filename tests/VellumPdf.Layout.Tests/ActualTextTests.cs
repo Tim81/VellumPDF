@@ -108,7 +108,8 @@ public sealed partial class WordSpaceTests
             d.Add(table);
         });
 
-        Assert.Equal([Span("Lilith")], Replacements(bytes));
+        // The cell's last word ends in its space, which the value then holds too.
+        Assert.Equal([Span("Lilith ")], Replacements(bytes));
     }
 
     [Fact]

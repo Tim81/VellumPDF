@@ -61,6 +61,7 @@ public sealed partial class WordSpaceTests
         doc.Margins = new EdgeInsets(20);
         var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
         doc.Add(new Paragraph(MatrixText, style) { Alignment = HorizontalAlignment.Justify });
+        doc.Add(Table(style, 70, new Cell("one two")));
         return doc;
     }
 
@@ -68,7 +69,7 @@ public sealed partial class WordSpaceTests
     // The content of an encrypted file is not read here: it is built before it is encrypted.
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
-    public Task AWrappedParagraph_endsItsWordsWithSpacesInATaggedFileOnly(
+    public Task AWrappedParagraphAndACell_endTheirWordsWithSpacesInATaggedFileOnly(
         PdfConformance claim, SaveCall call, SaveSettings settings) =>
         SaveMatrix.RunLayout(Wrapped, claim, call, settings, outcome =>
         {
@@ -82,12 +83,12 @@ public sealed partial class WordSpaceTests
             var text = string.Concat(Strings(outcome.Bytes));
             if (claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1)
             {
-                Assert.Equal(MatrixText + " ", text);
+                Assert.Equal(MatrixText + " one two ", text);
             }
             else
             {
-                Assert.Equal(MatrixText.Replace(" ", ""), text.Replace(" ", ""));
-                Assert.True(text.Length < MatrixText.Length, text);
+                Assert.Equal((MatrixText + "onetwo").Replace(" ", ""), text.Replace(" ", ""));
+                Assert.EndsWith("lambda muone two", text, StringComparison.Ordinal);
             }
         });
 
@@ -163,7 +164,29 @@ public sealed partial class WordSpaceTests
             (d, s) => { var l = new ListElement { Caption = new Caption([new TextRun("fruit of the day", s)]) }; l.Add(new ListItem("apple", s)); d.Add(l); },
             ["fruit of the day", "•", "apple"],
             ["fruit of the day ", "• ", "apple "]),
+        ["cell, string"] = (400,
+            (d, s) => d.Add(Table(s, 150, new Cell("alpha beta\ngamma"), new Cell("delta"))),
+            ["alpha beta", "gamma", "delta"],
+            ["alpha beta ", "gamma ", "delta "]),
+        ["cell, runs"] = (400,
+            (d, s) => d.Add(Table(s, 300, new Cell([new TextRun("alpha be", s), new TextRun("ta gamma", Bigger(s))]))),
+            ["alpha be", "ta gamma"],
+            ["alpha be", "ta gamma "]),
+        ["cell ending in a space"] = (400,
+            (d, s) => d.Add(Table(s, 150, new Cell("alpha "))),
+            ["alpha "],
+            ["alpha "]),
     };
+
+    // One row of the given cells, each column as wide as given.
+    private static TableElement Table(TextStyle style, double width, params Cell[] cells)
+    {
+        var table = new TableElement { DefaultCellStyle = style }
+            .SetColumnWidths([.. Enumerable.Repeat(width, cells.Length)]);
+        var row = table.AddRow();
+        foreach (var cell in cells) row.AddCell(cell);
+        return table;
+    }
 
     public static TheoryData<string> Grid => [.. Rows.Keys];
 
@@ -187,6 +210,95 @@ public sealed partial class WordSpaceTests
         var bytes = Render(PdfConformance.PdfA2a, false, 110, (d, s) => d.Add(new Paragraph(string.Join(' ', Enumerable.Repeat("alpha beta", 40)), s)));
 
         Assert.Equal(Enumerable.Repeat("alpha beta ", 40), Strings(bytes));
+    }
+
+    // A word cut over several lines of a narrow cell gets no space at a cut, and one after its
+    // last piece.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutInACellGetsItsSpaceAfterTheLastPieceOnly(bool runs)
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) => d.Add(Table(s, 60, runs
+            ? new Cell([new TextRun("supercalifragil", s), new TextRun("isticexpialidocious next", Bigger(s))])
+            : new Cell("supercalifragilisticexpialidocious next"))));
+
+        var strings = Strings(bytes);
+        Assert.True(strings.Count > 3, string.Join('|', strings));
+        Assert.Equal("supercalifragilisticexpialidocious next ", string.Concat(strings));
+    }
+
+    // A cut after a forced line break: the marks of a later part count from its first line.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutAfterALineBreakInACellGetsNoSpaceAtACut(bool runs)
+    {
+        const string Text = "alpha\nsupercalifragilisticexpialidocious next";
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+            d.Add(Table(s, 60, runs ? new Cell([new TextRun(Text, s)]) : new Cell(Text))));
+
+        Assert.Equal("alpha supercalifragilisticexpialidocious next ", string.Concat(Strings(bytes)));
+    }
+
+    // The word is cut on the second page too, where the first line drawn is not the cell's first.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutInARowThatSplitsOverPagesGetsNoSpaceAtACut(bool runs)
+    {
+        var text = string.Concat(Enumerable.Repeat("alpha ", 20)) + string.Concat(Enumerable.Repeat("abcdefghij", 20));
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+            d.Add(Table(s, 60, runs ? new Cell([new TextRun(text, s)]) : new Cell(text))));
+
+        Assert.Equal(text + " ", string.Concat(Strings(bytes)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutAtAHyphenInACellGetsNoSpaceAtACut(bool runs)
+    {
+        const string Text = "well-known-and-long-compound next";
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+        {
+            d.BreakLongWordsAtPlaces = true;
+            d.Add(Table(s, 60, runs ? new Cell([new TextRun(Text, s)]) : new Cell(Text)));
+        });
+
+        Assert.Equal(Text + " ", string.Concat(Strings(bytes)));
+    }
+
+    // The link box ends where the word ends, tagged or not.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLinkBoxOfACellDoesNotHoldTheAddedSpace(bool runs)
+    {
+        string[] Boxes(bool tagged)
+        {
+            var bytes = Render(PdfConformance.None, tagged, 400, (d, s) =>
+            {
+                var link = new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/a" };
+                d.Add(Table(s, 150, runs ? new Cell([new TextRun("see ", s), new TextRun("page", link)]) : new Cell("page") { Style = link }));
+            });
+            Assert.Equal(tagged, Strings(bytes)[^1] == "page ");
+            var objects = System.Text.Encoding.Latin1.GetString(bytes) + PdfTestUtil.DecompressAllFlatStreams(bytes);
+            return [.. Regex.Matches(objects, @"/Rect ?\[[^\]]*\]").Select(m => m.Value)];
+        }
+
+        var plain = Boxes(false);
+        Assert.Single(plain);
+        Assert.Equal(plain, Boxes(true));
+    }
+
+    [Fact]
+    public void EveryLineOfACellThatSplitsOverPagesEndsInASpace()
+    {
+        var words = string.Join(' ', Enumerable.Repeat("alpha beta", 40));
+        var bytes = Render(PdfConformance.PdfA2a, false, 150, (d, s) => d.Add(Table(s, 80, new Cell(words))));
+
+        Assert.Equal(words + " ", string.Concat(Strings(bytes)));
     }
 
     // A Standard 14 font writes literal strings, one to each entry here.
@@ -272,6 +384,20 @@ public sealed partial class WordSpaceTests
         { Alignment = HorizontalAlignment.Justify }));
 
         Assert.Equal([5, 2, 5, 2, 5, 2], ShowLines(bytes).Select(l => (l.Length - 5) / 4));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSpaceAfterAFallbackWordStandsInItsStringAtTheEndOfACellLine(bool runs)
+    {
+        var bytes = Render(PdfConformance.None, true, 400, (d, s) =>
+        {
+            var style = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] };
+            d.Add(Table(style, 200, runs ? new Cell([new TextRun("20\u2103", style)]) : new Cell("20\u2103") { Style = style }));
+        });
+
+        Assert.Equal(["20", "\u2103 "], Strings(bytes));
     }
 
     // A fallback font with no space keeps the word, and the space is a string of the primary.

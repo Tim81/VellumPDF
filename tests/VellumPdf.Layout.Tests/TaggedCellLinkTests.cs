@@ -570,7 +570,9 @@ public sealed class TaggedCellLinkTests
 
         string[] Link(string text) =>
             ["/Link <</MCID n>> BDC", "BT", "Tm", $"/Span <</ActualText ({text})>> BDC", "Tj", "EMC", "ET", "EMC"];
-        Assert.Equal([.. Link("one"), .. Link("two")], operators);
+        // The second run ends the cell's line. A tagged file ends that line in a space inside the run's sequence,
+        // so its value ends in the space too (#588).
+        Assert.Equal([.. Link("one"), .. Link("two ")], operators);
         Assert.Equal(["one", "two"], Contents(read));
         EveryAnnotationHasItsLink(read);
     }
