@@ -41,7 +41,8 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// which validates only the current graphics state — issue #118). From the normal appearance stream
 /// of each annotation, hidden ones included, the fonts that show at least one glyph in a rendering
 /// mode other than 3 are validated (#882). Fonts present in <c>/Resources /Font</c> but never
-/// selected are not checked. Fonts used only within form XObjects, Type 3 glyph procedures, or a
+/// selected are not checked. An appearance with no <c>/Font</c> resources of its own, or one that
+/// is damaged, is skipped. Fonts used only within form XObjects, Type 3 glyph procedures, or a
 /// rollover or down appearance are not detected here (#450).
 /// </para>
 /// </remarks>
@@ -68,23 +69,26 @@ internal sealed class FontEmbeddingRule : IConformanceRule
 
         // Appearance streams have their own resources. A font is used there when the stream shows
         // at least one glyph with it, in a rendering mode other than 3.
-        var appearancesRead = new HashSet<int>();
+        var appearancesRead = new HashSet<object>();
         var pageNumber = 0;
         foreach (var page in context.EnumeratePages())
         {
             pageNumber++;
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
-                var shown = usage.TextShows
-                    .Where(show => show.Bytes.Length > 0 && show.RenderingMode is >= 0 and not 3)
-                    .Select(show => show.FontResourceName)
-                    .ToHashSet(StringComparer.Ordinal);
-                foreach (var entry in fonts.Entries)
+                try
                 {
-                    if (shown.Contains(entry.Key.Value)
-                        && context.Resolve(entry.Value) is PdfDictionary font
-                        && checkedFonts.Add(ContentStreamUsage.FontKey(entry.Value, font)))
-                        CheckFont(context, font, pageNumber);
+                    foreach (var name in ContentStreamUsage.ShownVisibly(usage, needsGlyph: true))
+                    {
+                        if (fonts.Get(new PdfName(name)) is { } entry
+                            && context.Resolve(entry) is PdfDictionary font
+                            && checkedFonts.Add(ContentStreamUsage.FontKey(entry, font)))
+                            CheckFont(context, font, pageNumber);
+                    }
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    // A damaged font object: the appearance is skipped.
                 }
             }
         }

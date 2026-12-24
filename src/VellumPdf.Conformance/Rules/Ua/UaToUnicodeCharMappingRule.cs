@@ -49,7 +49,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///   still let veraPDF derive Unicode, which cannot be reproduced confidently here. ZapfDingbats with
 ///   no font descriptor is the exception, as its built-in glyph names are known.</item>
 ///   <item>Page content and the normal appearance stream of each annotation are read, hidden
-///   annotations included.</item>
+///   annotations included. An appearance with no <c>/Font</c> resources of its own, or one that is
+///   damaged, is skipped.</item>
 ///   <item>A used code whose encoding leaves the glyph-name slot undefined (null) or maps it to
 ///   <c>.notdef</c> is skipped (no confident glyph name → cannot positively conclude "no Unicode").</item>
 ///   <item>On any decode/parse failure the code is skipped (no finding).</item>
@@ -58,8 +59,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </para>
 /// <para>Its behaviour was checked against veraPDF's PDF/UA-1 profile, and ISO 14289-1 was not
 /// held when it was written. The 2026-11-21 audit against the clause text (#428) found it
-/// narrower: only Type 1 and TrueType fonts are examined, those with an <c>/Encoding</c> and
-/// ZapfDingbats with no font descriptor, and it
+/// narrower: only Type 1 and TrueType fonts with an <c>/Encoding</c> are examined (and, since
+/// #882, ZapfDingbats with no font descriptor), and it
 /// models veraPDF's derived-Unicode approach, not the four exemptions the text lists.</para>
 /// <para>
 /// A font shown only inside a form XObject is not examined, and veraPDF 1.30.2 and 1.30.4
@@ -78,7 +79,7 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
     public void Evaluate(PreflightContext context)
     {
         var reported = false;
-        var appearancesRead = new HashSet<int>();
+        var appearancesRead = new HashSet<object>();
         var models = new Dictionary<object, SimpleFontModel?>();
         var pageNumber = 0;
 
@@ -94,7 +95,14 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
                 if (reported) break;
-                reported = Check(context, fonts, usage, models, pageNumber);
+                try
+                {
+                    reported = Check(context, fonts, usage, models, pageNumber);
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    // A damaged font object: the appearance is skipped.
+                }
             }
         }
     }
@@ -178,9 +186,11 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
 
         // Parse the /ToUnicode CMap if present (only the set of mapped codes is needed here).
         HashSet<int>? mappedCodes = null;
-        if (context.ResolveStream(font.Get(_toUnicode)) is { } toUnicodeStream
-            && context.DecodeStream(toUnicodeStream) is { } toUnicodeBytes)
+        if (context.ResolveStream(font.Get(_toUnicode)) is { } toUnicodeStream)
         {
+            // A map that does not decode may hold any code, so the font is not judged.
+            if (ContentStreamUsage.OrNull(() => context.DecodeStream(toUnicodeStream)) is not { } toUnicodeBytes)
+                return null;
             mappedCodes = ParseToUnicodeMappedCodes(toUnicodeBytes);
         }
 

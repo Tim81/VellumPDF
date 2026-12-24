@@ -28,6 +28,7 @@ public sealed class AppearanceFontInputTests
     [InlineData("appearance in an embedded font", false, false, false)]
     [InlineData("appearance ZapfDingbats with ToUnicode", true, false, true)]
     [InlineData("stamp", true, false, true)]
+    [InlineData("font in the resources and not shown", false, false, false)]
     [InlineData("page and appearance", true, true, true)]
     public void BothToolsAreAsked(string input, bool unembedded, bool unmapped, bool unembeddedPdfA)
     {
@@ -83,7 +84,9 @@ public sealed class AppearanceFontInputTests
     [Theory]
     [InlineData("damaged Flate data")]
     [InlineData("unknown filter")]
-    public void AnAppearanceThatDoesNotDecodeIsSkipped(string input)
+    [InlineData("broken appearance dictionary")]
+    [InlineData("damaged ToUnicode")]
+    public void ADamagedAppearanceIsSkipped(string input)
     {
         var bytes = Built(input);
 
@@ -98,6 +101,22 @@ public sealed class AppearanceFontInputTests
             + "a Unicode value. Add a /ToUnicode entry for the code to that font, or remove the PDF/UA-1 claim.",
             Assert.Single(ua, a => a.RuleId == Mapping).Message);
         Assert.Equal(PdfAMessage("ZapfDingbats", 2), Assert.Single(pdfA, a => a.RuleId == PdfAEmbedding).Message);
+    }
+
+    [Theory]
+    [InlineData("annotation first listed at a generation that does not exist", true)]
+    [InlineData("one annotation listed by two pages", true)]
+    [InlineData("appearance with no Font resources", false)]
+    [InlineData("font in the rollover and down appearances only", false)]
+    public void PreflightReadsTheNormalAppearance(string input, bool reported)
+    {
+        var bytes = Built(input);
+
+        var ua = Found(bytes, PdfConformance.PdfUA1).Where(a => a.RuleId == Embedding).Select(a => a.Message);
+        var pdfA = Found(bytes, PdfConformance.PdfA2B).Where(a => a.RuleId == PdfAEmbedding).Select(a => a.Message);
+
+        Assert.Equal(reported ? [UaMessage("Helvetica", 1)] : [], ua);
+        Assert.Equal(reported ? [PdfAMessage("Helvetica", 1)] : [], pdfA);
     }
 
     private static string PageUaMessage(string font) =>
@@ -153,6 +172,53 @@ public sealed class AppearanceFontInputTests
                 var resources = file.Add($"<< /Font << /F {Helvetica} >> >>");
                 file.Page(annots: [file.StampWith(resources, "A"), file.StampWith(resources, "B")]);
                 break;
+            case "font in the resources and not shown":
+                var two = file.Add($"<< /Font << /F {Embedded(file)} 0 R /G {file.Add(Helvetica)} 0 R >> >>");
+                file.Page(annots: [file.StampWith(two, "A")]);
+                break;
+            case "annotation first listed at a generation that does not exist":
+                var stamp = file.Stamp(file.Add(Helvetica), "A");
+                file.PageListing($"{stamp} 1 R {stamp} 0 R");
+                break;
+            case "one annotation listed by two pages":
+                var listed = file.Stamp(file.Add(Helvetica), "A");
+                file.Page(annots: [listed]);
+                file.Page(annots: [listed]);
+                break;
+            case "appearance with no Font resources":
+                file.Page(annots: [file.StampWith(file.Add("<< >>"), "A")]);
+                break;
+            case "font in the rollover and down appearances only":
+                var normal = file.Form($"<< /Font << /F {Embedded(file)} 0 R >> >>", "A", 0);
+                var other = file.Form($"<< /Font << /F {file.Add(Helvetica)} 0 R >> >>", "A", 0);
+                file.Page(annots:
+                [
+                    file.Add(
+                        "<< /Type /Annot /Subtype /Stamp /Rect [10 10 100 40] /F 4 "
+                        + $"/AP << /N {normal} 0 R /R {other} 0 R /D {other} 0 R >> >>"),
+                ]);
+                break;
+            default:
+                Damaged(file, input);
+                file.Page(annots: [file.Stamp(file.Add(ZapfDingbats), "4")]);
+                break;
+        }
+
+        return file.ToBytes();
+    }
+
+    // A first page whose one stamp is damaged in the named way.
+    private static void Damaged(HandFile file, string input)
+    {
+        switch (input)
+        {
+            case "broken appearance dictionary":
+                file.Page(annots: [file.Annotation(file.Add("<< /Type /XObject 5 /Subtype >>"))]);
+                break;
+            case "damaged ToUnicode":
+                var map = file.AddStream("/Filter /FlateDecode", "not compressed"u8.ToArray());
+                file.Page(annots: [file.Stamp(Embedded(file, $" /ToUnicode {map} 0 R"), "A")]);
+                break;
             default:
                 var filter = input == "unknown filter" ? "/NoSuchFilter" : "/FlateDecode";
                 var damaged = file.AddStream(
@@ -160,11 +226,8 @@ public sealed class AppearanceFontInputTests
                     + $"/Filter {filter}",
                     "not compressed"u8.ToArray());
                 file.Page(annots: [file.Annotation(damaged)]);
-                file.Page(annots: [file.Stamp(file.Add(ZapfDingbats), "4")]);
                 break;
         }
-
-        return file.ToBytes();
     }
 
     // ZapfDingbats with a ToUnicode map for the one code the files show, "4".
@@ -179,7 +242,7 @@ public sealed class AppearanceFontInputTests
         return file.Add($"<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats /ToUnicode {map} 0 R >>");
     }
 
-    private static int Embedded(HandFile file)
+    private static int Embedded(HandFile file, string entries = "")
     {
         using var asset = typeof(OracleCorpus).Assembly.GetManifestResourceStream("DejaVuSans.ttf")!;
         using var program = new MemoryStream();
@@ -191,7 +254,7 @@ public sealed class AppearanceFontInputTests
             + $"/ItalicAngle 0 /Ascent 928 /Descent -236 /CapHeight 928 /StemV 80 /FontFile2 {fontFile} 0 R >>");
         return file.Add(
             "<< /Type /Font /Subtype /TrueType /BaseFont /DejaVuSans /Encoding /WinAnsiEncoding "
-            + $"/FirstChar 65 /LastChar 65 /Widths [684] /FontDescriptor {descriptor} 0 R >>");
+            + $"/FirstChar 65 /LastChar 65 /Widths [684] /FontDescriptor {descriptor} 0 R{entries} >>");
     }
 
     // Objects 1 and 2 are the catalog and the page tree; the rest are numbered as they are added.
@@ -230,6 +293,9 @@ public sealed class AppearanceFontInputTests
             _pages.Add(Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]{entries} >>"));
         }
 
+        public void PageListing(string annots)
+            => _pages.Add(Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [{annots}] >>"));
+
         public byte[] ToBytes()
         {
             _objects[0] = "<< /Type /Catalog /Pages 2 0 R >>"u8.ToArray();
@@ -256,7 +322,7 @@ public sealed class AppearanceFontInputTests
             return ms.ToArray();
         }
 
-        private int Form(string resources, string text, int mode) => AddStream(
+        public int Form(string resources, string text, int mode) => AddStream(
             $"/Type /XObject /Subtype /Form /BBox [0 0 90 30] /Resources {resources}",
             Encoding.ASCII.GetBytes($"BT {mode} Tr /F 12 Tf 2 2 Td ({text}) Tj ET"));
 
