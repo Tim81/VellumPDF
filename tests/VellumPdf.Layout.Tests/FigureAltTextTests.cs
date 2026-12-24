@@ -8,6 +8,7 @@ using VellumPdf.Images;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Rendering;
+using VellumPdf.TestSupport;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -64,7 +65,9 @@ public sealed class FigureAltTextTests
     // The /Alt of each Figure. The texts here need no escape in a literal string.
     private static string[] Alts(byte[] pdf) => [.. Figures(pdf).Select(d =>
     {
-        var raw = Encoding.Latin1.GetBytes(Regex.Match(d, @"/Alt \(([^)]*)\)").Groups[1].Value);
+        var match = Regex.Match(d, @"/Alt \(([^)]*)\)");
+        Assert.True(match.Success, "a Figure with no /Alt: " + d);
+        var raw = Encoding.Latin1.GetBytes(match.Groups[1].Value);
         return raw is [0xFE, 0xFF, ..] ? Encoding.BigEndianUnicode.GetString(raw, 2, raw.Length - 2) : Encoding.Latin1.GetString(raw);
     })];
 
@@ -117,6 +120,14 @@ public sealed class FigureAltTextTests
         Assert.Equal(LayoutDiagnosticCode.FigureWithPlaceholderAltText, report.Code);
         Assert.Equal(LayoutDiagnosticSeverity.Warning, report.Severity);
         Assert.Equal(clause, report.Clause);
+        var why = claim == PdfConformance.PdfA2a
+            ? "The document claims PDF/A-2a, and ISO 19005-2:2011, 6.7.5 recommends a description of each figure."
+            : "The document makes no claim that asks for a description; the structure tree does not say what the figure shows.";
+        Assert.Equal(
+            "The image of 10 by 10 pixels has no alternative text and is written as a Figure whose /Alt is the " +
+            "word Figure. " + why + " Set LayoutImage.AltText to a description of the image, or set " +
+            "LayoutImage.Decorative to true if it carries no meaning.",
+            report.Message);
     }
 
     [Theory]
@@ -130,9 +141,13 @@ public sealed class FigureAltTextTests
         var pdf = Save(doc);
 
         Assert.Equal([alt], Alts(pdf));
-        Assert.StartsWith(
-            "The image of 10 by 10 pixels has an AltText that is empty or white space",
-            Assert.Single(FigureReports(doc)).Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "The image of 10 by 10 pixels has an AltText that is empty or white space, which is written as the " +
+            "Figure's /Alt. The document claims PDF/UA-1, and ISO 14289-1:2014, 7.3 requires a figure to have " +
+            "alternative text or replacement text that represents its contents, so the file does not comply. " +
+            "Set LayoutImage.AltText to a description of the image, set LayoutImage.Decorative to true if it " +
+            "carries no meaning, or set Conformance to None.",
+            Assert.Single(FigureReports(doc)).Message);
     }
 
     [Theory]
@@ -238,6 +253,7 @@ public sealed class FigureAltTextTests
     [InlineData("Share", null, false)]
     [InlineData(null, "Share of votes", false)]
     [InlineData("Share", " ", true)]
+    [InlineData(" ", null, true)]
     public void APieChartIsReportedWhenItsAltIsThePlaceholderOrBlank(string? label, string? alt, bool reported)
     {
         using var doc = Doc(PdfConformance.PdfUA1);
@@ -247,6 +263,40 @@ public sealed class FigureAltTextTests
 
         Assert.Equal(reported ? 1 : 0, FigureReports(doc).Count);
         Assert.All(FigureReports(doc), r => Assert.Equal(LayoutElementKind.PieChart, r.ElementKind));
+    }
+
+    [Theory]
+    [InlineData(null, "The pie chart has no alternative text and no slice label that holds text, so its Figure's /Alt says nothing about it.", "Set PieChart.AltText, give the slices labels")]
+    [InlineData(" ", "The pie chart has an AltText that is empty or white space, which is written as the Figure's /Alt.", "Set PieChart.AltText to a description or to null")]
+    public void ThePieChartMessagesArePinned(string? alt, string what, string fix)
+    {
+        using var ua = Doc(PdfConformance.PdfUA1);
+        ua.Add(Pie(alt: alt));
+        using var plain = Doc(PdfConformance.None);
+        plain.Add(Pie(alt: alt));
+
+        Save(ua);
+        Save(plain);
+
+        Assert.Equal(
+            what + " The document claims PDF/UA-1, and ISO 14289-1:2014, 7.3 requires a figure to have alternative " +
+            "text or replacement text that represents its contents, so the file does not comply. " + fix +
+            ", set PieChart.Decorative to true if it carries no meaning, or set Conformance to None.",
+            Assert.Single(FigureReports(ua)).Message);
+        Assert.Equal(
+            what + " The document makes no claim that asks for a description; the structure tree does not say what " +
+            "the figure shows. " + fix + ", or set PieChart.Decorative to true if it carries no meaning.",
+            Assert.Single(FigureReports(plain)).Message);
+    }
+
+    [Fact]
+    public void AnUnlabelledChartKeepsItsAlternateText()
+    {
+        using var doc = Doc(PdfConformance.PdfUA1);
+        doc.Add(Pie(" "));
+        doc.Add(Pie());
+
+        Assert.Equal(["Pie chart:   100%", "Pie chart"], Alts(Save(doc)));
     }
 
     [Fact]
@@ -279,6 +329,143 @@ public sealed class FigureAltTextTests
         Assert.DoesNotContain(
             doc.Diagnostics,
             d => d.Code == LayoutDiagnosticCode.MissingDocumentLanguage && d.ElementKind != LayoutElementKind.Document);
+    }
+
+    [Fact]
+    public void ADecorativePieChartHasNoTextToDeclareALanguageFor()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.Language = null;
+        doc.Add(Pie(decorative: true));
+
+        Save(doc);
+
+        Assert.DoesNotContain(
+            doc.Diagnostics,
+            d => d.Code == LayoutDiagnosticCode.MissingDocumentLanguage && d.ElementKind != LayoutElementKind.Document);
+    }
+
+    [Fact]
+    public void OneImageAddedTwiceIsTwoItems_andItServesASecondDocument()
+    {
+        var image = Image();
+        using var first = Doc(PdfConformance.PdfUA1);
+        first.Add(image).Add(image);
+        using var second = Doc(PdfConformance.PdfUA1);
+        second.Add(image);
+
+        Save(first);
+        Save(second);
+
+        Assert.Equal([0, 1], FigureReports(first).Select(r => r.ElementIndex));
+        Assert.Equal(1, Assert.Single(FigureReports(second)).Count);
+    }
+
+    // A caller's renderer that draws the built-in one, as often as asked.
+    private sealed class Forwarding(LayoutImage image, int times) : IRenderer
+    {
+        private readonly LayoutImageRenderer _inner = new(image);
+
+        public LayoutResult Layout(LayoutContext context) => _inner.Layout(context);
+
+        public void Draw(DrawContext ctx)
+        {
+            for (var i = 0; i < times; i++)
+                _inner.Draw(ctx);
+        }
+    }
+
+    [Fact]
+    public void ACallersRendererThatDrawsOneImageTwiceGivesOneItemOfCountTwo()
+    {
+        using var doc = Doc(PdfConformance.PdfUA1);
+        doc.Add(new Forwarding(Image(), times: 2));
+
+        var pdf = Save(doc);
+
+        var report = Assert.Single(FigureReports(doc));
+        Assert.Equal(2, report.Count);
+        Assert.Equal(LayoutElementKind.Custom, report.ElementKind);
+        Assert.Equal(["Figure", "Figure"], Alts(pdf));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADecorativeImageAddsNoElementToABlock(bool besideAParagraph)
+    {
+        using var doc = Doc(PdfConformance.PdfA2b);
+        var block = new AnchoredBlock(200).Add(Image(decorative: true));
+        if (besideAParagraph)
+            block.Add(new Paragraph("beside", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 }));
+        doc.Add(block);
+
+        var saved = Save(doc);
+        var pdf = Latin1(saved);
+
+        Assert.Empty(Figures(saved));
+        Assert.Equal(besideAParagraph ? 1 : 0, Regex.Matches(pdf, @"/S /Div\b").Count);
+        Assert.Equal(besideAParagraph ? 1 : 0, Regex.Matches(pdf, @"/S /P\b").Count);
+    }
+
+    // A caller's renderer that draws the built-in one under a transform of its own.
+    private sealed class Scaled(LayoutImage image) : IRenderer
+    {
+        private readonly LayoutImageRenderer _inner = new(image);
+
+        public LayoutResult Layout(LayoutContext context) => _inner.Layout(context);
+
+        public void Draw(DrawContext ctx)
+        {
+            ctx.Canvas.SaveState().Concat(1, 0, 0, 1, 5, 5);
+            _inner.Draw(ctx);
+            ctx.Canvas.RestoreState();
+        }
+    }
+
+    [Fact]
+    public void UnderACallersTransformTheDecorativeArtifactHasNoBox()
+    {
+        using var doc = Doc(PdfConformance.PdfA2b);
+        doc.Add(new Scaled(Image(decorative: true)));
+
+        var content = Content(Save(doc));
+
+        Assert.Contains("/Artifact <</Type /Layout>> BDC\n", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("/BBox", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AfterAStrictRefusalTheDocumentIsSpent()
+    {
+        using var doc = Doc(PdfConformance.PdfUA1);
+        doc.StrictDiagnostics = true;
+        doc.Add(Image());
+
+        Assert.Throws<InvalidOperationException>(() => Save(doc));
+        var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.StartsWith("This document cannot be saved again", again.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfUA1, "ua1")]
+    [InlineData(PdfConformance.PdfA2a, "2a")]
+    public void VeraPdfAcceptsADecorativeImageBesideADescribedOne(PdfConformance claim, string flavour)
+    {
+        using var doc = Doc(claim);
+        doc.StrictDiagnostics = true;
+        doc.Add(Image("A square"));
+        doc.Add(Image(decorative: true));
+        var pdf = Save(doc);
+        Assert.Contains("/Artifact <</Type /Layout", Content(pdf), StringComparison.Ordinal);
+
+        if (!ExternalTool.TryRun("verapdf", ["--version"], out _, out _, out _, out _))
+            OracleGate.Unavailable("verapdf");
+        var report = VeraPdf(flavour, pdf);
+
+        Assert.Empty(FailedRules(report));
+        Assert.Contains("isCompliant=\"true\"", report, StringComparison.Ordinal);
     }
 
     public static TheoryData<string, string> Conflicts => new()

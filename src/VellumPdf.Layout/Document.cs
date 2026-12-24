@@ -240,6 +240,8 @@ public sealed class Document : IDisposable
     /// A <see cref="LayoutDiagnosticSeverity.Warning"/> item never makes the save throw.</para>
     /// <para>A later major version refuses every error item whatever this property says. Do not
     /// rely on leaving it off to keep such a document saving.</para>
+    /// <para>A later minor version can add error codes, so a strict save that passes today can throw
+    /// after an update.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this setter, when an error item is reported.
@@ -406,7 +408,9 @@ public sealed class Document : IDisposable
     /// also under <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/>).
     /// It is also raised then, under PDF/A-2a, for a private-use character with no
     /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
-    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>), and, under
+    /// PDF/UA-1, for a figure with no alternative text
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.FigureWithoutAltText"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is

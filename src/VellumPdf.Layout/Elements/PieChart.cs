@@ -286,10 +286,11 @@ public sealed class PieChart
     /// <remarks>
     /// Null composes the text from the slice labels, or uses <c>Pie chart</c> when no slice has
     /// one. Empty writes an empty <c>/Alt</c>. Ignored when <see cref="Decorative"/> is true.
-    /// <para>In a tagged document a chart that would get <c>Pie chart</c>, and an empty or white-space
-    /// value, are reported as <see cref="LayoutDiagnosticCode.FigureWithoutAltText"/> under PDF/UA-1
+    /// <para>In a tagged document a chart with no value here and no slice label that holds text, and an
+    /// empty or white-space value, are reported as <see cref="LayoutDiagnosticCode.FigureWithoutAltText"/> under PDF/UA-1
     /// and <see cref="LayoutDiagnosticCode.FigureWithPlaceholderAltText"/> otherwise. The file is
-    /// written.</para>
+    /// written. <b>Do not pass</b> no text for a chart that carries meaning under PDF/UA-1: version 3.0
+    /// will refuse it.</para>
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Alt</c> is a text
     /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of. <b>Do not
     /// pass</b> one: it is substituted today, and version 3.0 will refuse it.</para>

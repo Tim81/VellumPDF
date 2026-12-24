@@ -394,7 +394,10 @@ public sealed class LayoutImage
     /// <para>The artifact is <c>/Artifact</c> with <c>/Type /Layout</c> and, unless a transform from
     /// <c>PdfCanvas.Concat</c> applies to the canvas, a <c>/BBox</c> of the rectangle the image is
     /// drawn in. In an untagged document, in an <see cref="AnchoredBlock.IsArtifact"/> block and in
-    /// a <see cref="BandZone.Logo"/>, the value changes nothing.</para>
+    /// a <see cref="BandZone.Logo"/>, the file is the same as without it.</para>
+    /// <para><b>Do not</b> draw a decorative image while a renderer of your own has a path open on the
+    /// canvas: in a tagged document the save throws <see cref="InvalidOperationException"/>, where an
+    /// image that is a Figure is written.</para>
     /// <para><b>Do not</b> draw a decorative image from a renderer of your own inside a
     /// marked-content sequence with an MCID under PDF/UA-1: an artifact is not tagged
     /// (ISO 14289-1, 7.1).</para>

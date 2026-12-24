@@ -34,7 +34,7 @@ public sealed class LayoutDiagnostic
     /// <summary>
     /// The clause of a standard the input breaks, such as <c>"ISO 19005-2:2011, 6.2.11.8"</c>, or
     /// <see langword="null"/> when no clause of a standard the library holds or the document claims
-    /// is broken.
+    /// is broken. For a warning it can also be the clause that recommends what was not done.
     /// </summary>
     public string? Clause { get; }
 

@@ -25,6 +25,8 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
     private readonly PieChart _chart;
     private LayoutBox _occupied;
 
+    internal PieChart Element => _chart;
+
     // The diameter actually used to place and draw the chart, computed once in Layout from
     // _chart.Diameter and the area Layout was handed. See the clamp in Layout for why it is
     // measured against that area rather than against the width left after deflating the
@@ -282,9 +284,11 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
             {
                 var half = BoxHalfSide(radius, total, drawable);
                 var alt = _chart.AltText ?? BuildAltText(total);
-                // The composed text names the slices; with no label it is the two words alone, which say
-                // nothing about this chart (#583).
-                if (_chart.AltText is null ? alt == UnlabelledAltText : string.IsNullOrWhiteSpace(alt))
+                // The composed text names the slices by their labels; with no label that holds text it
+                // says nothing about this chart (#583).
+                if (_chart.AltText is null
+                        ? _chart.Slices.All(s => string.IsNullOrWhiteSpace(s.Label))
+                        : string.IsNullOrWhiteSpace(alt))
                     FigureTextDiagnostics.ReportPieChart(ctx.Diagnostics, _chart);
                 ctx.RegisterStructElem(new PdfStructElem("Figure")
                 {
@@ -324,8 +328,6 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
         return reach;
     }
 
-    private const string UnlabelledAltText = "Pie chart";
-
     /// <summary>
     /// Composes alternate text from the slice labels and their share of the total.
     /// Falls back to "Pie chart" when no slice carries a label.
@@ -342,6 +344,6 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
             parts.Add($"{slice.Label} {percent}%");
         }
 
-        return parts.Count == 0 ? UnlabelledAltText : "Pie chart: " + string.Join(", ", parts);
+        return parts.Count == 0 ? "Pie chart" : "Pie chart: " + string.Join(", ", parts);
     }
 }
