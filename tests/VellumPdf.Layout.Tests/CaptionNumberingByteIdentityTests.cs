@@ -24,6 +24,7 @@ public sealed class CaptionNumberingByteIdentityTests
         // BBox. With that switched off, this build gave the digests they replace.
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #588: tagged saves re-recorded below; a tagged line now ends its last word with a space.
+        // #285: re-recorded; a table that a page end splits is one Table.
         ["img-flow|None"] = "70BB16A1417FFE37C369503AEDC18A42287CCA193E13A217F29A7345A63502A0",
         ["img-flow|PdfA2b"] = "7481A76DFC7824AEE4B581D0CD0A1AE7F2FD80006B0FB5326A842587524E775D",
         ["img-flow|PdfA2u"] = "8A09909241E021D0C73A8A28B52CDF9C3C2EDCA1B2E9C6C5974BF54C0A5FDAFB",
@@ -409,6 +410,7 @@ public sealed class CaptionNumberingByteIdentityTests
     // #550: re-recorded; under PDF/UA-1 a heading reference in a table cell now saves as a tagged link,
     // where main refused the document.
     // #588: re-recorded; a word at the end of a line in a table cell ends with a space.
+    // #285: re-recorded; a table that a page end splits is one Table.
     private const string NumberedWithoutChapterLevelRecorded = "2875642E6D12F8C06EC151D45DCD79C0713E83A6364F8979BE83D7E77CF18B58";
 
     /// <summary>
