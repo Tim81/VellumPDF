@@ -111,13 +111,12 @@ public sealed class UaEmptyTextTests
     [InlineData("UTF-8 byte order mark")]
     public void AnAnnotationsOwnAltThatIsOnlyAMark(string value) => Edited("annotation alt", value, described: false);
 
-    // Two names that are the same lone mark break both tests of 6.9. Preflight does not compare
-    // two empty strings, where veraPDF does: the file fails 6.9-1 in both.
+    // Two names without text break both tests of 6.9, in preflight and in veraPDF.
     [Theory]
     [InlineData("byte order mark", true)]
     [InlineData("UTF-8 byte order mark", true)]
     [InlineData("text", true)]
-    [InlineData("empty", false)]
+    [InlineData("empty", true)]
     public void TwoConfigurationsOfOneName(string value, bool preflightReports)
     {
         var editor = new Editor(Written());
@@ -126,6 +125,23 @@ public sealed class UaEmptyTextTests
 
         AssertBothAnswer(
             bytes, ("ISO19005-2:6.9-2-config-name-unique", "6.9", 2), described: !preflightReports, veraReports: true);
+    }
+
+    // #919: the names are compared as text, whatever encoding each is written in.
+    [Theory]
+    [InlineData("4465736372697074696F6E", "FEFF004400650073006300720069007000740069006F006E", true)]
+    [InlineData("4465736372697074696F6E", "EFBBBF4465736372697074696F6E", true)]
+    [InlineData("FEFF004400650073006300720069007000740069006F006E", "EFBBBF4465736372697074696F6E", true)]
+    [InlineData("4465736372697074696F6E", "FEFF004F0074006800650072", false)]
+    [InlineData("4465736372697074696F6E", "EFBBBF4F74686572", false)]
+    [InlineData("FEFF004400650073006300720069007000740069006F006E", "EFBBBF4F74686572", false)]
+    public void TwoConfigurationNamesInTwoEncodings(string first, string second, bool same)
+    {
+        var editor = new Editor(Written());
+        editor.AddOptionalContent(
+            new PdfLiteralString(Convert.FromHexString(first)), new PdfLiteralString(Convert.FromHexString(second)));
+
+        AssertBothAnswer(editor.Append(), ("ISO19005-2:6.9-2-config-name-unique", "6.9", 2), described: !same);
     }
 
     [Theory]

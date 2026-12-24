@@ -9,7 +9,7 @@ namespace VellumPdf.Conformance.Rules.Structure;
 /// ISO 19005-2 §6.9 (Optional content). Each optional content configuration dictionary — the value
 /// of the catalog's <c>/OCProperties</c> <c>/D</c> key and every element of the <c>/Configs</c>
 /// array — shall contain a non-empty <c>/Name</c> string (§6.9-1), and those names shall be unique
-/// across all configuration dictionaries (§6.9-2); a configuration dictionary that carries an
+/// across all configuration dictionaries, compared as the text they stand for (§6.9-2); a configuration dictionary that carries an
 /// <c>/Order</c> array shall reference, in that array, every optional content group in the file
 /// (§6.9-3); and a configuration dictionary shall not contain the <c>/AS</c> (automatic state) key
 /// (§6.9-4).
@@ -140,14 +140,13 @@ internal sealed class OptionalContentRule : IConformanceRule
                 CollectOrderRefs(context, array[i], into, depth + 1);
     }
 
-    // The string value, which §6.9-2 compares. A lone byte order mark is such a value, although
-    // §6.9-1 finds no text in it, so two of them are still the same name. An empty string is not
-    // compared.
+    // The text of the string value, which §6.9-2 compares. A string without text (empty, or a lone
+    // byte order mark) is compared too, so two such names are reported here beside §6.9-1.
     private static string? ConfigName(PreflightContext context, PdfDictionary config)
         => context.Resolve(config.Get(_name)) switch
         {
-            PdfLiteralString s when s.Bytes.Length > 0 => Convert.ToHexString(s.Bytes.Span),
-            PdfHexString s when s.Bytes.Length > 0 => Convert.ToHexString(s.Bytes.Span),
+            PdfLiteralString s => TextString.ComparisonKey(s.Bytes.Span),
+            PdfHexString s => TextString.ComparisonKey(s.Bytes.Span),
             _ => null,
         };
 }

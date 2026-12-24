@@ -1374,6 +1374,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Preflight compares optional content configuration names as text (#919).** Under PDF/A-2 it
+  compared their bytes, so two configurations with one name in two encodings (PDFDocEncoding,
+  UTF-16BE or UTF-8) passed ISO 19005-2, 6.9-2, which veraPDF reports. Language escape sequences
+  (ISO 32000-1, 7.9.2.2) are not part of the name. Two configurations without any name text are now
+  reported under 6.9-2 as well as 6.9-1.
+
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
   sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
   of the element of the sequence round it. Where only that structure element states the language, a

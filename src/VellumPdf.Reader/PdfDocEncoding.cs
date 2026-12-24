@@ -48,6 +48,22 @@ internal static class PdfDocEncoding
         return true;
     }
 
+    /// <summary>
+    /// The character a byte stands for. A byte that Annex D leaves undefined keeps its own value,
+    /// so that no two bytes decode to the same character.
+    /// </summary>
+    internal static char Decode(byte b)
+    {
+        if (b is (>= 0x18 and <= 0x1F) or (>= 0x80 and <= 0x9E) or 0xA0)
+        {
+            foreach (var (character, code) in _exceptions)
+                if (code == b)
+                    return character;
+        }
+
+        return (char)b;
+    }
+
     private static bool TryGetByte(char c, out byte b)
     {
         // 0xA0 is excluded from the identity range along with the two blocks: PDFDocEncoding gives

@@ -1225,6 +1225,31 @@ public sealed partial class PdfPreflightTests
         Assert.Contains(result.Assertions, a => a.RuleId == "ISO19005-2:6.9-2-config-name-unique");
     }
 
+    [Theory]
+    // "Ab" as PDFDocEncoding, UTF-16BE and UTF-8.
+    [InlineData("4162", "FEFF00410062", true)]
+    [InlineData("4162", "EFBBBF4162", true)]
+    [InlineData("FEFF00410062", "EFBBBF4162", true)]
+    [InlineData("", "", true)]
+    [InlineData("4162", "FEFF00410063", false)]
+    [InlineData("4162", "EFBBBF4163", false)]
+    [InlineData("FEFF00410062", "EFBBBF4163", false)]
+    public void Validate_OptionalContentNames_AreComparedAsText(string first, string second, bool duplicate)
+    {
+        var bytes = AssemblePdf(
+        [
+            new("<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [4 0 R] "
+                + $"/D << /Name <{first}> >> /Configs [<< /Name <{second}> >>] >> >>"),
+            _pagesObj,
+            _pageObj,
+            new("<< /Type /OCG /Name (Layer 1) >>"),
+        ]);
+
+        var result = PdfPreflight.Validate(bytes, PdfConformance.PdfA2B);
+
+        Assert.Equal(duplicate, result.Assertions.Any(a => a.RuleId == "ISO19005-2:6.9-2-config-name-unique"));
+    }
+
     [Fact]
     public void Validate_OptionalContentOrderIncomplete_ReportsError()
     {
