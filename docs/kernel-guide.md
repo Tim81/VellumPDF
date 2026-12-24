@@ -366,7 +366,9 @@ multi-page stream is embedded (a first page-information segment with page
 association 0 names no page, and keeps every segment), and a bare JPEG 2000
 codestream is wrapped in a minimal JP2 container around the unchanged
 codestream. `DecodeToRaster` decodes the later JBIG2 pages and discards them, so
-a later page it cannot decode refuses the file. A JBIG2 segment of unknown length
+a later page it cannot decode refuses the file. It stores a black pixel as 0,
+starts the page with its default pixel value and applies each generic region's
+combination operator. A JBIG2 segment of unknown length
 (0xFFFFFFFF) is dropped under passthrough, and that can leave the image blank;
 `DecodeToRaster` refuses it on a generic region with `InvalidDataException`.
 A JBIG2 file with the T.88 Annex D header loads in the sequential or the

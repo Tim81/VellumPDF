@@ -1,8 +1,11 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Canvas;
+using VellumPdf.Document;
 using VellumPdf.Images;
 using VellumPdf.IO;
+using VellumPdf.TestSupport;
 
 namespace VellumPdf.Kernel.Tests;
 
@@ -1966,6 +1969,141 @@ public sealed class Jbig2ImageTests
             Assert.DoesNotContain("/Decode [", DictText(img));
         }
     }
+
+    // ── Page composition (#620) ──
+
+    // A page 16 wide and 1 high, and one 8x1 region at x = 0 with pixels 2 to 4 black (0x38 as T.88 codes it).
+    private static byte[] ComposedRaster(byte pageFlags, byte combination, int type = 38)
+    {
+        var pageInfo = BuildPageInfoSegmentData(16, 1);
+        pageInfo[16] = pageFlags;
+        var mmr = PackMsbFirst((0b001, 3), (0b0111, 4), (0b10, 2), (0b1, 1));
+        var region = new byte[18 + mmr.Length];
+        WriteInt32(region, 0, 8);
+        WriteInt32(region, 4, 1);
+        region[16] = combination;
+        region[17] = 0x01;
+        mmr.CopyTo(region, 18);
+        byte[] file = Embedded([BuildSegment(0, 48, 1, pageInfo), BuildSegment(1, type, 1, region)]);
+
+        var img = Jbig2ImageLoader.Load(file, new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        return CcittImageTests.DecompressFlateStream(img.BuildStream());
+    }
+
+    /// <summary>
+    /// The stored bytes are the complement of the composed page. The second byte lies outside the region, so it shows
+    /// the default pixel alone.
+    /// </summary>
+    [Theory]
+    [InlineData(0x00, 0, 0xC7, 0xFF)]    // OR on white
+    [InlineData(0x40, 1, 0xFF, 0xFF)]    // AND on white
+    [InlineData(0x40, 2, 0xC7, 0xFF)]    // XOR on white
+    [InlineData(0x40, 3, 0x38, 0xFF)]    // XNOR on white
+    [InlineData(0x40, 4, 0xC7, 0xFF)]    // REPLACE on white
+    [InlineData(0x40, 5, 0xC7, 0xFF)]    // reserved, read as OR
+    [InlineData(0x04, 0, 0x00, 0x00)]    // OR on black
+    [InlineData(0x44, 1, 0xC7, 0x00)]    // AND on black
+    [InlineData(0x44, 2, 0x38, 0x00)]    // XOR on black
+    [InlineData(0x44, 3, 0xC7, 0x00)]    // XNOR on black
+    [InlineData(0x44, 4, 0xC7, 0x00)]    // REPLACE on black
+    [InlineData(0x44, 7, 0x00, 0x00)]    // reserved, read as OR
+    [InlineData(0x84, 0, 0xC7, 0xFF)]    // transparent page: the default pixel 1 is not used
+    public void Load_DecodeToRaster_ComposesThePage(int pageFlags, int combination, int first, int second)
+        => Assert.Equal([(byte)first, (byte)second], ComposedRaster((byte)pageFlags, (byte)combination));
+
+    [Fact]
+    public void Load_DecodeToRaster_DoesNotDrawAnIntermediateRegion()
+        => Assert.Equal([0xFF, 0xFF], ComposedRaster(pageFlags: 0x20, combination: 0, type: 36));
+
+    /// <summary>With no region the page is its default pixel value alone: 16x8, all black with bit 2 set.</summary>
+    [Theory]
+    [InlineData(0x04, 0x00)]
+    [InlineData(0x00, 0xFF)]
+    public void Load_DecodeToRaster_PageWithoutARegionIsItsDefaultPixel(int pageFlags, int stored)
+    {
+        var pageInfo = BuildPageInfoSegmentData(16, 8);
+        pageInfo[16] = (byte)pageFlags;
+
+        var img = Jbig2ImageLoader.Load(
+            Embedded([BuildSegment(0, 48, 1, pageInfo)]),
+            new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        Assert.Equal(Enumerable.Repeat((byte)stored, 16).ToArray(), CcittImageTests.DecompressFlateStream(img.BuildStream()));
+    }
+
+    // ── What pdftoppm draws (#619, #620) ──
+
+    // An 8x1 page in the embedded form with one MMR region over it, its codes followed by the end of block.
+    private static byte[] EightPixels(byte pageFlags, byte combination, params (int value, int bits)[] codes)
+    {
+        var pageInfo = BuildPageInfoSegmentData(8, 1);
+        pageInfo[16] = pageFlags;
+        (int, int)[] endOfBlock = [(0b000000000001, 12), (0b000000000001, 12)];
+        var mmr = PackMsbFirst([.. codes, .. endOfBlock]);
+        var region = new byte[18 + mmr.Length];
+        WriteInt32(region, 0, 8);
+        WriteInt32(region, 4, 1);
+        region[16] = combination;
+        region[17] = 0x01;
+        mmr.CopyTo(region, 18);
+        return Embedded([BuildSegment(0, 48, 1, pageInfo), BuildSegment(1, 38, 1, region)]);
+    }
+
+    // The image over a whole 80x10 page, rendered at 72 dpi: true where one of the 800 samples is dark.
+    private static bool[] Dark(byte[] jbig2, ImageDecodeMode mode)
+    {
+        using var doc = new PdfDocument();
+        var page = doc.AddPage(new PdfRectangle(0, 0, 80, 10));
+        doc.RegisterImageXObject(page, Jbig2ImageLoader.Load(jbig2, new ImageLoadOptions { DecodeMode = mode }), "Im");
+        new PdfCanvas(page).SaveState().Concat(80, 0, 0, 10, 0, 0).DoXObject("Im").RestoreState().Finish();
+
+        using var dir = new ConformanceAuditG1Support.TempDir();
+        var path = dir.Path("jbig2.pdf");
+        using (var file = File.Create(path))
+            doc.Save(file);
+
+        ExternalTool.TryRun(
+            "pdftoppm",
+            ["-r", "72", "-gray", "-singlefile", path, dir.Path("page")],
+            out var exit, out _, out var stderr, out var timedOut);
+        Assert.False(timedOut);
+        Assert.True(exit == 0, stderr);
+
+        // A PGM: a header, then one byte per pixel.
+        var image = File.ReadAllBytes(dir.Path("page.pgm"));
+        return [.. image[^800..].Select(sample => sample < 128)];
+    }
+
+    // Every row of the page shows the eight pixels, ten samples each.
+    private static bool[] Expected(string pixels)
+        => [.. Enumerable.Range(0, 800).Select(i => pixels[i % 80 / 10] == '#')];
+
+    private static void AssertBothModesDraw(byte[] jbig2, string pixels)
+    {
+        var passedThrough = Dark(jbig2, ImageDecodeMode.Passthrough);
+        Assert.Equal(Expected(pixels), passedThrough);
+        Assert.Equal(passedThrough, Dark(jbig2, ImageDecodeMode.DecodeToRaster));
+    }
+
+    /// <summary>One black run of 8, and white 0 to 2, black 2 to 5, white 5 to 8.</summary>
+    [Fact]
+    public void Pdftoppm_DrawsTheRasterAsItDrawsThePassthrough()
+    {
+        AssertBothModesDraw(EightPixels(0, 0, (0b001, 3), (0b00110101, 8), (0b000101, 6)), "########");
+        AssertBothModesDraw(EightPixels(0, 0, (0b001, 3), (0b0111, 4), (0b10, 2), (0b1, 1)), "..###...");
+    }
+
+    /// <summary>
+    /// A page with default pixel 1 and a region with pixels 2 to 4 black, combined with XOR (2) or AND (1). The
+    /// passthrough render is poppler's own reading of T.88 8.2.
+    /// </summary>
+    [Theory]
+    [InlineData(2, "##...###")]
+    [InlineData(1, "..###...")]
+    public void Pdftoppm_ComposesABlackPageAsDecodeToRasterDoes(int combination, string pixels)
+        => AssertBothModesDraw(
+            EightPixels(0x44, (byte)combination, (0b001, 3), (0b0111, 4), (0b10, 2), (0b1, 1)), pixels);
 
     // ── Files with the Annex D header (#570) ──
     //

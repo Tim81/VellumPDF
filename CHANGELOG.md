@@ -1392,7 +1392,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Every JBIG2 image decoded with `ImageDecodeMode.DecodeToRaster` was a negative and is now the
   right way round (#619).** Black pixels were stored as sample 1 in `/DeviceGray`, where 1 is white.
   They are now stored as 0, so every byte of the raster is the complement of what it was. Padding
-  bits at the end of a row change with it. `Passthrough` output does not change.
+  bits at the end of a row change with it. `Passthrough` output does not change. Code that inverted
+  the raster itself to make up for the fault has to stop doing so.
+
+- **`DecodeToRaster` now composes a JBIG2 page as T.88 says (#620).** The page starts with its
+  default pixel value, and a generic region is combined with its own operator (OR, AND, XOR, XNOR or
+  REPLACE). Both were ignored before: the page started white and every region was ORed in. A page
+  flagged as possibly coloured still starts white. The reserved operators 5 to 7 are still read as
+  OR in embedded form; version 3.0 will refuse them.
+
+- **An intermediate JBIG2 generic region is no longer drawn on the page (#620).** `DecodeToRaster`
+  drew a segment of type 36 like an immediate region. T.88 8.2 holds it aside for a refinement
+  region, which this loader does not decode, so its pixels no longer appear.
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page

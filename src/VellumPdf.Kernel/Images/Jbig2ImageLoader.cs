@@ -48,6 +48,17 @@ namespace VellumPdf.Images;
 /// <see cref="InvalidDataException"/> naming the segment. A stream takes the rest of the data as an
 /// unknown-length segment's own, so what follows one is not seen.</para>
 ///
+/// <para><b>Page composition:</b> <see cref="ImageDecodeMode.DecodeToRaster"/> starts the page with its default pixel
+/// value (page information flags bit 2) and combines each immediate generic region with the operator the region
+/// gives, OR, AND, XOR, XNOR or REPLACE (T.88 7.4.1.5, 8.2), over the region's own rectangle. A page whose flags
+/// say it might contain colour (bit 7) starts white, because T.88 7.4.8.5 makes its background transparent. An
+/// intermediate generic region (type 36) is decoded and not drawn: T.88 8.2 holds it aside for a refinement region,
+/// which this loader does not decode.</para>
+///
+/// <para><b>Do not pass</b> a region with the reserved combination operator 5, 6 or 7 in embedded form, or in the
+/// ID string followed by segments, to <see cref="ImageDecodeMode.DecodeToRaster"/>: it is drawn with OR, as before,
+/// and version 3.0 will refuse it. An Annex D file with such a region is refused now.</para>
+///
 /// <para><b>Polarity:</b> under <see cref="ImageDecodeMode.DecodeToRaster"/> a black pixel is stored as sample 0 and
 /// a white pixel as sample 1, because the image is <c>/DeviceGray</c> without <c>/Decode</c>, where sample 0 is black
 /// (ISO 32000-1 8.9.5.2). T.88 itself codes black as 1; the raster is inverted once, after the page is composed.
@@ -524,6 +535,15 @@ public static class Jbig2ImageLoader
         var raster = new byte[(int)outputSize];
         byte[]? discarded = null;
 
+        // T.88 8.2: the page buffer is filled with the page's default pixel value before any region is drawn (#620).
+        // Flags bit 7 is the exception. 7.4.8.5: "If this bit is 1, then such segments may be associated with the
+        // page, and the background of this page shall be treated as transparent irrespective of the value of bit 2
+        // (Page default pixel value)." It names no pixel value for a 1-bit image, so such a page starts white, as
+        // every page did before.
+        var pageFlags = ReadPageFlags(segments, data);
+        if ((pageFlags & 0x04) != 0 && (pageFlags & 0x80) == 0)
+            Array.Fill(raster, (byte)0xFF);
+
         foreach (var seg in segments)
         {
             var onPage = BelongsToPage(seg, firstPage);
@@ -545,8 +565,9 @@ public static class Jbig2ImageLoader
 
             // The regions of the other pages are decoded so that one this loader cannot decode is
             // refused, and the result is thrown away.
+            // An intermediate region is held aside for a refinement (T.88 8.2), so it is not drawn either.
             byte[] target = raster;
-            if (!onPage)
+            if (!onPage || seg.Type == SegmentTypeIntermediateGenericRegion)
                 target = discarded ??= new byte[raster.Length];
 
             DecodeGenericRegion(seg, data, target, width, height, rowBytes);
@@ -582,7 +603,8 @@ public static class Jbig2ImageLoader
         var regionHeight = ReadInt32(data, off + 4);
         var regionX = ReadInt32(data, off + 8);
         var regionY = ReadInt32(data, off + 12);
-        // data[off + 16] = region combination flags (§7.4.1 table 22) — not needed here.
+        // The external combination operator (T.88 7.4.1.5).
+        var combination = data[off + 16] & 0x07;
         var grFlags = data[off + 17];
 
         // grFlags bit 0: 1 = MMR (T.6), 0 = arithmetic (MQ-coder).
@@ -620,7 +642,19 @@ public static class Jbig2ImageLoader
         BlitRegion(
             regionRaster, regionWidth, regionHeight, regionRowBytes,
             raster, pageWidth, pageHeight, pageRowBytes,
-            regionX, regionY);
+            regionX, regionY, combination);
+    }
+
+    // The flags byte of the page information segment that ReadPageInfo took the size from (T.88 7.4.8.5).
+    private static int ReadPageFlags(List<SegmentHeader> segments, ReadOnlySpan<byte> data)
+    {
+        foreach (var seg in segments)
+        {
+            if (seg.Type == SegmentTypePageInformation)
+                return data[seg.DataOffset + 16];
+        }
+
+        return 0;
     }
 
     // ── Region blit ───────────────────────────────────────────────────────────
@@ -628,7 +662,7 @@ public static class Jbig2ImageLoader
     private static void BlitRegion(
         byte[] src, int srcWidth, int srcHeight, int srcRowBytes,
         byte[] dst, int dstWidth, int dstHeight, int dstRowBytes,
-        int dstX, int dstY)
+        int dstX, int dstY, int combination)
     {
         for (var row = 0; row < srcHeight; row++)
         {
@@ -643,12 +677,20 @@ public static class Jbig2ImageLoader
                 var srcBit = 7 - (col % 8);
                 var bit = (src[srcByte] >> srcBit) & 1;
 
-                if (bit == 1)
+                var dstByte = dstRow * dstRowBytes + dstCol / 8;
+                var mask = 1 << (7 - (dstCol % 8));
+                var old = (dst[dstByte] & mask) == 0 ? 0 : 1;
+
+                // 5 to 7 are reserved and read as OR; 3.0 refuses them.
+                var result = combination switch
                 {
-                    var dstByte = dstRow * dstRowBytes + dstCol / 8;
-                    var dstBit = 7 - (dstCol % 8);
-                    dst[dstByte] |= (byte)(1 << dstBit);
-                }
+                    1 => old & bit,
+                    2 => old ^ bit,
+                    3 => old ^ bit ^ 1,
+                    4 => bit,
+                    _ => old | bit,
+                };
+                dst[dstByte] = (byte)(result == 0 ? dst[dstByte] & ~mask : dst[dstByte] | mask);
             }
         }
     }
