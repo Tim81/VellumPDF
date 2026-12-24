@@ -12,8 +12,9 @@ namespace VellumPdf.Kernel.Tests;
 /// (#772, #775, #783) and the radio flag changes (#773). The population is every Add kind with and
 /// without a value, a radio group with a selection, and a choice field with a valid selection or with
 /// options and none, under a fixed <see cref="PdfDocument.Timestamp"/> and
-/// <see cref="PdfDocument.DocumentId"/>. Each cell is recorded below as the SHA-256 of the saved
-/// file, taken on commit c99ee72c, before any of the four changes. They were re-recorded after the XMP
+/// <see cref="PdfDocument.DocumentId"/>. Each cell is recorded below as a SHA-256, of the saved file or,
+/// for a cell under a claim, of the normalised file (<c>CatalogGoldenTests.NormalisedSha256</c>). They were
+/// first taken on commit c99ee72c, before any of the four changes. They were re-recorded after the XMP
 /// packet header fix (#742), which shortens each file by 3 bytes and shifts the offsets after it. A radio
 /// group with no selection and a choice field with neither options nor selection are not in the population: their bytes
 /// change on purpose (#773, #775). The cells that hold every drawn character were
@@ -23,6 +24,8 @@ namespace VellumPdf.Kernel.Tests;
 /// Every cell with a claim was recorded again with #671, which draws the button marks under a claim as
 /// paths and leaves ZapfDingbats out of the form. The four cells for what #671 leaves unchanged without
 /// a claim were recorded on ece575ec, before it.
+/// The cells with a claim were recorded once more when they took a form font, which their text is
+/// drawn with and which is written into the file.
 /// </summary>
 public sealed class FormFieldByteIdentityTests
 {
@@ -154,6 +157,7 @@ public sealed class FormFieldByteIdentityTests
         d.Conformance = claim;
         d.Language = "en-US";
         d.Info.Title = "Form";
+        d.SetFormFont(TestFormFont.Bytes);
         if (claim != PdfConformance.PdfUA1)
             d.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
     }
@@ -203,13 +207,13 @@ public sealed class FormFieldByteIdentityTests
         ["zero-height-size-0"] = "F9022121F1B71929AE5311207ACEC26F33C4BE04BB78878DBBE68C75C1D41246",
         ["radio-size-0"] = "A83E9D1EF8880E903F1292265996FA84DC613BFF07E523BDD55C75ACDF28721B",
         ["radio-size-minus-12"] = "A83E9D1EF8880E903F1292265996FA84DC613BFF07E523BDD55C75ACDF28721B",
-        ["ua1-tagged-alt"] = "3609094987E8F07407704299EC1CC4201BD88712A71A99E7004A1208E773D61B",
-        ["a2b-all-but-push"] = "A7EA3724901F396AC40D8281D83D88B2E78688C21D01BCABFC686F5C6FC39DEB",
-        ["a2u-all-but-push"] = "F2705514E6F21EF873B7CC057BE00F0A355E9FA2BF6E932DA07C1BF26D94572A",
-        ["a2a-all-but-push"] = "E5D3FDE7C3AACF70BD3EEDE817EA6E9F69D18690F915D50F66406824DFEBDAB5",
-        ["a2b-push-flags"] = "1BADE662D1012127A304C10880553712C6770B494BF3A86B3F4533F2385A352C",
-        ["a2u-push-flags"] = "5AF9FC34FABEDFD8636D2F18BFBCD22055898C260D10DE03717C5A3AD84C5074",
-        ["a2a-push-flags"] = "6311CC4BB344914CC577F6E2FFDA8CE42DB74BEE933C8B64C8C4FD97FF9EFD97",
+        ["ua1-tagged-alt"] = "BEF94149BB892CAB47EB88CDE3082AF7B9660280DCF854098542E550E19CE7B8",
+        ["a2b-all-but-push"] = "360FF9C21719C4A767C3EAA8E78E50EE7A6962721EEE2A739ACB18BEC7BAA512",
+        ["a2u-all-but-push"] = "FFB8A5CC07894EAE6880C7FD42986D4315F22ADDDB3E196C227965BE4FC7F63D",
+        ["a2a-all-but-push"] = "4B68B07C40377151DC73DA643E91C01458941D5D68FA54498B508481C2320979",
+        ["a2b-push-flags"] = "E2D26C17B70FD6B78B7C2861C3423EE305016182F16CD3EFE3F5044A06FB35DE",
+        ["a2u-push-flags"] = "8C40F633DE5AC0CBBE10A4D21E0166BC78288170DD7B89D054F1CDF94E1C4E1E",
+        ["a2a-push-flags"] = "92CCD4277358397D656F44ED11537C21B62C2FA97DFF3F12B3368C6257DA065E",
         ["check-on-size-24"] = "6E9A73727E3AB355AE2835E9F6EF315BFF8A57EF2366018A29F41D1114A283D6",
         ["radio-size-30"] = "E5D42EF0D0E9DF51B3CFE64DDB34485097177E48A113377F5FDFC0C671632F64",
         ["push-empty-caption"] = "457842F9C50802189C52E96A6007D7E8045704C87CE7EF4D8E3A865A5F943741",
@@ -224,7 +228,10 @@ public sealed class FormFieldByteIdentityTests
         Cells[cell](doc, p, q);
         using var ms = new MemoryStream();
         doc.Save(ms);
-        return Convert.ToHexString(SHA256.HashData(ms.ToArray()));
+        // A claimed cell holds the form font, compressed, and the compressed bytes depend on the runtime's compressor.
+        return doc.Conformance == PdfConformance.None
+            ? Convert.ToHexString(SHA256.HashData(ms.ToArray()))
+            : CatalogGoldenTests.NormalisedSha256(ms.ToArray());
     }
 
     public static TheoryData<string> CellNames()

@@ -22,7 +22,8 @@ public sealed class PdfAStringLimitTests
 
     private static PdfRectangle Box => new(72, 600, 272, 620);
 
-    private static PdfDocument New(PdfConformance claim) => new() { Conformance = claim };
+    // With the form font a claim needs for a field that shows text (#671).
+    private static PdfDocument New(PdfConformance claim) => TestFormFont.WhenClaimed(new() { Conformance = claim });
 
     private static string A(int length) => new('a', length);
 

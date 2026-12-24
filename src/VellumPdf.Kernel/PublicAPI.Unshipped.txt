@@ -68,3 +68,4 @@ VellumPdf.Document.PdfStructElem.BoundingBox.get -> VellumPdf.Document.PdfRectan
 VellumPdf.Document.PdfStructElem.BoundingBox.set -> void
 VellumPdf.Forms.FormFieldOptions.Description.get -> string?
 VellumPdf.Forms.FormFieldOptions.Description.init -> void
+VellumPdf.Document.PdfDocument.SetFormFont(byte[]! fontData) -> void
