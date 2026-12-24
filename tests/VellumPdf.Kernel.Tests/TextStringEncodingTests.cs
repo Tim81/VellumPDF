@@ -153,7 +153,9 @@ public sealed class TextStringEncodingTests
         return ExpectedUtf16WithMark(s);
     }
 
-    /// <summary>The element text the XMP writer has to produce: the XML Char production, then the five entity escapes.</summary>
+    /// <summary>The element text the XMP writer has to produce: the XML Char production, then the five entity
+    /// escapes and a character reference for a carriage return, which XML 1.0, 2.11 would otherwise read as a line
+    /// feed.</summary>
     private static string ExpectedXmlText(string s)
     {
         var sb = new StringBuilder();
@@ -183,6 +185,7 @@ public sealed class TextStringEncodingTests
                 '<' => "&lt;",
                 '>' => "&gt;",
                 '"' => "&quot;",
+                '\r' => "&#xD;",
                 _ => c.ToString(),
             });
         }

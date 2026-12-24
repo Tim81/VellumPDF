@@ -155,14 +155,23 @@ internal static class XmpMetadataWriter
     /// <summary>
     /// <paramref name="s"/> as XML 1.0 (fifth edition, 2.2, production Char) can carry it: without the
     /// controls U+0000 to U+0008, U+000B, U+000C and U+000E to U+001F and without U+FFFE and U+FFFF,
-    /// and with U+FFFD for a lone surrogate.
+    /// and with U+FFFD for a lone surrogate. A language escape is one unit: left out whole, or, with
+    /// <paramref name="keepLanguageEscapes"/>, copied whole for a PDF text string.
     /// </summary>
-    internal static string XmlText(string s)
+    internal static string XmlText(string s, bool keepLanguageEscapes = false)
     {
         var sb = new StringBuilder(s.Length);
         for (var i = 0; i < s.Length; i++)
         {
             var c = s[i];
+            if (c == '\u001B' && LanguageEscapeLength(s, i) is var length and > 0)
+            {
+                if (keepLanguageEscapes)
+                    sb.Append(s, i, length);
+                i += length - 1;
+                continue;
+            }
+
             // Surrogates are judged where they stand in the caller's string: dropping a control between
             // two lone halves must not join them into a character the caller never wrote.
             if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
@@ -174,6 +183,23 @@ internal static class XmpMetadataWriter
         }
 
         return sb.ToString();
+    }
+
+    // The length in code units of the language escape that starts at i, or 0. ISO 32000-1, 7.9.2.2: "The
+    // escape sequence shall consist of the following elements, in order: a) The Unicode value U+001B (that is,
+    // the byte sequence 0 followed by 27). b) A 2- byte ISO 639 language code. [...] encoded as ASCII
+    // characters. c) (Optional) A 2-byte ISO 3166 country code. [...] d) The Unicode value U+001B." In a
+    // UTF-16 string a code of two bytes is one code unit that holds two ASCII letters: "en" is U+656E.
+    private static int LanguageEscapeLength(string s, int i)
+    {
+        var end = i + 1;
+        while (end < s.Length && end - i <= 2
+            && char.IsAsciiLetter((char)(s[end] >> 8)) && char.IsAsciiLetter((char)(s[end] & 0xFF)))
+        {
+            end++;
+        }
+
+        return end > i + 1 && end < s.Length && s[end] == '\u001B' ? end - i + 1 : 0;
     }
 
     private static string XmlEscape(string s) =>
