@@ -1048,6 +1048,9 @@ public sealed partial class DocumentRenderer
     // See Document.FitExactHeights.
     internal bool FitExactHeights { get; set; }
 
+    // See Document.KeepSpacesInTheirRun.
+    internal bool KeepSpacesInTheirRun { get; set; }
+
     /// <summary>The numbering of the document's headings; null numbers none.</summary>
     internal HeadingNumbering? HeadingNumbering { get; set; }
 
@@ -1552,6 +1555,7 @@ public sealed partial class DocumentRenderer
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
+            KeepSpacesInTheirRun = KeepSpacesInTheirRun,
             Session = session,
         });
     }
@@ -2072,12 +2076,13 @@ public sealed partial class DocumentRenderer
         var area = _measuring ? _measureArea : ContentArea;
         var lines = renderer switch
         {
-            ParagraphRenderer paragraph => paragraph.LinesAt(area.Width, BreakLongWordsAtPlaces),
-            HeadingRenderer heading => heading.LinesAt(area.Width, BreakLongWordsAtPlaces),
+            ParagraphRenderer paragraph => paragraph.LinesAt(area.Width, BreakLongWordsAtPlaces, KeepSpacesInTheirRun),
+            HeadingRenderer heading => heading.LinesAt(area.Width, BreakLongWordsAtPlaces, KeepSpacesInTheirRun),
             ListRenderer list => list.LinesAt(new LayoutContext(area)
             {
                 BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
                 DrawNestedListLevels = DrawNestedListLevels,
+                KeepSpacesInTheirRun = KeepSpacesInTheirRun,
             }),
             _ => 0L,
         };
@@ -2112,7 +2117,7 @@ public sealed partial class DocumentRenderer
             var area = PlaceArea;
             block.SetPage(new LayoutBox(0, 0, _pageSize.Width, _pageSize.Height), area);
             block.Layout(
-                new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces, FitExactHeights = FitExactHeights });
+                new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces, FitExactHeights = FitExactHeights, KeepSpacesInTheirRun = KeepSpacesInTheirRun });
         }
 
         _placedOnPage = true;

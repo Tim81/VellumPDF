@@ -430,13 +430,13 @@ public sealed class ContinuationSplitVerdictTests
         {
             if (piece is HeadingRenderer h)
             {
-                Assert.Equal(0, h.LinesAt(25, false));
+                Assert.Equal(0, h.LinesAt(25, false, false));
                 Assert.Null(h.SplitAs233Copy());
             }
             else
             {
                 var p = (ParagraphRenderer)piece;
-                Assert.Equal(0, p.LinesAt(25, false));
+                Assert.Equal(0, p.LinesAt(25, false, false));
                 Assert.Null(p.SplitAs233Copy());
             }
         }

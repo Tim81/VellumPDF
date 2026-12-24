@@ -5,6 +5,7 @@ using VellumPdf.Canvas;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering.Table;
 
 namespace VellumPdf.Layout.Rendering;
 
@@ -41,6 +42,16 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     private bool _atPlaces;
     private bool _bound;
 
+    // The value of LayoutContext.KeepSpacesInTheirRun, bound and refused as _atPlaces is.
+    private bool _ownRunSpaces;
+
+    /// <summary>The value this renderer is bound to; false until the first Layout that wraps.</summary>
+    internal bool OwnRunSpaces => _ownRunSpaces;
+
+    // With the setting on, the styles the last wrap measured spaces in. A space at a line break is
+    // in no fragment, and its size is refused all the same.
+    private List<TextStyle?>? _spaceStyles;
+
     /// <summary>The value this renderer is bound to; false until the first Layout that wraps.</summary>
     internal bool AtPlaces => _atPlaces;
 
@@ -53,24 +64,31 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     // Bind for a line count taken ahead of the layout, which is not one of the binds BindCalls
     // counts.
-    internal void BindForCount(bool value)
+    internal void BindForCount(bool value, bool ownRunSpaces)
     {
-        if (!_bound) (_atPlaces, _bound) = (value, true);
+        if (!_bound) (_atPlaces, _ownRunSpaces, _bound) = (value, ownRunSpaces, true);
     }
 
     // Fixes the value on first use and refuses the other afterwards.
-    internal void Bind(bool value)
+    internal void Bind(bool value, bool ownRunSpaces)
     {
         BindCalls++;
         if (!_bound)
         {
-            (_atPlaces, _bound) = (value, true);
+            (_atPlaces, _ownRunSpaces, _bound) = (value, ownRunSpaces, true);
         }
         else if (_atPlaces != value)
         {
             throw new InvalidOperationException(
                 "A paragraph renderer, or a piece it was split into, was first laid out with LayoutContext.BreakLongWordsAtPlaces set to "
                 + (_atPlaces ? "true" : "false") + " and is now laid out with it set to " + (value ? "true" : "false")
+                + ". Its lines and the start lines of its pieces belong to the first value. Lay a new renderer out for the other value.");
+        }
+        else if (_ownRunSpaces != ownRunSpaces)
+        {
+            throw new InvalidOperationException(
+                "A paragraph renderer, or a piece it was split into, was first laid out with LayoutContext.KeepSpacesInTheirRun set to "
+                + (_ownRunSpaces ? "true" : "false") + " and is now laid out with it set to " + (ownRunSpaces ? "true" : "false")
                 + ". Its lines and the start lines of its pieces belong to the first value. Lay a new renderer out for the other value.");
         }
     }
@@ -295,7 +313,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         if (area.Width <= 0)
             return LayoutResult.Nothing();
 
-        Bind(context.BreakLongWordsAtPlaces);
+        Bind(context.BreakLongWordsAtPlaces, context.KeepSpacesInTheirRun);
         EnsureWrapped(area.Width);
 
         // The line height is a property of the wrap, so it is taken once per wrap: every later
@@ -350,6 +368,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         {
             _lines = _lines,
             _atPlaces = _atPlaces,
+            _ownRunSpaces = _ownRunSpaces,
             _bound = _bound,
             SplitAs233 = SplitAs233,
             _isPiece = true,
@@ -374,6 +393,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         {
             _lines = _lines,
             _atPlaces = _atPlaces,
+            _ownRunSpaces = _ownRunSpaces,
             _bound = _bound,
             SplitAs233 = SplitAs233,
             _isPiece = true,
@@ -448,7 +468,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         _reads = null;
         var runs = PageReferences.Effective(_para.Runs, ref _reads);
         var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
-        (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors, SplitAs233);
+        _spaceStyles = _ownRunSpaces ? [] : null;
+        (_lines, _lineEnds) = WordWrapWith(
+            runs, width, out var nullStyleRuns, stops, _atPlaces, anchors, SplitAs233, _ownRunSpaces, _spaceStyles);
         _wrapWidth = width;
         _runAnchors = anchors?.Resolve(_lines.Count);
         _replaces = NoteReplacements(_lines);
@@ -471,10 +493,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     // The lines the document's placement of this renderer can take, or 0 where it gets no copy: a
     // start line counts lines of this version's split, and so do the lines of a piece.
-    internal int LinesAt(double boxWidth, bool atPlaces)
+    internal int LinesAt(double boxWidth, bool atPlaces, bool ownRunSpaces)
     {
         if (_startLine != 0 || _isPiece) return 0;
-        BindForCount(atPlaces);
+        BindForCount(atPlaces, ownRunSpaces);
         return LineCountAt(boxWidth);
     }
 
@@ -499,7 +521,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         // The subtraction Deflate makes, so the width is the one Layout would wrap at.
         var width = boxWidth - _para.Margins.Left - _para.Margins.Right;
         if (width <= 0) return 0;
-        if (!_bound) Bind(false);
+        if (!_bound) Bind(false, false);
         EnsureWrapped(width);
         return _lines.Count;
     }
@@ -526,6 +548,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 _lineHeight = Math.Max(_lineHeight, frag.Style.EffectiveLeading);
                 LeadingVisits++;
             }
+        foreach (var space in _spaceStyles ?? [])
+        {
+            if (space is not null) LayoutValidation.ValidateStyle(space, RunOwner);
+        }
+
+        _spaceStyles = null;
+
         if (_lineHeight <= 0)
             _lineHeight = TextStyle.Default.EffectiveLeading;
     }
@@ -685,7 +714,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
             // Count inter-word gaps in this line (gaps between fragments that end/start with space-adjacent text)
             // We count total word-tokens in the line to compute spacing.
-            var wordGapCount = CountWordGaps(fragments);
+            var wordGapCount = CountWordGaps(fragments, _ownRunSpaces);
 
             // The Tw path spreads the slack over SPACE CHARACTERS, not over word gaps. A gap is a
             // pair of adjacent tokens where either is a space, so every space is counted twice by
@@ -812,6 +841,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     canvas.SetWordSpacing(wordSpacing);
 
                 var linkStartX = curX;
+                // The fragment whose first space the word before it shows.
+                var spaceTaken = -1;
                 for (var i = 0; i < fragments.Length; i++)
                 {
                     var frag = fragments[i];
@@ -825,15 +856,33 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     {
                         spans?.CloseUnless(canvas, frag.Style.Replacement, DeclaredLanguage(ctx, frag.Style));
                         links?.Enter(frag, frag.Width, curX);
-                        var shown = i == wordEndAt ? WithWordSpace(frag.Text, frag.Style) : frag.Text;
-                        TextEmitter.SelectFont(ctx, canvas, frag.Style, shown, ref currentFont);
-                        SwitchColor(canvas, frag.Style, ref currentColor);
+                        var text = frag.Text;
+                        var textX = curX;
+                        if (i == spaceTaken)
+                        {
+                            text = text[1..];
+                            textX += frag.Style.MeasureString(" ") + wordSpacing;
+                        }
 
-                        canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-                        if (spans is not null) EnterSpan(ctx, canvas, spans, links, frag.Style);
-                        words?.Open(canvas);
-                        TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length,
-                            new TextEmitter.LineOrigin(curX, linePdfY));
+                        var next = SharesWordSpaces(ctx)
+                            ? Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0)
+                            : -1;
+                        var takes = ShowsNextSpace(ctx, text, frag.Style, fragments, next);
+                        // A fragment that was one space has nothing left to show.
+                        if (text.Length > 0)
+                        {
+                            var shown = takes || i == wordEndAt ? WithWordSpace(text, frag.Style) : text;
+                            TextEmitter.SelectFont(ctx, canvas, frag.Style, shown, ref currentFont);
+                            SwitchColor(canvas, frag.Style, ref currentColor);
+
+                            canvas.SetTextMatrix(1, 0, 0, 1, textX, linePdfY);
+                            if (spans is not null) EnterSpan(ctx, canvas, spans, links, frag.Style);
+                            words?.Open(canvas);
+                            TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > text.Length,
+                                new TextEmitter.LineOrigin(textX, linePdfY));
+                        }
+
+                        if (takes) spaceTaken = next;
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much
@@ -932,7 +981,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// together with the stretch added after it. A fragment that drew no glyph run on the line gets
     /// no rectangle, because there is no drawn text to cover. A fragment that opens the line draws
     /// its spaces and gets a rectangle. A fragment of only spaces that does not open the line gets
-    /// none, because the wrap gave those spaces the style of the fragment before it.
+    /// none, because the wrap gave those spaces the style of the fragment before it. With
+    /// <see cref="LayoutContext.KeepSpacesInTheirRun"/> such a fragment can have a link of its
+    /// own, and then it gets a rectangle.
     /// </summary>
     private static void RegisterLineLinks(
         DrawContext ctx,
@@ -1006,6 +1057,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         // A space token that the word before it has already written.
         var written = false;
 
+        // Where the stretch before the current token starts.
+        var gapStart = startX;
+
         for (var t = 0; t < tokens.Count; t++)
         {
             var (text, style, width) = tokens[t];
@@ -1014,9 +1068,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             {
                 actualText?.CloseUnless(canvas, style.Replacement, DeclaredLanguage(ctx, style));
                 links?.Enter(fragments[owner], fragments[owner].Width, curX);
+                // With the setting on a fragment can open with its space. The stretch on both
+                // sides of a space goes with the space, as Tw gives it in a Standard 14 font.
+                var from = _ownRunSpaces && text == " " ? gapStart : curX;
                 if (open >= 0)
-                    spans[open] = spans[open] with { End = curX };
-                spans[owner] = new FragmentSpan(curX, curX, true);
+                    spans[open] = spans[open] with { End = from };
+                spans[owner] = new FragmentSpan(from, curX, true);
                 open = owner;
             }
 
@@ -1032,6 +1089,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 if (ctx.Tagged && text != " ")
                 {
                     var followed = t + 1 < tokens.Count && tokens[t + 1].Text == " " && owners[t + 1] == owner;
+                    followed |= t + 1 < tokens.Count && tokens[t + 1].Text == " " && owners[t + 1] != owner
+                        && ShowsNextSpace(ctx, text, style, fragments, owners[t + 1]);
                     if (followed || (t == tokens.Count - 1 && owner == wordEndAt))
                         shown = WithWordSpace(text, style);
                     written = followed && shown.Length > text.Length;
@@ -1050,6 +1109,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             // A fragment ends where its last glyph ends, until a later fragment starts.
             spans[owner] = spans[owner] with { End = curX };
 
+            gapStart = curX;
+
             // Add extra spacing after this token if there's a gap before the next
             if (t < tokens.Count - 1)
                 curX += extraPerGap * (GapShares(tokens[t], tokens[t + 1]) + (t == 0 && leadingSpace ? 1 : 0));
@@ -1057,6 +1118,28 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
         return spans;
     }
+
+    // Under PDF/A-2a, ISO 19005-2, 6.7.3.2 asks for a word's space in the word's string. With
+    // KeepSpacesInTheirRun the space can open the next fragment, so it is shown here, as a table
+    // cell does it. Widths, link areas and the place of the next text do not change.
+    private bool ShowsNextSpace(DrawContext ctx, string text, TextStyle style, LineFragment[] fragments, int next) =>
+        SharesWordSpaces(ctx) && next >= 0 && fragments[next].Style.Replacement is null
+        && TableRenderer.TakesNextSpace(ctx, text, style, fragments[next].Text);
+
+    // Whether the last string of a replaced run takes the space after it, so that its value ends
+    // in one too.
+    private bool ReplacementTakesSpace(DrawContext ctx, RunReplacement replacement)
+    {
+        if (!SharesWordSpaces(ctx)) return false;
+        var line = _lines![replacement.LastLine];
+        var last = Array.FindLastIndex(
+            line, f => ReferenceEquals(f.Style.Replacement, replacement) && f.Text.Length > 0);
+        return last >= 0 && ShowsNextSpace(
+            ctx, line[last].Text, line[last].Style, line, Array.FindIndex(line, last + 1, f => f.Text.Length > 0));
+    }
+
+    // Only PDF/A-2a needs this.
+    private bool SharesWordSpaces(DrawContext ctx) => _ownRunSpaces && ctx.Conformance == PdfConformance.PdfA2a;
 
     private string? DeclaredLanguage(DrawContext ctx, TextStyle style) =>
         LabelLanguages.Declared(style.LabelLanguage, ElementLanguage, ctx);
@@ -1078,6 +1161,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         // without it the replaced word runs into the next.
         // The value needs no glyph, so it ends the word also where no font can show the space.
         var space = replacement.LastShown.EndsWith(' ')
+            || ReplacementTakesSpace(ctx, replacement)
             || (ctx.Tagged && replacement.ClosesLine && _lineEnds![replacement.LastLine] != LineEnd.Forced);
         spans.Enter(canvas, replacement, replacement.FirstLine >= _startLine, space);
     }
@@ -1246,9 +1330,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <see cref="SplitToWordTokens"/> — the same model used by the draw path —
     /// so the count is always consistent with the gaps actually distributed.
     /// </summary>
-    private static int CountWordGaps(LineFragment[] fragments)
+    private static int CountWordGaps(LineFragment[] fragments, bool ownRunSpaces)
     {
-        var tokens = SplitToWordTokens(fragments);
+        // With the setting on a fragment can start with its space, which is counted like any other.
+        var tokens = SplitToWordTokens(fragments, drawEverySpace: ownRunSpaces);
         var count = 0;
         for (var t = 0; t < tokens.Count - 1; t++)
         {
@@ -1336,15 +1421,33 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // in it of the run's first word character. A run that yields no word has none of its own, so
     // its mark waits for the next word character of any run; a mark nothing follows is the end.
     private static List<(string Text, TextStyle? Style, TokenKind Kind)> Tokenise(
-        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, bool as233, List<RunMark>? marks = null)
+        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, bool as233, List<RunMark>? marks = null,
+        List<TextStyle?>? spaces = null)
     {
+        // With spaces given, it receives for each token the style of the space written before it: the
+        // run that holds the first separator since the word before. Null where there is none, or
+        // where that run has no style.
+        var tokens = new List<(string Text, TextStyle? Style, TokenKind Kind)>();
+        TextStyle? space = null;
+        var separated = false;
+
+        // The run's own style where the word before is in it, so that the space stays with that
+        // word; else the style without the run's replacement, which covers its words alone.
+        TextStyle? SpaceStyle(TextStyle? drawn, TextStyle? written) =>
+            tokens.Count > 0 && ReferenceEquals(tokens[^1].Style, drawn) ? drawn : written;
+
+        void Separate(TextStyle? drawn, TextStyle? written)
+        {
+            if (spaces is null || separated || tokens.Count == 0) return;
+            (space, separated) = (SpaceStyle(drawn, written), true);
+        }
+
         nullStyleRuns = 0;
         List<TextRun>? pending = null;
         // Flatten all runs into a sequence of word pieces and line breaks. Pieces of one word that
         // share a style instance are joined here, before anything is measured, so that two runs
         // sharing an instance measure and draw as the single run holding their text would. A piece
         // from another instance stays a piece of its own even when its values are equal.
-        var tokens = new List<(string Text, TextStyle? Style, TokenKind Kind)>();
         var openWord = false;
         foreach (var run in runs)
         {
@@ -1371,6 +1474,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 {
                     openWord = false;
                     tokens.Add((string.Empty, null, TokenKind.HardBreak));
+                    spaces?.Add(null);
+                    (space, separated) = (null, false);
                 }
 
                 // With tab stops, a tab ends the word and the text before it, and is a token of
@@ -1382,7 +1487,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     if (tp > 0)
                     {
                         openWord = false;
+                        // The space the draw writes before a tab is the one in the text, or the tab's.
+                        spaces?.Add(separated ? space : SpaceStyle(style, run.Style));
                         tokens.Add((string.Empty, style, TokenKind.Tab));
+                        (space, separated) = (null, false);
                     }
 
                     // Normalise all Unicode whitespace (except \n and the three no-break spaces)
@@ -1393,7 +1501,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     for (var si = 0; si < segments.Length; si++)
                     {
                         if (si > 0)
+                        {
                             openWord = false;
+                            // No space follows a tab: the tab is the separator.
+                            if (tokens.Count > 0 && tokens[^1].Kind is TokenKind.WordStart or TokenKind.WordContinue)
+                                Separate(style, run.Style);
+                        }
 
                         var segment = segments[si];
                         if (segment.Length == 0)
@@ -1417,7 +1530,11 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                         if (joins)
                             tokens[^1] = (tokens[^1].Text + segment, style, tokens[^1].Kind);
                         else
+                        {
+                            spaces?.Add(space);
                             tokens.Add((segment, style, openWord ? TokenKind.WordContinue : TokenKind.WordStart));
+                            (space, separated) = (null, false);
+                        }
                         openWord = true;
                     }
                 }
@@ -1449,6 +1566,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// also how <c>ListRenderer.CanDrawEntry</c> reads it, so the two predicates agree on what a
     /// reference draws. The style the label is drawn in is the reference's own with a link added,
     /// and the link does not change which font the style names.
+    /// <para>With <see cref="LayoutContext.KeepSpacesInTheirRun"/> a space between words is drawn
+    /// in its own run's style, and that style is not asked here. So an entry whose only such font
+    /// is that of a run of spaces alone is answered false, and the count of 207 holds such an
+    /// entry. That is the side to err on: the other way an entry is lost without a report.</para>
     /// </remarks>
     internal static bool DrawsWordInStyle(IReadOnlyList<TextRun> runs, Func<TextStyle, bool> refused)
     {
@@ -1496,13 +1617,15 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The wrap, cutting a word wider than the line after a place when atPlaces is set.
     internal static (List<LineFragment[]> Lines, List<LineEnd> Ends) WordWrapWith(
         IReadOnlyList<TextRun> runs, double maxWidth, out int nullStyleRuns,
-        IReadOnlyList<TabStop>? stops, bool atPlaces, RunAnchorMap? anchors = null, bool as233 = false)
+        IReadOnlyList<TabStop>? stops, bool atPlaces, RunAnchorMap? anchors = null, bool as233 = false,
+        bool ownRunSpaces = false, List<TextStyle?>? spaceStyles = null)
     {
         var tabbed = stops is not null;
         var lines = new List<LineFragment[]>();
         var ends = new List<LineEnd>();
 
-        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, as233, anchors?.Marks);
+        var spaces = ownRunSpaces ? spaceStyles ?? [] : null;
+        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, as233, anchors?.Marks, spaces);
         anchors?.Begin(tokens.Count);
 
         if (tokens.Count == 0)
@@ -1513,7 +1636,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         }
 
         if (tabbed)
-            return WrapWithTabs(tokens, maxWidth, stops!, lines, ends, atPlaces, anchors);
+            return WrapWithTabs(tokens, spaces, maxWidth, stops!, lines, ends, atPlaces, anchors);
 
         // Greedy wrap
         var lineFrags = new List<(string Word, TextStyle Style, double Width)>();
@@ -1593,29 +1716,37 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             }
             else
             {
-                // Check if adding a space + this word still fits
-                // Space belongs to the style of the PRECEDING word's last piece for measurement
-                var prevStyle = lineFrags[^1].Style;
-                var prevSpaceW = prevStyle.MeasureString(" ");
+                // Check if adding a space + this word still fits. The space is in the style of the
+                // PRECEDING word's last piece, or of the run it is written in (spaces).
+                var spaceStyle = spaces?[ti] ?? lineFrags[^1].Style;
+                var prevSpaceW = spaceStyle.MeasureString(" ");
 
                 if (lineWidth + prevSpaceW + wordW <= maxWidth)
                 {
                     // Fits — append to current line
                     anchors?.Place(ti, tj, lines.Count);
-                    // Merge the first piece into the same fragment if styles match; otherwise new
-                    // fragment. Every further piece is a style change, so it is a fragment of its
-                    // own.
                     var firstStyle = tokens[ti].Style!;
-                    if (lineFrags[^1].Style == firstStyle)
+                    var before = lineFrags[^1].Style;
+                    if (spaceStyle == before && before == firstStyle)
                     {
+                        // One style: the space and the piece join the fragment before them.
                         var last = lineFrags[^1];
                         lineFrags[^1] = (last.Word + " " + tokens[ti].Text, firstStyle, last.Width + prevSpaceW + pieceWidths[0]);
                     }
-                    else
+                    else if (spaceStyle == before)
                     {
                         // Different style: append a space to the preceding fragment and start a new one
                         var last = lineFrags[^1];
                         lineFrags[^1] = (last.Word + " ", last.Style, last.Width + prevSpaceW);
+                        lineFrags.Add((tokens[ti].Text, firstStyle, pieceWidths[0]));
+                    }
+                    else if (spaceStyle == firstStyle)
+                    {
+                        lineFrags.Add((" " + tokens[ti].Text, firstStyle, prevSpaceW + pieceWidths[0]));
+                    }
+                    else
+                    {
+                        lineFrags.Add((" ", SpaceAlone(spaceStyle, before, firstStyle), prevSpaceW));
                         lineFrags.Add((tokens[ti].Text, firstStyle, pieceWidths[0]));
                     }
 
@@ -1652,6 +1783,16 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ResolveCutWord(LineEnd.Last);
 
         return (lines, ends);
+    }
+
+    // The style of a space that is a fragment of its own. Spaces alone make no link, as in a table
+    // cell, so the link is taken off unless the text on a side of the space has the same target.
+    private static TextStyle SpaceAlone(TextStyle space, TextStyle before, TextStyle? after)
+    {
+        if (!IsLinked(space) || SameTarget(before) || (after is not null && SameTarget(after))) return space;
+        return space.WithoutLink();
+
+        bool SameTarget(TextStyle other) => other.LinkUri == space.LinkUri && other.LinkAnchor == space.LinkAnchor;
     }
 
     private static LineFragment[] BuildFragments(List<(string Word, TextStyle Style, double Width)> frags)

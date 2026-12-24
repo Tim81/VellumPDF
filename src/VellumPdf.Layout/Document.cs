@@ -776,6 +776,57 @@ public sealed class Document : IDisposable
     public bool FitExactHeights { get; set; }
 
     /// <summary>
+    /// When true, the space between two words is measured and drawn in the style of the run it is
+    /// written in. Off by default, which gives it the style of the text before it, as 2.3 does.
+    /// </summary>
+    /// <remarks>
+    /// <b>Setting this can change line breaks and page counts, and can make a save fail that
+    /// succeeded without it</b>: a caption or a block that takes a line more can stop fitting its
+    /// page. With <c>"help"</c> in one run and <c>" to"</c> in the next, the space takes the second
+    /// run's font, size, colour and link. Where both runs have a space at the boundary, the first
+    /// run's is drawn, and one space is drawn as before. The space written before a tab is the one
+    /// in the text, and where there is none it takes the style of the tab's run. The setting applies
+    /// to paragraphs, headings, list items, note blocks and captions. Contents and index lines come
+    /// out the same either way, except after a run of the title with <see cref="TextRun.ActualText"/>
+    /// whose text does not end in a space: the space after it is then outside that run's string, and
+    /// at the end of the title it is a string and a link rectangle of its own.
+    /// <para><b>A run of spaces alone is then drawn text.</b> Where it is drawn, its leading counts
+    /// for the line height of the whole paragraph, its size for the baseline, and its font and
+    /// colour are used: the font must be one the document can use, or the save throws. Under a PDF/A
+    /// or PDF/UA claim give it an embedded font: where it is selected and is not embedded the file
+    /// does not comply, and <see cref="LayoutDiagnosticCode.UnembeddedFont"/> reports it. A size or
+    /// colour that is not finite is refused as for a run with text; zero and negative sizes are
+    /// accepted as they are there. It makes no link unless the text beside it has the same
+    /// target.</para>
+    /// <para>Under a PDF/A-2a claim the string of the word before shows the space, as ISO 19005-2,
+    /// 6.7.3.2 asks; its width and its link stay with its own run.</para>
+    /// <para>Three things do not change. The space a tagged file holds at the end of a line has no
+    /// width and stays in the style of the text before it. A table cell already measures each space
+    /// in its own run, and keeps every space it is given, where a paragraph draws one. A header or
+    /// footer zone made of runs already draws each run's text as written.</para>
+    /// <para>3.0 is planned to do this always.</para>
+    /// <para>The value is put on every <see cref="LayoutContext"/> the document hands to a
+    /// renderer. <b>Do not rely on a renderer of yours to have it</b> unless it passes the value on:
+    /// a context made with <c>new LayoutContext(area)</c> has it false.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this setter: when one paragraph renderer is laid out
+    /// under both values by two documents, or a renderer of yours asks one built-in renderer for both
+    /// (<see cref="LayoutContext.KeepSpacesInTheirRun"/> says what a renderer keeps); when a run of
+    /// white space between words has a size or colour that is not finite; and when a line more makes an element too tall
+    /// for its page.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from the save, when a run of white space between words has a font of another document
+    /// under a resource name this document defines no font under.
+    /// </exception>
+    /// <exception cref="IndexOutOfRangeException">
+    /// Raised from the save, when such a run has a <see cref="VellumPdf.Fonts.Standard14"/> value the
+    /// enumeration does not name; see <see cref="TextStyle.FontRef"/>.
+    /// </exception>
+    public bool KeepSpacesInTheirRun { get; set; }
+
+    /// <summary>
     /// How the document numbers its headings automatically. <see langword="null"/>, the default,
     /// numbers none, and every document saves as it did without the property.
     /// </summary>
@@ -2167,6 +2218,7 @@ public sealed class Document : IDisposable
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
+            KeepSpacesInTheirRun = KeepSpacesInTheirRun,
             HeadingNumbering = HeadingNumbering,
             CaptionNumbering = CaptionNumbering,
             DocumentPageLabel = PageLabel,

@@ -119,7 +119,8 @@ public readonly struct FontReference
     /// enumeration does not name, measure 0 for every character at any finite size. A paragraph set
     /// wholly in Symbol or ZapfDingbats is therefore never wrapped. A run in either that follows
     /// text in another font can still move to the next line, because the space character before it
-    /// is measured in that other font.</para>
+    /// is measured in that other font, unless
+    /// <c>Document.KeepSpacesInTheirRun</c> is set and the space is written in the run that follows.</para>
     /// <para>On an embedded font, every character measured that the subset does not already hold is
     /// added to it, so a string you measure but never draw can still make the embedded font
     /// larger.</para>

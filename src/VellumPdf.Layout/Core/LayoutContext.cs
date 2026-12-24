@@ -140,6 +140,30 @@ public sealed class LayoutContext
     /// </remarks>
     public bool FitExactHeights { get; init; }
 
+    /// <summary>
+    /// Whether the space between two words is measured and drawn in the style of the run it is
+    /// written in. False unless the document sets
+    /// <see cref="VellumPdf.Layout.Document.KeepSpacesInTheirRun"/> or you set this.
+    /// </summary>
+    /// <remarks>
+    /// <b>A second value is refused.</b> A paragraph renderer, and each piece it is split into,
+    /// keeps the value of the first layout that wraps its text, because its lines belong to it.
+    /// <para><b>A <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> takes the value of each
+    /// save and refuses a second value only within one save.</b> Its pieces share the entries of
+    /// the layout that cut them, so a piece is refused under the other value.</para>
+    /// <para><see cref="WithArea"/> copies the value.</para>
+    /// <para><b>A renderer of yours that lays a built-in renderer out should pass the value on.</b>
+    /// A context made with <c>new LayoutContext(area)</c> has it false. <b>Do not</b> lay one
+    /// renderer out under contexts with different values.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="IRenderer.Layout"/> of a built-in renderer, and so from
+    /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>, the other save overloads and
+    /// the signing saves of <c>VellumPdf.Signing</c>, when a paragraph renderer, a piece, or a list
+    /// within one save, was first laid out with the other value.
+    /// </exception>
+    public bool KeepSpacesInTheirRun { get; init; }
+
     // Covers the rounding of a sum or a quotient of page-sized doubles, and is far below the last
     // decimal a PDF coordinate is written with (1e-5). It does not cover every long sum: where the
     // room left is worked out one height at a time, each step can round, and thousands of steps on a
@@ -261,6 +285,7 @@ public sealed class LayoutContext
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
+            KeepSpacesInTheirRun = KeepSpacesInTheirRun,
             Session = ModeFor(parent) == ContinuationMode.Twin ? null : ContinuationSession.ViewFor(child, ModeFor(parent), Session),
         };
 
@@ -273,11 +298,13 @@ public sealed class LayoutContext
     /// that the document redid with the twin is the twin.
     /// </summary>
     internal static LayoutContext Addressed(
-        LayoutBox area, IRenderer child, ContinuationMode mode, bool breakLongWordsAtPlaces = false, bool fitExactHeights = false) =>
+        LayoutBox area, IRenderer child, ContinuationMode mode, bool breakLongWordsAtPlaces = false, bool fitExactHeights = false,
+        bool keepSpacesInTheirRun = false) =>
         new(area)
         {
             BreakLongWordsAtPlaces = breakLongWordsAtPlaces,
             FitExactHeights = fitExactHeights,
+            KeepSpacesInTheirRun = keepSpacesInTheirRun,
             Session = mode == ContinuationMode.Twin ? null : ContinuationSession.ViewFor(child, mode, null),
         };
 
@@ -304,8 +331,8 @@ public sealed class LayoutContext
     /// <summary>Returns a copy of this context with the available area replaced.</summary>
     /// <remarks>
     /// Nothing is refused. <see cref="BreakLongWordsAtPlaces"/>, <see
-    /// cref="DrawNestedListLevels"/> and <see cref="FitExactHeights"/>
-    /// are copied, so a renderer of yours that derives the context of a built-in renderer it lays
+    /// cref="DrawNestedListLevels"/>, <see cref="FitExactHeights"/> and
+    /// <see cref="KeepSpacesInTheirRun"/> are copied, so a renderer of yours that derives the context of a built-in renderer it lays
     /// out with this passes the values on, on any thread. <see cref="ContentTop"/> is copied
     /// unchanged, and so is the content area
     /// a fresh page offers, which this package reads and which is null on a context built through
@@ -325,5 +352,6 @@ public sealed class LayoutContext
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
+            KeepSpacesInTheirRun = KeepSpacesInTheirRun,
         };
 }
