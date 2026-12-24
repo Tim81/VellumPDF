@@ -641,14 +641,8 @@ internal sealed class PdfStructureTree
     /// </summary>
     internal (PdfStructElem Element, string Name, double Value)? BoundingBoxOverLimit()
     {
-        var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
-        var stack = new Stack<PdfStructElem>();
-        stack.Push(_documentRoot);
-        while (stack.Count > 0)
+        foreach (var elem in InDocumentOrder())
         {
-            var elem = stack.Pop();
-            if (elem is null || !seen.Add(elem))
-                continue;
             if (elem.BoundingBox is { } box)
             {
                 foreach (var (name, value) in new[] { ("LlX", box.LlX), ("LlY", box.LlY), ("UrX", box.UrX), ("UrY", box.UrY) })
@@ -657,13 +651,50 @@ internal sealed class PdfStructureTree
                         return (elem, name, value);
                 }
             }
+        }
+
+        return null;
+    }
+
+    /// <summary>Set by the save that claims PDF/A, ahead of <c>Build</c>.</summary>
+    internal bool LimitsApply { get; set; }
+
+    /// <summary>
+    /// The first element, in document order, whose <see cref="PdfStructElem.AltText"/> or
+    /// <see cref="PdfStructElem.Language"/> is written as a string over 32,767 bytes, with its size, or null.
+    /// </summary>
+    internal (PdfStructElem Element, string Name, long Bytes)? FirstLongString()
+    {
+        foreach (var elem in InDocumentOrder())
+        {
+            if (elem.AltText is { } alt && PdfLiteralString.BytesWithin(alt) > PdfALimits.MaxStringBytes)
+                return (elem, "AltText", PdfLiteralString.BytesWithin(alt));
+
+            var language = elem.Language?.Trim();
+            if (!string.IsNullOrEmpty(language) && PdfLiteralString.UnicodeBytes(language) > PdfALimits.MaxStringBytes)
+                return (elem, "Language", PdfLiteralString.UnicodeBytes(language));
+        }
+
+        return null;
+    }
+
+    // Every element once, a parent before its children and the children in their order.
+    private IEnumerable<PdfStructElem> InDocumentOrder()
+    {
+        var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<PdfStructElem>();
+        stack.Push(_documentRoot);
+        while (stack.Count > 0)
+        {
+            var elem = stack.Pop();
+            if (elem is null || !seen.Add(elem))
+                continue;
+            yield return elem;
 
             // Pushed last to first, so that the first child is read first.
             foreach (var child in elem.Children.Reverse())
                 stack.Push(child);
         }
-
-        return null;
     }
 
     // IsEmpty was removed with #120: its only two callers were the Save-time gates that decided
@@ -902,7 +933,7 @@ internal sealed class PdfStructureTree
             // /Alt — alternate text for Figure (and other elements that carry it).
             // Written as a UTF-16BE string with BOM per PDF §7.9.2.
             if (elem.AltText is not null)
-                d.Set(new PdfName("Alt"), PdfLiteralString.FromUnicode(elem.AltText));
+                d.Set(new PdfName("Alt"), PdfLiteralString.FromUnicodeWithin(elem.AltText, LimitsApply));
 
             // /Lang — per-element language override (BCP 47).
             var elemLang = elem.Language?.Trim();

@@ -227,7 +227,7 @@ public sealed class PdfLinkAnnotation
     /// producing a string that is representable in ASCII (and therefore in Latin-1).
     /// ASCII characters are passed through unchanged.
     /// </summary>
-    private static string PercentEncodeNonAscii(string uri)
+    internal static string PercentEncodeNonAscii(string uri)
     {
         var sb = new System.Text.StringBuilder(uri.Length);
         Span<byte> utf8 = stackalloc byte[4]; // max UTF-8 length of a single scalar value

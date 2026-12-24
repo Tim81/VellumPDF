@@ -16,6 +16,12 @@ public sealed partial class PdfDocument
 {
     private const string RealAllows = "no real number larger in magnitude than 3.403E+38";
 
+    private static readonly string StringAllows =
+        string.Create(CultureInfo.InvariantCulture, $"no string longer than {PdfALimits.MaxStringBytes} bytes");
+
+    // ISO 19005-2, 6.1.13. Settable so that a test reaches it without millions of objects.
+    internal int MaxIndirectObjects { get; set; } = 8_388_607;
+
     private static readonly string NameAllows =
         string.Create(CultureInfo.InvariantCulture, $"no name longer than {NameRules.MaxPdfABytes} bytes");
 
@@ -36,6 +42,7 @@ public sealed partial class PdfDocument
     private void RefuseLimits()
     {
         LastLinkCheckSteps = 0;
+        _structureTree.LimitsApply = PdfALimits.Applies(Conformance);
         if (!PdfALimits.Applies(Conformance))
             return;
 
@@ -75,6 +82,134 @@ public sealed partial class PdfDocument
             throw Refusal(
                 $"The {NameRules.Quote(figure.Element.StructType)} structure element{on} has a BoundingBox with {figure.Name} = {PdfALimits.Show(figure.Value)}.",
                 RealAllows, "Set a smaller BoundingBox", retry: null);
+        }
+
+        RefuseLongStrings();
+    }
+
+    // Every string the save writes from a value the caller gave and no earlier check bounds. A shown string is
+    // divided instead (PdfPage.ContentToSave), and a text string over the limit only in its UTF-16 form is written
+    // in one byte a character (PdfLiteralString.FromUnicodeWithin).
+    private void RefuseLongStrings()
+    {
+        foreach (var (name, value) in new[]
+        {
+            ("Title", Info.Title), ("Author", Info.Author), ("Subject", Info.Subject),
+            ("Keywords", Info.Keywords), ("Creator", Info.Creator), ("Producer", Info.Producer),
+        })
+        {
+            if (value is not null)
+            {
+                RefuseString(
+                    PdfLiteralString.BytesWithin(value), $"The document information {name}", $"Set a shorter Info.{name}", retry: null);
+            }
+        }
+
+        // ApplyLanguage writes UTF-16BE whatever the text is.
+        var language = Language?.Trim();
+        if (!string.IsNullOrEmpty(language))
+            RefuseString(PdfLiteralString.UnicodeBytes(language), "The document Language", "Set a shorter Language", retry: null);
+
+        RefuseString(
+            PdfLiteralString.TextStringBytes(_outputIntentIdentifier), "The output condition identifier",
+            "Pass a shorter identifier to SetOutputIntent", retry: null);
+        if (_outputIntentInfo is { } info)
+        {
+            RefuseString(
+                PdfLiteralString.TextStringBytes(info), "The output intent info",
+                "Pass a shorter info to SetOutputIntent", retry: null);
+        }
+
+        for (var i = 0; i < _outlineEntries.Count; i++)
+        {
+            if (_outlineEntries[i].Title is { } title)
+            {
+                RefuseString(
+                    PdfLiteralString.BytesWithin(title),
+                    string.Create(CultureInfo.InvariantCulture, $"The title of outline entry {i + 1}, '{NameRules.Quote(title)}',"),
+                    "Use a shorter title", EntryStays);
+            }
+        }
+
+        for (var i = 0; i < _pages.Count; i++)
+        {
+            if (!_pageAnnotations.TryGetValue(_pages[i], out var links))
+                continue;
+            for (var k = 0; k < links.Count; k++)
+            {
+                // A URI is written percent-encoded, so that is the form judged.
+                if (links[k]?.Uri is { } uri)
+                {
+                    RefuseString(
+                        Annotations.PdfLinkAnnotation.PercentEncodeNonAscii(uri).Length,
+                        string.Create(CultureInfo.InvariantCulture, $"The URI of link {k + 1} on page {i + 1}"),
+                        "Use a shorter URI", EntryStays);
+                }
+            }
+        }
+
+        foreach (var field in _formFields)
+        {
+            if (AcroFormBuilder.OverStringLimit(field) is { } over)
+            {
+                RefuseString(
+                    over.Bytes, $"The {over.What} of the form field '{NameRules.Quote(field.Name ?? "")}'",
+                    $"Use a shorter {over.What}", EntryStays);
+            }
+        }
+
+        if (Tagged && _structureTree.FirstLongString() is { } element)
+        {
+            var on = element.Element.Page is { } page && ReferenceEquals(page.Owner, this)
+                ? string.Create(CultureInfo.InvariantCulture, $" on page {_pages.IndexOf(page) + 1}")
+                : "";
+            RefuseString(
+                element.Bytes,
+                $"The {element.Name} of the {NameRules.Quote(element.Element.StructType)} structure element{on}",
+                $"Set a shorter {element.Name}", retry: null);
+        }
+    }
+
+    // The strings of a signature dictionary, which only PrepareForSigning writes.
+    private void RefuseSignatureStrings(SignaturePlaceholderOptions options)
+    {
+        if (!PdfALimits.Applies(Conformance))
+            return;
+        foreach (var (name, value) in new[]
+        {
+            ("SignerName", options.SignerName), ("Reason", options.Reason),
+            ("Location", options.Location), ("ContactInfo", options.ContactInfo),
+        })
+        {
+            if (!string.IsNullOrEmpty(value))
+            {
+                RefuseString(
+                    PdfLiteralString.TextStringBytes(value), $"The signature {name}", $"Pass a shorter {name}", retry: null);
+            }
+        }
+    }
+
+    private void RefuseString(long bytes, string what, string remedy, string? retry)
+    {
+        if (bytes > PdfALimits.MaxStringBytes)
+        {
+            throw Refusal(
+                string.Create(CultureInfo.InvariantCulture, $"{what} is {bytes} bytes as written."),
+                StringAllows, remedy, retry);
+        }
+    }
+
+    // Known only once the object graph is built, and before the header is written.
+    private void RefuseObjectCount(int objects)
+    {
+        if (PdfALimits.Applies(Conformance) && objects > MaxIndirectObjects)
+        {
+            throw PdfALimits.Refusal(
+                Conformance,
+                string.Create(CultureInfo.InvariantCulture, $"The document needs {objects} indirect objects."),
+                string.Create(CultureInfo.InvariantCulture, $"at most {MaxIndirectObjects} indirect objects"),
+                "Divide the pages over more than one document",
+                " Nothing was written. This document cannot be saved again, so build a new one for either change.");
         }
     }
 

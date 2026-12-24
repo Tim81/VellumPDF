@@ -168,6 +168,15 @@ public sealed partial class PdfDocument : IDisposable
     /// that validator. <b>Do not claim PDF/UA-1 without setting both.</b> A Kernel caller gets no
     /// report; version 3.0 will refuse such a save. The Layout package's <c>Document</c> reports
     /// both as diagnostics and refuses them under its strict mode.</para>
+    /// <para><b>Under a PDF/A-2 <see cref="Conformance"/> a string over 32,767 bytes is refused</b> with
+    /// <see cref="InvalidOperationException"/> (ISO 19005-2, 6.1.13): a document information entry, a language, an
+    /// output intent string, an outline title, a link's URI as percent-encoded, a form field's name, value, choice,
+    /// caption or export value, a structure element's <c>AltText</c> or <c>Language</c>, and a signature's name,
+    /// reason, location or contact. The bytes are those of the string as written, before escapes. A title, a
+    /// document information entry and an <c>AltText</c> of Latin text that is over the limit only as UTF-16 is
+    /// written one byte a character instead, and a shown string over the limit is written as several <c>Tj</c>
+    /// operators, so neither is refused. More than 8,388,607 indirect objects are refused too; the document
+    /// cannot be saved again after that refusal.</para>
     /// <para><b>A form field that is not tagged and described is refused under PDF/UA-1</b> at the save, as
     /// <see cref="Save(System.IO.Stream)"/> describes.</para>
     /// </remarks>
@@ -663,6 +672,20 @@ public sealed partial class PdfDocument : IDisposable
                     "handle");
             }
         }
+    }
+
+    // PDF header and binary comment (raw bytes >= 128, ISO 32000 7.5.2). PDF/A-2 is defined against PDF 1.7, so
+    // conformance documents declare %PDF-1.7 (veraPDF rule 6.1.2); other documents use the 2.0 baseline.
+    private void WriteHeader(PdfWriter writer)
+    {
+        writer.WriteAscii("%PDF-"u8);
+        if (Conformance == PdfConformance.None)
+            writer.WriteAscii("2.0"u8);
+        else
+            writer.WriteAscii("1.7"u8);
+        writer.WriteAscii("\n%"u8);
+        writer.WriteRaw([0xE2, 0xE3, 0xCF, 0xD3]);
+        writer.WriteAscii("\n"u8);
     }
 
     /// <summary>
@@ -1879,25 +1902,12 @@ public sealed partial class PdfDocument : IDisposable
 
         // Linearized path buffers everything internally; the shared writer/xref/header are
         // not used for the linearized branch but are still needed to build the object graph.
-        // Write the header to a throwaway stream so the build code (which checks writer.Position
-        // in CrossReferenceBuilder) works; the real header is written inside WriteLinearized.
+        // Its header goes to a throwaway stream; the real one is written inside WriteLinearized.
         var writer = Linearize
             ? new PdfWriter(new MemoryStream())
             : new PdfWriter(destination);
         var xref = new CrossReferenceBuilder();
         var registry = new PdfObjectRegistry();
-
-        // PDF header + binary comment (raw bytes >= 128, ISO 32000 7.5.2). PDF/A-2 is
-        // defined against PDF 1.7, so conformance documents declare %PDF-1.7 (veraPDF
-        // rule 6.1.2); other documents use the 2.0 baseline.
-        writer.WriteAscii("%PDF-"u8);
-        if (Conformance == PdfConformance.None)
-            writer.WriteAscii("2.0"u8);
-        else
-            writer.WriteAscii("1.7"u8);
-        writer.WriteAscii("\n%"u8);
-        writer.WriteRaw([0xE2, 0xE3, 0xCF, 0xD3]);
-        writer.WriteAscii("\n"u8);
 
         // ── Pre-allocate references for page-tree and catalog (forward refs) ──
 
@@ -1926,8 +1936,7 @@ public sealed partial class PdfDocument : IDisposable
         // ── Fill content stream values ─────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)
         {
-            var content = _pages[i].ContentBytes ?? [];
-            registry.SetValue(pageContentRefs[i], new PdfStream(content));
+            registry.SetValue(pageContentRefs[i], new PdfStream(_pages[i].ContentToSave(PdfALimits.Applies(Conformance))));
         }
 
         // ── Register image XObjects (deduplicated by image identity) ───────
@@ -2089,7 +2098,7 @@ public sealed partial class PdfDocument : IDisposable
         registry.SetValue(pageTreeRef, pageTree);
 
         // ── Fill info dict value ───────────────────────────────────────────
-        registry.SetValue(infoRef, Info.BuildDictionary());
+        registry.SetValue(infoRef, Info.BuildDictionary(PdfALimits.Applies(Conformance)));
 
         // ── Build XMP metadata stream ──────────────────────────────────────
         var ts = Timestamp ?? DateTimeOffset.UtcNow;
@@ -2145,6 +2154,11 @@ public sealed partial class PdfDocument : IDisposable
             AcroFormFollowsMetadata: false, outputIntentsRef, destsRoot, pageLabelsRoot));
 
         registry.SetValue(catalogRef, catalog);
+
+        // Object streams add the object stream and the cross-reference stream, linearization its parameter
+        // dictionary and hint stream.
+        RefuseObjectCount(registry.ObjectCount + (UseObjectStreams || Linearize ? 2 : 0));
+        WriteHeader(writer);
 
         if (UseObjectStreams)
         {
@@ -2442,6 +2456,7 @@ public sealed partial class PdfDocument : IDisposable
         RefuseUnresolvableStructure();
         RefuseUnwritableNames();
         RefuseLimits();
+        RefuseSignatureStrings(options);
         // A page index past the last page is refused below, as it was before this check existed.
         if (options.SignaturePage < _pages.Count)
             RefuseUntaggedOrUnnamedWidgets();
@@ -2453,16 +2468,6 @@ public sealed partial class PdfDocument : IDisposable
         var writer = new PdfWriter(destination);
         var xref = new CrossReferenceBuilder();
         var registry = new PdfObjectRegistry();
-
-        // PDF header — conformance documents declare %PDF-1.7 (veraPDF rule 6.1.2).
-        writer.WriteAscii("%PDF-"u8);
-        if (Conformance == PdfConformance.None)
-            writer.WriteAscii("2.0"u8);
-        else
-            writer.WriteAscii("1.7"u8);
-        writer.WriteAscii("\n%"u8);
-        writer.WriteRaw([0xE2, 0xE3, 0xCF, 0xD3]);
-        writer.WriteAscii("\n"u8);
 
         // ── Pre-allocate references ────────────────────────────────────────────
         var pageContentRefs = new PdfIndirectReference[_pages.Count];
@@ -2486,8 +2491,7 @@ public sealed partial class PdfDocument : IDisposable
         // ── Content streams ────────────────────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)
         {
-            var content = _pages[i].ContentBytes ?? [];
-            registry.SetValue(pageContentRefs[i], new PdfStream(content));
+            registry.SetValue(pageContentRefs[i], new PdfStream(_pages[i].ContentToSave(PdfALimits.Applies(Conformance))));
         }
 
         // ── Image XObjects ─────────────────────────────────────────────────────
@@ -2642,7 +2646,7 @@ public sealed partial class PdfDocument : IDisposable
         registry.SetValue(pageTreeRef, pageTree);
 
         // ── Info dict ─────────────────────────────────────────────────────────
-        registry.SetValue(infoRef, Info.BuildDictionary());
+        registry.SetValue(infoRef, Info.BuildDictionary(PdfALimits.Applies(Conformance)));
 
         // ── XMP metadata ──────────────────────────────────────────────────────
         var ts = Timestamp ?? DateTimeOffset.UtcNow;
@@ -2752,6 +2756,9 @@ public sealed partial class PdfDocument : IDisposable
             AcroFormFollowsMetadata: true, outputIntentsRef, destsRoot, pageLabelsRoot));
 
         registry.SetValue(catalogRef, catalog);
+
+        RefuseObjectCount(registry.ObjectCount);
+        WriteHeader(writer);
 
         // ── Write all objects ──────────────────────────────────────────────────
         registry.WriteAll(writer, xref);
@@ -3412,7 +3419,7 @@ public sealed partial class PdfDocument : IDisposable
         for (var i = 0; i < _outlineEntries.Count; i++)
         {
             var entry = _outlineEntries[i];
-            var title = PdfLiteralString.FromUnicode(entry.Title);
+            var title = PdfLiteralString.FromUnicodeWithin(entry.Title, PdfALimits.Applies(Conformance));
 
             // /Dest [pageRef /XYZ left top null]
             pageRefMap.TryGetValue(entry.DestPage, out var destPageRef);

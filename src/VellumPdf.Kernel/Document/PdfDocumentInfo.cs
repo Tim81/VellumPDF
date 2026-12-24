@@ -106,21 +106,21 @@ public sealed class PdfDocumentInfo
     /// </remarks>
     public string? Producer { get; set; }
 
-    internal PdfDictionary BuildDictionary()
+    internal PdfDictionary BuildDictionary(bool limitApplies = false)
     {
         var d = new PdfDictionary();
-        SetIfPresent(d, "Title", Title);
-        SetIfPresent(d, "Author", Author);
-        SetIfPresent(d, "Subject", Subject);
-        SetIfPresent(d, "Keywords", Keywords);
-        SetIfPresent(d, "Creator", Creator);
-        SetIfPresent(d, "Producer", Producer);
+        SetIfPresent(d, "Title", Title, limitApplies);
+        SetIfPresent(d, "Author", Author, limitApplies);
+        SetIfPresent(d, "Subject", Subject, limitApplies);
+        SetIfPresent(d, "Keywords", Keywords, limitApplies);
+        SetIfPresent(d, "Creator", Creator, limitApplies);
+        SetIfPresent(d, "Producer", Producer, limitApplies);
         return d;
     }
 
-    private static void SetIfPresent(PdfDictionary d, string key, string? value)
+    private static void SetIfPresent(PdfDictionary d, string key, string? value, bool limitApplies)
     {
         if (value is not null)
-            d.Set(new PdfName(key), PdfLiteralString.FromUnicode(value));
+            d.Set(new PdfName(key), PdfLiteralString.FromUnicodeWithin(value, limitApplies));
     }
 }

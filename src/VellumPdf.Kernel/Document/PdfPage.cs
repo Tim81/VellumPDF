@@ -94,6 +94,29 @@ public sealed class PdfPage
     /// </summary>
     internal Canvas.ContentLimits ContentLimits { get; private set; }
 
+    /// <summary>
+    /// The content bytes a save writes. Under a PDF/A claim each shown string over 32,767 bytes is written as
+    /// several <c>Tj</c> operators, which draw the same (ISO 19005-2, 6.1.13; ISO 32000-1, 9.4.3).
+    /// </summary>
+    internal byte[] ContentToSave(bool limitApplies)
+    {
+        var content = _contentBytes ?? [];
+        if (!limitApplies || ContentLimits.Splits is not { Count: > 0 } splits)
+            return content;
+
+        using var buffer = new MemoryStream(content.Length + (splits.Count * 7));
+        var written = 0;
+        foreach (var split in splits)
+        {
+            buffer.Write(content, written, split.Offset - written);
+            buffer.Write(split.Hex ? "> Tj\n<"u8 : ") Tj\n("u8);
+            written = split.Offset;
+        }
+
+        buffer.Write(content, written, content.Length - written);
+        return buffer.ToArray();
+    }
+
     /// <summary>The inline graphics states and shadings of this page, for a PDF/A save to
     /// judge.</summary>
     internal PdfDictionary ExtGStateResources => _extGStateResources;

@@ -204,6 +204,55 @@ internal static class AcroFormBuilder
         return (shown, TextSize(size, shown, w, h, TextInset));
     }
 
+    /// <summary>
+    /// The first string this field would write over the 32,767 bytes of ISO 19005-2, 6.1.13, with the words that
+    /// name it, or null. A field the builder refuses for another reason is left to the builder.
+    /// </summary>
+    internal static (string What, long Bytes)? OverStringLimit(PdfFormField field)
+    {
+        if (!double.IsFinite(field.Options.FontSize))
+            return null;
+
+        if (field is PdfFormField.RadioGroupField group)
+        {
+            foreach (var option in group.RadioOptions)
+            {
+                if (string.IsNullOrEmpty(option.ExportValue) || !IsFinite(option.Rect))
+                    return null;
+            }
+
+            return Long("name", field.Name)
+                ?? group.RadioOptions.Select(o => Long("export value", o.ExportValue)).FirstOrDefault(o => o is not null);
+        }
+
+        if (!IsFinite(field.Rect))
+            return null;
+
+        var drawn = field switch
+        {
+            PdfFormField.TextField t => t.Value,
+            PdfFormField.ChoiceField c => c.Selected ?? (c.ChoiceOptions.Count > 0 ? c.ChoiceOptions[0] : null),
+            PdfFormField.PushButtonField b => b.Caption,
+            _ => null,
+        };
+        if (drawn is not null && !IsDrawable(drawn))
+            return null;
+
+        return Long("name", field.Name) ?? field switch
+        {
+            PdfFormField.TextField t => Long("value", t.Value),
+            PdfFormField.ChoiceField c => Long("selected value", c.Selected)
+                ?? c.ChoiceOptions.Select(o => Long("choice", o)).FirstOrDefault(o => o is not null),
+            PdfFormField.PushButtonField b => Long("caption", b.Caption),
+            _ => null,
+        };
+
+        static (string, long)? Long(string what, string? value) =>
+            value is not null && PdfLiteralString.TextStringBytes(value) > PdfALimits.MaxStringBytes
+                ? (what, PdfLiteralString.TextStringBytes(value))
+                : null;
+    }
+
     private static bool IsDrawable(string value)
     {
         try

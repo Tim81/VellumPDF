@@ -68,25 +68,48 @@ public sealed class PdfLiteralString : PdfObject
     /// </remarks>
     internal static PdfLiteralString FromTextString(string value)
     {
+        return IsOneByte(value)
+            ? new PdfLiteralString(System.Text.Encoding.Latin1.GetBytes(value))
+            : Utf16WithMark(value);
+    }
+
+    // Whether FromTextString writes one byte per character.
+    private static bool IsOneByte(string value)
+    {
         foreach (var c in value)
         {
             var sameInBoth = c is (char)0x09 or (char)0x0A or (char)0x0D
                 or (>= (char)0x20 and <= (char)0x7E)
                 or (>= (char)0xA1 and <= (char)0xFF and not (char)0xAD);
             if (!sameInBoth)
-                return Utf16WithMark(value);
+                return false;
         }
 
         // 0xFE 0xFF (thorn, ydieresis) is the UTF-16BE mark and 0xEF 0xBB 0xBF (idieresis,
         // guillemotright, questiondown) the UTF-8 one: a reader would take either for the mark.
         if (value.Length >= 2 && value[0] == (char)0xFE && value[1] == (char)0xFF)
-            return Utf16WithMark(value);
-        if (value.Length >= 3 && value[0] == (char)0xEF && value[1] == (char)0xBB
-            && value[2] == (char)0xBF)
-            return Utf16WithMark(value);
-
-        return new PdfLiteralString(System.Text.Encoding.Latin1.GetBytes(value));
+            return false;
+        return !(value.Length >= 3 && value[0] == (char)0xEF && value[1] == (char)0xBB
+            && value[2] == (char)0xBF);
     }
+
+    /// <summary>The bytes of the string <see cref="FromTextString"/> makes.</summary>
+    internal static long TextStringBytes(string value) => IsOneByte(value) ? value.Length : UnicodeBytes(value);
+
+    /// <summary>The bytes of the string <see cref="FromUnicode"/> makes.</summary>
+    internal static long UnicodeBytes(string value) => 2 + (2L * value.Length);
+
+    /// <summary>
+    /// The string <see cref="FromUnicode"/> makes, except where <paramref name="limitApplies"/> and that form is over
+    /// the 32,767 bytes of ISO 19005-2, 6.1.13: then the form of <see cref="FromTextString"/>, which holds the same
+    /// text and can be half as long (#666).
+    /// </summary>
+    internal static PdfLiteralString FromUnicodeWithin(string value, bool limitApplies) =>
+        limitApplies && UnicodeBytes(value) > PdfALimits.MaxStringBytes ? FromTextString(value) : FromUnicode(value);
+
+    /// <summary>The bytes of the string <see cref="FromUnicodeWithin"/> makes under a claim.</summary>
+    internal static long BytesWithin(string value) =>
+        UnicodeBytes(value) > PdfALimits.MaxStringBytes ? TextStringBytes(value) : UnicodeBytes(value);
 
     /// <summary>
     /// The plain bytes when every character is U+0020 to U+007E, otherwise UTF-16BE with a byte order mark: the form
