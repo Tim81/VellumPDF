@@ -21,11 +21,12 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other five are not gated. D4's correction moves toward the
+per-rule comparison in #419. The others are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
+D10 is a disagreement on edited files that no corpus fixture holds.
 
 ---
 
@@ -221,6 +222,24 @@ profile of veraPDF 1.30.4 has no such check and passes the file.
 Checkable: the veraPDF side, yes, with
 `Validate_UnsignedRevocationInfo_IsReportedWhereVeraPdfPassesTheFile`. The clause was read in the
 standard on 2026-12-22 and is not held, so the clause side is a reading, not a quotation.
+
+---
+
+## D10 — Empty strings and the natural language
+
+- Rules: `UaNaturalLanguageRule`, `UaOutlineLangRule`
+- Clauses: ISO 14289-1:2014, 7.2; ISO 32000-1:2008, 14.9.2.2
+- Status: not gated · no corpus fixture holds either file
+
+An annotation with an empty `Contents` holds no text, and 7.2 asks for the natural language of
+text. veraPDF 1.30.4 asks for a language of such an annotation when the catalog has no `Lang`
+(7.2-24). This library does not.
+
+An empty language identifier says that the language is unknown (14.9.2.2). veraPDF 1.30.4 takes a
+catalog `Lang` that is an empty string as a declared language and reports neither 7.2-24 nor
+7.2-33. This library reports both.
+
+Checkable: yes, both sides, with `UaEmptyTextTests`. The clauses are in the held copies.
 
 ---
 

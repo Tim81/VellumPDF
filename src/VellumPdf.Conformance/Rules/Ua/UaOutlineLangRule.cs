@@ -26,6 +26,10 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// These rules can only fire in a document that already fails 7.2-lang. When the catalog carries a
 /// non-empty <c>/Lang</c>, this rule emits nothing and returns immediately.</para>
 ///
+/// <para><strong>An empty catalog <c>/Lang</c> does not end this rule.</strong> ISO 32000-1,
+/// 14.9.2.2 reads the empty string as an unknown language. veraPDF 1.30.4 takes the entry as a
+/// language and reports no 7.2-33.</para>
+///
 /// <para><strong>Clause semantics confirmed by veraPDF 1.30.2 probing:</strong></para>
 /// <list type="bullet">
 ///   <item>7.2-2: fires only when the catalog has an <c>/Outlines</c> dict with at least one
