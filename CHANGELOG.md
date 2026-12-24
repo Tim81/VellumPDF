@@ -665,6 +665,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
+- **A PDF/UA-1 claim now reports a table that is not a regular grid (#900).**
+  `LayoutDiagnosticCode.IrregularTable` (303) names a `TableElement` page whose `Table` element
+  veraPDF 1.30.4 refuses under its rule 7.2-15, 7.2-42 or 7.2-43: a cell that overlaps another, or
+  rows that fill different numbers of columns, including where a page break inside the `RowSpan` of
+  a header cell leaves a row on the later page with fewer filled columns (#877). The message names the row and the rule and says what to change. The text of
+  ISO 14289-1 has no rule for this, so the item is a warning with no `Clause`, `StrictDiagnostics`
+  saves the file, and the bytes are unchanged. A table gets one item per page with a fault, naming
+  one fault. A structure tree you build yourself is not checked.
 - **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
   no column (#487).** The XML documentation of the code states the rule under which a row loses no
   cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
@@ -1600,6 +1608,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A program that reads `/V` without `/Opt` now gets the position, and `/Opt` holds the export
   values (ISO 32000-2, 12.7.5.2.3). If
   the selected value has left the list by the save, such a group is written with no button on.
+
+- **A PDF/A-2 save refuses a real, a page size, a `q` nesting depth or a resource name over a limit
+  (#666).** ISO 19005-2, 6.1.13 limits them, and a file over a limit does not comply with its claim.
+  Under `PdfA2b`, `PdfA2u` and `PdfA2a` the save now throws `InvalidOperationException`, before it
+  writes anything, for:
+  - a number of magnitude above 3.403 × 10^38 that a `PdfCanvas` writes (operands, gradients,
+    opacity) or that a page, link, outline entry, form field or `PdfStructElem.BoundingBox` holds;
+  - a page width or height under 3 or over 14,400 units (`PdfDocument.AddPage`, `Document.PageSize`);
+  - `q` nested more than 28 deep on a canvas;
+  - a resource name over 127 bytes that a canvas writes in content, or a font name given to
+    `SetFont`, which stays on the page when the page is drawn again.
+
+  Numbers are judged as written. The message names the input, the value, the limit, the claim and
+  what to do. Layout checks `PageSize` before it lays out, so that `Document` can be corrected and
+  saved. With no claim and under PDF/UA-1 nothing changes. Content bytes set directly on a page are
+  not read. String lengths and the number of objects are the rest of #666. The save's earlier refusals
+  of a long name, a long property-list string and an artifact's `BBox` now name the claim and what to
+  do, and the page where the value is on one. Their exception types and `ParamName` are unchanged.
+  **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.**
 
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
   `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
@@ -2883,9 +2910,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   dictionary still cost what they hold. Values, `null` answers, exception types, messages and
   diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
 
-  A document in which nothing fails to parse is read once, as before. After a failure, a value that
-  does parse is read twice. A refusal is still one exception for each failing value, and the time to
-  reach it still grows with how far into the value the fault lies.
+  No parser is set to check a value before building it until a parse in the document has failed.
+  After a failure, a value that does parse is read twice. Each refusal still reaches the caller as
+  an exception, and the time to reach it still grows with how far into the value the fault lies.
+- **Object-stream members written with nothing between them are read as separate values (#846).**
+  ISO 32000-2, 7.5.7 allows it: NOTE 7 says that earlier editions were wrong to require white
+  space. The reader read on from a member's offset, so `1`, `2` and `3` written as `123` gave 123,
+  23 and 3 with no error, and `null` directly before `true` was refused. A member that runs past
+  the next member's offset, or fails, is now read from its own bytes if the whole stream bears the
+  offsets out: they are strictly increasing and inside the stream, and the bytes of every member
+  hold exactly one object. A stream that does not pass reads as before, and one whose members are
+  separated is not checked. Where the offsets split what used to be read as one number or one name,
+  as in `12345` or `/F1` with members at 0 and 2, the first member is now 12 or `/F`.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,
