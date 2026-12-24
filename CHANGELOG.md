@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A running band's rule can stand off the page's content (#1040).** `BandRule.EdgeGap` is the
+  distance in points between the line and the band edge that the rule's position names: a header's
+  `Below` line moves up into the band, a footer's `Above` line moves down. On a zoned band an
+  automatic height grows by the gap: a header then starts the page's content that much lower and a
+  footer ends it that much higher, so a page holds less and the page count can change. Where
+  page-label ranges have bands, the tallest of the document's and the ranges' bands sets the room. A set `Height` keeps the content
+  where it is and takes the gap from the band, and the save refuses one that cannot hold the text,
+  the line, its 1 point clearance and the gap. A string band moves the line alone. The default, 0,
+  keeps every byte.
+
 - **A form takes an embedded font (#671).** `PdfDocument.SetFormFont(byte[])` sets the TrueType
   font that draws text field values, choice field options and push button captions. The program is
   written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is
@@ -1222,6 +1232,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   about 50,000 pages, the most one element may take, can then need more than that and is refused:
   `Save` throws `InvalidOperationException`, and that `Document` cannot be saved again. 2.3.3 saved
   it. Build the document again with that element split into two.
+
+- **A table of contents line stays on the page of a deeper line after it (#1041).** A page no longer
+  ends between a chapter's line and the first section under it, where an empty page holds them: the
+  lines of such a group start the next page together. The table's first run is not kept, so this
+  rule never takes the lines away from a heading above the table; set `KeepWithNext` on that
+  heading to keep the first line with it. To start those lines on a new page, set `BreakBefore` on
+  the heading, or on the table when nothing stands above it. This changes against 2.4.0-preview.1:
+  a list whose page ended inside a later group now ends it earlier, which can add a page and change
+  the page labels. A list can now settle differently. No stable release has `TableOfContents`.
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as
@@ -1464,6 +1483,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   range's header or footer is drawn, names that range (#613).** It said "Header band" or "Footer
   band", also in a document with no band of its own. A band that two ranges hold is named after the
   first.
+
+- **A structure element under two parents is refused with a message that says so (#613, items 11 and 24).** A tagged
+  document whose tree holds one `PdfStructElem` under two parents, or twice under one, failed with `Object N was
+  reserved but never assigned a value`, or with a message about a duplicate MCID. `Save`, `SaveAsync` and
+  `PrepareForSigning` now throw `InvalidOperationException` before anything is written, naming the element's type
+  and its `AltText` where set (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323, `/P`), and the
+  document is unchanged. A tree that also holds a null child or a cycle, with no marked content or reference on or below
+  the shared element, keeps the exception and message of that fault, now also raised before anything is written, so the
+  document stays usable. So does a tree with a cycle and no element under two parents. No document that saved before is refused, and no bytes change.
 
 - **A little-endian 16-bit TIFF with Predictor 2 decodes to its sample values (#613, item 14).**
   The running sum was taken with the two bytes of each sample in the wrong order, so a carry from
@@ -2630,14 +2658,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each element's `/Pg` and check its types no longer recurse, so the depth of the tree is not limited
   by `Save`, `SaveAsync` or `PrepareForSigning`. Where each element has one parent, the walks take
   time and memory in proportion to the number of elements; `Linearize` takes longer than that on a
-  very large tree, because the linearization planner searches a list once for each object. An
-  element added under two parents is walked once per path, so the time can grow exponentially with
-  the depth before `Save` refuses the tree with `InvalidOperationException`.
+  very large tree, because the linearization planner searches a list once for each object.
   The page of a grouping element is now found in one pass over the tree rather than by walking the
   subtree of every element, which made a chain's cost grow with the square of its depth. A
-  duplicate MCID, an MCID above the supported maximum, a non-standard type and a shared element
-  without an MCID are refused with the same exception and message as on 2.3.3, the cycle and
-  null-child refusals stay as #521 introduced them, and a tree that saved before saves to the same
+  duplicate MCID, an MCID above the supported maximum and a non-standard type are refused with the
+  same exception and message as on 2.3.3, a shared element has a new message (#613, above), the cycle
+  and null-child refusals stay as #521 introduced them, and a tree that saved before saves to the same
   bytes. **Attention**: a tree deeper than the stack allowed ended the
   process on 2.3.3 and now saves; the file is valid, but a reader that walks the structure tree
   recursively can fail on it, so do not build a tree deeper than your readers can walk (ISO 32000-2

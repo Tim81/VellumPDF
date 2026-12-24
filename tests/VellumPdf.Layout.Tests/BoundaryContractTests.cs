@@ -151,6 +151,20 @@ public sealed class BoundaryContractTests
     /// it: the root keeps the page its caller set, and the save writes it. Round 21 found the
     /// sentence claiming both.
     /// </summary>
+    /// <summary>A null root is accepted at the call and raised by the save of a tagged document.</summary>
+    [Fact]
+    public void RegisterStructElemTree_ofANullRoot_isRefusedByTheSave_withArgumentNullException()
+    {
+        using var pdf = new PdfDocument { Tagged = true };
+        var page = pdf.AddPage();
+        var ctx = Context(pdf, page, new RendererContext(page, pdf));
+
+        ctx.RegisterStructElemTree(null!);
+
+        var ex = Assert.Throws<ArgumentNullException>(() => pdf.Save(new MemoryStream()));
+        Assert.Equal("child", ex.ParamName);
+    }
+
     [Theory]
     [InlineData(false, false)] // RegisterStructElem: page erased, no /Pg
     [InlineData(true, true)] // RegisterStructElemTree: page kept, /Pg written
