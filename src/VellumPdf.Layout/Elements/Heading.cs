@@ -333,7 +333,8 @@ public sealed class Heading
     /// Optional per-element language override, a language tag such as <c>"en-US"</c>. A file with no
     /// conformance claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a
     /// PDF/A-2 or PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
-    /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
+    /// When set and the document is tagged, written as <c>/Lang</c> on the struct element, and on
+    /// the struct element of each <see cref="TableOfContents"/> line that lists the heading.
     /// </summary>
     /// <remarks>
     /// The string is trimmed and written as given, so a value that is not a language tag reaches the

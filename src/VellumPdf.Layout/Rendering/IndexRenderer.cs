@@ -17,9 +17,11 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
 {
     // One row of the printed index: the term, the anchors it is found at, and what the last
     // resolve gave it. The pages are the labels printed, each with the anchor it links to.
-    private sealed class Row(string term, IReadOnlyList<string> anchors)
+    private sealed class Row(string term, IReadOnlyList<string> anchors, string? language)
     {
         internal string Term { get; } = term;
+
+        internal string? Language { get; } = language;
 
         internal IReadOnlyList<string> Anchors { get; } = anchors;
 
@@ -69,7 +71,7 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
         var comparer = _element.TermComparer ?? StringComparer.Ordinal;
         _rows = _element.Entries
             .OrderBy(entry => entry.Term, comparer)
-            .Select(entry => new Row(entry.Term, entry.Anchors))
+            .Select(entry => new Row(entry.Term, entry.Anchors, entry.Language))
             .ToArray();
         _entries = new ParagraphRenderer[_rows.Length];
         Resolve(PaginationPlan.Placeholder);
@@ -103,7 +105,7 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
             {
                 row.Pages = pages;
                 row.Paragraph = BuildLine(row);
-                _entries[i] = new ParagraphRenderer(row.Paragraph);
+                _entries[i] = new ParagraphRenderer(row.Paragraph) { ElementLanguage = row.Language };
                 _lastTerm = row.Term;
                 _lastText = string.Join(", ", pages.Select(p => p.Label));
                 changed = true;
