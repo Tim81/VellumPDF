@@ -253,7 +253,8 @@ public static class ConformanceCatalog
             "The values of the codes that page content or a normal annotation appearance shows are " +
             "judged, not every value in the CMap. The codes of a predefined CMap other than Identity, " +
             "and text in form XObjects, Type 3 procedures and rollover and down appearances, are not " +
-            "read (#450).",
+            "read (#450). A value is read from an entry of the code's own length, so a simple font " +
+            "whose CMap writes two-byte codes is not judged.",
         ["6.2.11.8-1"] =
             "A .notdef glyph shown inside a form XObject passes here and fails veraPDF. A /Differences " +
             "entry that maps a shown code to .notdef in a simple font passes here (#418).",
@@ -737,7 +738,8 @@ public static class ConformanceCatalog
             "ZapfDingbats with no font descriptor: a visible " +
             "non-embedded CIDFontType2 with no /ToUnicode passes here and fails veraPDF. A " +
             "simple font with a glyph name outside the Adobe Glyph List and no /ToUnicode, shown " +
-            "inside a form XObject, passes here and fails veraPDF too (#428).",
+            "inside a form XObject, passes here and fails veraPDF too (#428). A code with no entry passes " +
+            "where the /ToUnicode CMap is not read in full or is based on another.",
         ["7.21.7-2"] =
             "Only Identity CIDFontType2 fonts in page content and normal annotation appearances " +
             "are examined: a simple font whose /ToUnicode maps the shown code to U+0000 passes here and fails " +

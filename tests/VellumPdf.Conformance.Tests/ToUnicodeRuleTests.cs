@@ -188,10 +188,66 @@ public sealed class ToUnicodeRuleTests
     [Theory]
     [InlineData("beginbfrange <0001> <0003> <0041> endbfrange beginbfchar <0002> <0000> endbfchar", 0x0000)]
     [InlineData("beginbfchar <0002> <0000> endbfchar beginbfrange <0001> <0003> <0041> endbfrange", null)]
-    [InlineData("beginbfrange <0001> <0003> <0000> endbfrange beginbfchar <0001> <0041> endbfchar", null)]
     [InlineData("beginbfchar <0002> <0041> <0002> <FEFF> endbfchar", 0xFEFF)]
     public void TheLaterEntryOfACodeHolds(string cmap, int? value)
         => Assert.Equal(value, Value(cmap, 0x0002));
+
+    [Fact]
+    public void ALaterSingleCodeHoldsOverTheStartOfARange()
+        => Assert.Null(Value(
+            "beginbfrange <0001> <0003> <0000> endbfrange beginbfchar <0001> <0041> endbfchar", 0x0001));
+
+    // A section with no end operator leaves the keyword after it to be read.
+    [Fact]
+    public void ASectionWithoutItsEndLeavesTheNextOne()
+    {
+        var map = ToUnicodeMap.Parse(
+            "beginbfchar <42> <0042> beginbfrange <41> <41> <0041> endbfrange"u8.ToArray());
+
+        Assert.True(map.Maps(ToUnicodeMap.Key(1, 0x41)));
+        Assert.False(map.ReadInFull);
+    }
+
+    [Fact]
+    public void NoEntryAfterAMalformedOneInItsSectionIsRead()
+        => Assert.False(ToUnicodeMap.Parse("beginbfchar <42> 65 <41> <0041> endbfchar"u8.ToArray())
+            .Maps(ToUnicodeMap.Key(1, 0x41)));
+
+    [Theory]
+    [InlineData("((((((((\nbeginbfchar <0001> <FEFF> endbfchar")]
+    [InlineData("((((((((\nbeginbfrange <0001> <0001> <FEFF> endbfrange")]
+    public void ASectionAfterUnreadableTextIsStillRead(string cmap)
+        => Assert.Equal(0xFEFF, Value(cmap, 0x0001));
+
+    // A comment before an entry, and a destination of three units, under PDF/UA-1.
+    [Theory]
+    [InlineData("beginbfchar % 1\n <0001> <FEFF> endbfchar")]
+    [InlineData("beginbfchar <0001> <00660066FEFF> endbfchar")]
+    public void PdfUaReadsTheValueAsPdfADoes(string cmap)
+    {
+        var file = new HandFile();
+        var font = Mapped(file, cmap);
+        file.PageShowingWith($"<< /Font << /F {font} 0 R >> >>", "BT /F 12 Tf <0001> Tj ET");
+
+        Assert.Single(
+            Found.Found(file.ToBytes(), PdfConformance.PdfUA1), a => a.RuleId == "ISO14289-1:7.21.7-2");
+    }
+
+    // The codes 41 and 0x8141 are split by their ranges.
+    [Fact]
+    public void AnEmbeddedCMapWithCodesOfTwoLengthsIsSplit()
+    {
+        var file = new HandFile();
+        var encoding = ToUnicode(file, "2 begincodespacerange <00> <80> <8140> <9FFC> endcodespacerange");
+        var cidFont = file.Add("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X >>");
+        var map = ToUnicode(file, "beginbfchar <41> <0041> <8141> <0042> endbfchar");
+        var font = file.Add(
+            $"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding {encoding} 0 R "
+            + $"/DescendantFonts [{cidFont} 0 R] /ToUnicode {map} 0 R >>");
+        file.PageShowingWith($"<< /Font << /F {font} 0 R >> >>", "BT /F 12 Tf <418141> Tj ET");
+
+        Assert.Empty(Of(file, PdfConformance.PdfA2U));
+    }
 
     [Fact]
     public void ACodeIsToldByItsLengthAndItsValue()

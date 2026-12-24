@@ -53,7 +53,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///   damaged, is skipped.</item>
 ///   <item>A used code whose encoding leaves the glyph-name slot undefined (null) or maps it to
 ///   <c>.notdef</c> is skipped (no confident glyph name → cannot positively conclude "no Unicode").</item>
-///   <item>On any decode/parse failure the code is skipped (no finding).</item>
+///   <item>On a decode failure the code is skipped (no finding). A code without an entry is skipped
+///   too where the <c>/ToUnicode</c> CMap is not read in full or is based on another.</item>
 /// </list>
 /// Fires at most once per document.
 /// </para>
@@ -242,10 +243,10 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
         // True only when we have a confident glyph name for the code that is NOT AGL-resolvable — the
         // only situation in which "no Unicode value" can be positively concluded. When the code has no
         // glyph name (null slot) or maps to .notdef we cannot conclude a violation (FP-safe skip).
-        // A map based on another may hold the code there.
+        // A map that is not read in full, one based on another included, may hold the code.
         public bool CanConcludeMissing(int code)
         {
-            if (_toUnicodeMap is { BasedOnAnother: true })
+            if (_toUnicodeMap is { ReadInFull: false })
                 return false;
 
             var glyphName = code >= 0 && code < _glyphNames.Length ? _glyphNames[code] : null;

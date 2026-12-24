@@ -22,8 +22,9 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <para><b>Not judged:</b> a Type 1 font without <c>/Encoding</c> (its built-in names are not read,
 /// ZapfDingbats without a descriptor excepted), a TrueType font without descriptor flags, a code
 /// with no glyph name or <c>.notdef</c>, the codes of a predefined CMap other than Identity, a
-/// <c>/ToUnicode</c> CMap that is not read in full, and text in form XObjects, Type 3 glyph
-/// procedures, and rollover and down appearances (#450).</para>
+/// <c>/ToUnicode</c> CMap that is not read in full or is based on another, the codes of an embedded
+/// CMap that is based on another, declares no codespace range or declares more than 256, and text in
+/// form XObjects, Type 3 glyph procedures, and rollover and down appearances (#450).</para>
 /// <para>ISO 19005-2 is not held: the rule follows the notes of a reading of the clause.</para>
 /// </remarks>
 internal sealed class ToUnicodeRule : IConformanceRule

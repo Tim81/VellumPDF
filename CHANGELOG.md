@@ -1397,7 +1397,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   code mapped after a comment in the CMap now counts as mapped, and neither check reports a missing
   code where the CMap is based on another (`/UseCMap` or `usecmap`). Both entries here judge the
   codes that page content and normal annotation appearances show. Form XObjects, Type 3 procedures,
-  rollover and down appearances and predefined CMaps other than Identity are not read.
+  rollover and down appearances and predefined CMaps other than Identity are not read, and a CMap
+  that cannot be read in full is not judged for missing codes. For a string with a code outside every
+  codespace range, the CID limit check (6.1.13-10) and the glyph checks can answer differently: the
+  bytes passed over are those ISO 32000-1, 9.7.6.3 gives.
 
 - **ToUnicode values are checked under PDF/A-2u and 2a (#969).** A shown code whose `/ToUnicode`
   value holds U+0000, U+FEFF or U+FFFE is now reported (ISO 19005-2, 6.2.11.7.2), as PDF/UA-1
@@ -3425,9 +3428,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `6.2.4.4-2`) and two PDF/UA-1 font tests, `7.21.4.1-2` and `7.21.5-1`, that veraPDF does not
     fail inside a form either. `6.2.10-2`, which no rule checks (`BlendModeRule` checks the blend
     mode, not the page group colour space), and `6.2.11.7.3-1`, which no rule implements, are now
-    `Deferred`. `ConformanceCatalog.Coverage` therefore reports 78.0%, 77.9% and 78.0% for
-    PDF/A-2b, 2u and 2a (99.3% at each level before) and 87.7% for PDF/UA-1 (99.5% before), each
-    computed from `Coverage(...).Percent` on the built assembly. The denominator leaves out the
+    `Deferred`. `ConformanceCatalog.Coverage` therefore reports 78.0%, 77.6% and 77.6% for
+    PDF/A-2b, 2u and 2a (99.3% at each level before) and 87.7% for PDF/UA-1 (99.5% before), the
+    2u and 2a figures recounted from the catalogue after #969. The denominator leaves out the
     one PDF/A-2 check marked `OutOfScope` (`6.8-5`); PDF/UA-1 has none. The READMEs' "veraPDF
     parity is about 99%" is replaced by those figures, with a statement of what they measure:
     which veraPDF checks a rule covers, not agreement with the standards' text.

@@ -11,8 +11,11 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <c>bfrange</c> entries. A range is kept as a range, and where entries overlap the later one holds.
 /// A code is told by its length in bytes and its value (<see cref="Key"/>).
 /// </summary>
+/// <remarks>A map is read up to 1,048,576 entries, and one with more is not read in full.</remarks>
 internal sealed class ToUnicodeMap
 {
+    private const int MaxEntries = 1 << 20;
+
     // Not overlapping, in the order of their first codes.
     private readonly List<(long Low, long High, Entry Entry)> _segments;
 
@@ -67,17 +70,16 @@ internal sealed class ToUnicodeMap
     {
         if (Find(key) is not { } entry)
             return null;
-        var offset = key - entry.Low;
-        if (offset > 0 && entry.Units.Length > 1 && char.IsHighSurrogate(entry.Units[^2])
-            && entry.Units[^1] + offset is not (>= 0xDC00 and <= 0xDFFF))
+        var (units, offset) = (entry.Value, key - entry.Low);
+        if (offset > 0 && units.AfterHighSurrogate && units.Last + offset is not (>= 0xDC00 and <= 0xDFFF))
             return null;
-        if (entry.Forbidden is { } fixedUnit)
+        if (units.Forbidden is { } fixedUnit)
             return fixedUnit;
-        if (entry.Units.Length == 0)
+        if (units.Last < 0)
             return null;
 
         // In a range, the last unit counts up from the first code.
-        var last = entry.Units[^1] + offset;
+        var last = units.Last + offset;
         return last <= int.MaxValue && ToUnicodeValues.IsForbidden((int)last) ? (int)last : null;
     }
 
@@ -92,7 +94,7 @@ internal sealed class ToUnicodeMap
         var readInFull = true;
         var basedOnAnother = hasUseCMap;
         var tokens = new Tokens(bytes);
-        while (tokens.Next() is { Kind: not TokenKind.EndOfInput } token)
+        while (entries.Count < MaxEntries && tokens.Next() is { Kind: not TokenKind.EndOfInput } token)
         {
             if (token.Kind != TokenKind.Keyword)
                 continue;
@@ -105,41 +107,45 @@ internal sealed class ToUnicodeMap
                 basedOnAnother = true;
         }
 
-        return new ToUnicodeMap(Flatten(entries), readInFull && !tokens.Skipped, basedOnAnother);
+        readInFull &= !tokens.Skipped && entries.Count < MaxEntries;
+        return new ToUnicodeMap(Flatten(entries), readInFull, basedOnAnother);
     }
 
     private static bool Is(Token token, ReadOnlySpan<byte> keyword) => token.Raw.Span.SequenceEqual(keyword);
 
+    // True where the section ends with its end operator. Another keyword is handed back.
     private static bool ReadChars(Tokens tokens, List<Entry> entries)
     {
-        while (true)
+        while (entries.Count < MaxEntries)
         {
             var source = tokens.Next();
             if (source.Kind == TokenKind.Keyword)
-                return Is(source, "endbfchar"u8);
+                return Ends(tokens, source, "endbfchar"u8);
             if (source.Kind != TokenKind.HexString || !TryReadCode(source, out var code, out var length))
                 return false;
 
             var destination = tokens.Next();
             if (destination.Kind is not (TokenKind.HexString or TokenKind.Name))
-                return false;
+                return HandBack(tokens, destination);
             var key = Key(length, code);
-            entries.Add(new Entry(key, key, Units(destination)));
+            entries.Add(new Entry(key, key, Read(destination)));
         }
+
+        return false;
     }
 
     private static bool ReadRanges(Tokens tokens, List<Entry> entries)
     {
-        while (true)
+        while (entries.Count < MaxEntries)
         {
             var first = tokens.Next();
             if (first.Kind == TokenKind.Keyword)
-                return Is(first, "endbfrange"u8);
+                return Ends(tokens, first, "endbfrange"u8);
             if (first.Kind != TokenKind.HexString || !TryReadCode(first, out var low, out var length))
                 return false;
             var second = tokens.Next();
             if (second.Kind != TokenKind.HexString || !TryReadCode(second, out var high, out _))
-                return false;
+                return HandBack(tokens, second);
 
             // Both ends take the length of the first.
             var (from, to) = (Key(length, low), Key(length, high));
@@ -147,23 +153,40 @@ internal sealed class ToUnicodeMap
             if (destination.Kind == TokenKind.HexString)
             {
                 if (from <= to)
-                    entries.Add(new Entry(from, to, Units(destination)));
+                    entries.Add(new Entry(from, to, Read(destination)));
                 continue;
             }
 
             if (destination.Kind != TokenKind.ArrayBegin)
-                return false;
-            for (var code = from; ; code++)
+                return HandBack(tokens, destination);
+            for (var code = from; entries.Count < MaxEntries; code++)
             {
                 var item = tokens.Next();
                 if (item.Kind == TokenKind.ArrayEnd)
                     break;
                 if (item.Kind is not (TokenKind.HexString or TokenKind.Name))
-                    return false;
+                    return HandBack(tokens, item);
                 if (code <= to)
-                    entries.Add(new Entry(code, code, Units(item)));
+                    entries.Add(new Entry(code, code, Read(item)));
             }
         }
+
+        return false;
+    }
+
+    private static bool Ends(Tokens tokens, Token keyword, ReadOnlySpan<byte> end)
+    {
+        if (Is(keyword, end))
+            return true;
+        tokens.HandBack(keyword);
+        return false;
+    }
+
+    private static bool HandBack(Tokens tokens, Token token)
+    {
+        if (token.Kind == TokenKind.Keyword)
+            tokens.HandBack(token);
+        return false;
     }
 
     // A source code of one to four bytes.
@@ -186,26 +209,37 @@ internal sealed class ToUnicodeMap
         return digits >= 2 && digits % 2 == 0;
     }
 
-    // The UTF-16 code units of a destination. A glyph name, and a string that is no whole number of
-    // units, give none: the code is mapped, and no value is read.
-    private static char[] Units(Token token)
+    // What is asked of the UTF-16 code units of a destination. A glyph name, and a string that is no
+    // whole number of units, give none: the code is mapped, and no value is read.
+    private static Value Read(Token token)
     {
         if (token.Kind != TokenKind.HexString)
-            return [];
+            return Value.None;
 
-        var units = new List<char>();
-        int unit = 0, digits = 0;
+        int unit = 0, digits = 0, last = -1;
+        int? forbidden = null;
+        var afterHigh = false;
         foreach (var b in token.Raw.Span)
         {
             var value = HexValue(b);
             if (value < 0)
                 continue;
             unit = ((unit << 4) | value) & 0xFFFF;
-            if (++digits % 4 == 0)
-                units.Add((char)unit);
+            if (++digits % 4 != 0)
+                continue;
+
+            // The unit before this one is now known not to be the last.
+            if (last >= 0)
+            {
+                if (forbidden is null && ToUnicodeValues.IsForbidden(last))
+                    forbidden = last;
+                afterHigh = char.IsHighSurrogate((char)last);
+            }
+
+            last = unit;
         }
 
-        return digits % 4 == 0 ? [.. units] : [];
+        return digits % 4 == 0 ? new Value(forbidden, last, afterHigh) : Value.None;
     }
 
     private static int HexValue(byte b) => b switch
@@ -268,56 +302,123 @@ internal sealed class ToUnicodeMap
     }
 
     // The tokens of a CMap. Where the lexer throws, reading goes on one byte further.
-    private sealed class Tokens(byte[] bytes)
+    private sealed class Tokens
     {
-        private PdfLexer _lexer = new(bytes, contentStreamMode: true);
+        private readonly byte[] _bytes;
+        private PdfLexer _lexer = null!;
         private int _start; // where the data of the lexer begins
+        private int _end; // and where it ends
         private long _passed;
+        private bool _bySections;
+        private Token? _held;
+
+        public Tokens(byte[] bytes)
+        {
+            _bytes = bytes;
+            Restart(0, bytes.Length);
+        }
 
         public bool Skipped { get; private set; }
 
+        public void HandBack(Token token) => _held = token;
+
         public Token Next()
         {
+            if (_held is { } held)
+            {
+                _held = null;
+                return held;
+            }
+
             while (true)
             {
                 _lexer.SkipWhitespaceAndComments();
                 var at = _start + _lexer.Position;
+                if (at < _end && _bytes[at] == (byte)')')
+                {
+                    Skipped = true;
+                    Restart(at + 1, _end);
+                    continue;
+                }
+
                 try
                 {
-                    return _lexer.NextToken();
+                    var token = _lexer.NextToken();
+                    if (token.Kind != TokenKind.EndOfInput || !_bySections || !NextSection(at))
+                        return token;
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     Skipped = true;
-                    _passed += _start + _lexer.Position - at;
+                    if (!_bySections)
+                    {
+                        _passed += _start + _lexer.Position - at;
+                        if (_passed <= 4L * _bytes.Length)
+                        {
+                            Restart(at + 1, _end);
+                            continue;
+                        }
 
-                    _start = _passed > 4L * bytes.Length ? bytes.Length : at + 1;
-                    _lexer = new PdfLexer(bytes.AsMemory(_start), contentStreamMode: true);
+                        // From here on the data is read from one beginbfchar or beginbfrange to the next.
+                        _bySections = true;
+                    }
+
+                    if (!NextSection(at + 1))
+                        Restart(_bytes.Length, _bytes.Length);
                 }
             }
         }
+
+        private void Restart(int start, int end)
+        {
+            (_start, _end) = (start, end);
+            _lexer = new PdfLexer(_bytes.AsMemory(start, end - start), contentStreamMode: true);
+        }
+
+        private bool NextSection(int from)
+        {
+            var start = Find(from);
+            if (start < 0)
+                return false;
+
+            var next = Find(start + 1);
+            Restart(start, next < 0 ? _bytes.Length : next);
+            return true;
+        }
+
+        // Where the next beginbfchar or beginbfrange starts, or -1.
+        private int Find(int from)
+        {
+            while (from < _bytes.Length)
+            {
+                var found = _bytes.AsSpan(from).IndexOf("beginbf"u8);
+                if (found < 0)
+                    break;
+
+                var at = from + found;
+                var rest = _bytes.AsSpan(at + "beginbf".Length);
+                if (rest.StartsWith("char"u8) || rest.StartsWith("range"u8))
+                    return at;
+                from = at + 1;
+            }
+
+            return -1;
+        }
     }
 
-    private sealed class Entry(long low, long high, char[] units)
+    // The first forbidden unit before the last one, the last unit or -1, and whether the unit before
+    // the last is a high surrogate.
+    private readonly record struct Value(int? Forbidden, int Last, bool AfterHighSurrogate)
+    {
+        public static Value None { get; } = new(null, -1, false);
+    }
+
+    private sealed class Entry(long low, long high, Value value)
     {
         public long Low { get; } = low;
 
         public long High { get; } = high;
 
-        public char[] Units { get; } = units;
-
-        // The first forbidden unit before the last one, looked for once.
-        public int? Forbidden { get; } = FirstForbidden(units);
-
-        private static int? FirstForbidden(char[] units)
-        {
-            for (var i = 0; i < units.Length - 1; i++)
-            {
-                if (ToUnicodeValues.IsForbidden(units[i]))
-                    return units[i];
-            }
-
-            return null;
-        }
+        public Value Value { get; } = value;
     }
 }
