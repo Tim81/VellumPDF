@@ -19,6 +19,14 @@ namespace VellumPdf.Layout.Rendering;
 /// The document creates one for each <see cref="Paragraph"/>. The document calls
 /// <see cref="Layout"/> during a save, so the exceptions on that method reach you from the save. A
 /// negative start line makes <see cref="Draw"/> throw.
+/// <para><b>In a tagged document the pieces of a split are one structure element</b>, with marked
+/// content on each page, where each piece is drawn once, after the piece before it, on a page of
+/// the same document. A piece drawn any other way starts an element of its own, as does one drawn
+/// back on an earlier page of the split. A tagged save throws
+/// <see cref="InvalidOperationException"/> where a second canvas drew tagged content on one page,
+/// because each canvas counts its marked content from 0, and where a page is not one of the
+/// document's (see <see cref="DrawContext"/>). A list item's paragraph is tagged for each
+/// page.</para>
 /// </remarks>
 public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource
 {
@@ -301,6 +309,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         _endLine = _startLine + fit;
         _occupied = area.WithHeight(fit * _lineHeight);
 
+        var tags = Tags ?? new SplitTags();
         var overflow = new ParagraphRenderer(_para, _endLine)
         {
             _lines = _lines,
@@ -319,6 +328,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ElementLanguage = ElementLanguage,
             RunOwner = RunOwner,
             AnchorOwner = AnchorOwner,
+            Tags = tags,
+            PieceNumber = PieceNumber + 1,
         };
         var split = new ParagraphRenderer(_para, _startLine)
         {
@@ -341,6 +352,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ElementLanguage = ElementLanguage,
             RunOwner = RunOwner,
             AnchorOwner = AnchorOwner,
+            Tags = tags,
+            PieceNumber = PieceNumber,
         };
         return LayoutResult.Partial(_occupied, split, overflow);
     }
@@ -445,6 +458,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// </summary>
     internal string StructType { get; set; } = "P";
 
+    // The structure element this piece of a split shares with the others, and the piece's place
+    // among them (#285). Null for a paragraph that was not split.
+    internal SplitTags? Tags { get; set; }
+
+    internal int PieceNumber { get; init; }
+
     /// <summary>
     /// How each wrapped line ended, once <see cref="Layout"/> has run; null before.
     /// </summary>
@@ -539,7 +558,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
         // Under PDF/UA-1 a paragraph with a link writes each link as a Link element with marked
         // content of its own, which TaggedLinks opens and closes as the lines are drawn.
-        var links = TaggedLinksFor(ctx);
+        var tags = SplitTags.For(Tags, ctx);
+        var continued = tags?.Continued(ctx, ParentStructElem, PieceNumber);
+        var links = TaggedLinksFor(ctx, continued);
 
         // Tagged PDF: BDC must open BEFORE BeginText so the BDC…EMC actually encloses BT…ET.
         int mcid = -1;
@@ -753,7 +774,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         if (links is not null)
         {
             links.Finish();
-            Register(ctx, links.Element);
+            if (continued is null) Register(ctx, links.Element);
+            tags?.Drew(ctx, ParentStructElem, links.Element, PieceNumber);
         }
         else
         {
@@ -763,7 +785,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             if (ctx.Tagged && mcid >= 0)
             {
                 canvas.EndMarkedContent();
-                Register(ctx, new PdfStructElem(StructType) { Mcid = mcid });
+                if (tags is null)
+                {
+                    Register(ctx, new PdfStructElem(StructType) { Mcid = mcid });
+                }
+                else
+                {
+                    var element = continued ?? new PdfStructElem(StructType);
+                    if (continued is null) Register(ctx, element);
+                    element.AddMarkedContent(ctx.Page!, mcid);
+                    tags.Drew(ctx, ParentStructElem, element, PieceNumber);
+                }
             }
         }
 

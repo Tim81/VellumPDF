@@ -708,8 +708,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     U+FFFE. These refusals leave the document saveable once the named setting is changed.
   - With no claim, a character the embedded font lacks is drawn as glyph 0 and listed as
     `NotdefGlyph` (102), as for a paragraph, so `StrictDiagnostics` refuses that save.
-  - In a tagged document each drawn piece is one `P` structure element. Nothing in the character
-    stream separates two lines. Documents without the element save to the same bytes as before.
+  - In a tagged document the block is one `P` structure element, with marked content on each page it
+    is on. Nothing in the character stream separates two lines. Documents without the element save
+    to the same bytes as before.
 
 - **`Preformatted.KeepTogether` and `KeepWithNext`, a code block can stay on one page (#701).** The
   members behave as they do on `Paragraph` and `Heading`. A block that would split below the top of
@@ -763,9 +764,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `new ListItem(IEnumerable<TextRun>)` build the element from runs in their own styles, as a
   `Paragraph` does, so one word of a heading can be bold and one run of a list item can be a link.
   `Heading.Runs` and `ListItem.Runs` return the runs.
-  - A tagged document gets one `Hn` structure element and one marked-content sequence per
-    heading, whatever the number of runs. `Heading.Text` is the concatenation of the run texts and
-    is the outline title unless `BookmarkTitle` is set; `Heading.Style` is the first run's style.
+  - A tagged document gets one `Hn` structure element and one marked-content sequence per heading,
+    one for each page when it splits, whatever the number of runs. `Heading.Text` is the
+    concatenation of the run texts and is the outline title unless `BookmarkTitle` is set;
+    `Heading.Style` is the first run's style.
   - A run is a link only through its own style's `LinkUri` or `LinkAnchor`, or as a
     `TextRun.PageReference`. The annotation covers that run and a space
     that opens the next run, as in a `Paragraph`. On a list item, `ListItem.Style` styles the
@@ -1348,6 +1350,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A paragraph, heading or preformatted block that splits over pages is one structure element
+  (#285).** A tagged file held one `P` or `Hn` for each page the text was on, so a reader of the
+  structure saw several paragraphs where there is one. The element now holds the marked content of
+  every page the text is on, and stands where its first part was drawn. A paragraph of a note block
+  that splits is one `P` of the block's `Div`. A tagged file in which one of these splits has
+  different bytes; an untagged file, and a tagged file in which none splits, is unchanged. A list
+  and a table that split are still tagged for each page.
 
 - **Under a PDF/A or PDF/UA-1 claim, check boxes, radio buttons and empty fields meet the font
   rules (#671).** The check mark and the radio dot are drawn as paths, so the form holds no
