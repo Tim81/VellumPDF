@@ -2442,7 +2442,7 @@ public sealed class Jbig2ImageTests
             { "generic region with a reference", Built(P(), Seg(1, 39, 1, GenericData(), [0]), Eop(2)), "segment 1 of type 39 refers to type 48 (7.3.1)" },
             { "intermediate region referred to twice", Built(P(0x22), Seg(1, 36, 1, GenericData()), Seg(2, 42, 1, RegionData(), [1]), Seg(3, 42, 1, RegionData(), [1])), "intermediate region 1 is referred to twice (7.3.1)" },
             { "halftone without a dictionary", Built(P(), Seg(1, 22, 1, RegionData()), Eop(2)), "segment 1 of type 22 refers to 0 segments (7.3.1)" },
-            { "dictionary with five tables", Built(P(), Seg(1, 53, 0, []), Seg(2, 53, 0, []), Seg(3, 53, 0, []), Seg(4, 53, 0, []), Seg(5, 53, 0, []), Seg(6, 0, 1, [], five)), "segment 6 of type 0 refers to 5 segments (7.3.1)" },
+            { "dictionary with five tables", Built(P(), Seg(1, 53, 0, []), Seg(2, 53, 0, []), Seg(3, 53, 0, []), Seg(4, 53, 0, []), Seg(5, 53, 0, []), Seg(6, 0, 1, [], five, longForm: true)), "segment 6 of type 0 refers to 5 segments (7.3.1)" },
             { "end of file not last", Built([.. good, Ext(4)]), "the end of file segment 3 is not an empty last segment of no page (7.4.11)" },
             { "profiles of no page, not first", Built(P(), Seg(1, 52, 0, [0, 0, 0, 0]), Eop(2)), "profiles segment 1 has no page and is not the first segment (7.4.12)" },
             { "region of no page", Built(P(), Seg(1, 39, 0, GenericData()), Eop(2)), "segment 1 of type 39 has no page (7.3.2)" },
@@ -2473,6 +2473,9 @@ public sealed class Jbig2ImageTests
             { "stripe on a page without stripes", Built(P(), Seg(1, 50, 1, StripeData(7)), Eop(2)), "segment 1 ends a stripe of a page that is not striped (7.4.8.6)" },
             { "end of stripe of 3 bytes", Built(P(striping: Striped), Seg(1, 50, 1, [0, 0, 7]), Eop(2)), "end of stripe segment 1 does not have 4 data bytes (7.4.10)" },
             { "stripe too tall", Built(P(striping: Striped), Seg(1, 50, 1, StripeData(9)), Eop(2)), "end of stripe segment 1 gives row 9 (7.4.8.6, 7.4.10)" },
+            { "end row not above the previous one", Built(P(striping: Striped), Seg(1, 50, 1, StripeData(7)), Seg(2, 50, 1, StripeData(7)), Eop(3)), "end of stripe segment 2 gives row 7 (7.4.8.6, 7.4.10)" },
+            { "end row below the page", Built(P(striping: Striped), Seg(1, 50, 1, StripeData(7)), Seg(2, 50, 1, StripeData(15)), Seg(3, 50, 1, StripeData(16)), Eop(4)), "end of stripe segment 3 gives row 16 (7.4.8.6, 7.4.10)" },
+            { "text region with nine tables", Built(P(), Seg(1, 53, 0, []), Seg(2, 53, 0, []), Seg(3, 53, 0, []), Seg(4, 53, 0, []), Seg(5, 53, 0, []), Seg(6, 53, 0, []), Seg(7, 53, 0, []), Seg(8, 53, 0, []), Seg(9, 53, 0, []), Seg(10, 6, 1, RegionData(), [1, 2, 3, 4, 5, 6, 7, 8, 9], longForm: true), Eop(11)), "segment 10 of type 6 refers to 9 segments (7.3.1)" },
             { "region below its stripe", Built(P(striping: Striped), Seg(1, 39, 1, GenericData(y: 9)), Seg(2, 50, 1, StripeData(7)), Eop(3)), "a region before end of stripe segment 2 reaches below row 7 (7.4.10)" },
         };
     }
@@ -2515,6 +2518,42 @@ public sealed class Jbig2ImageTests
             + "Correct the file, or pass its segments in the embedded form (T.88 D.3). "
             + "Read as segments directly after the ID string, it fails too: ",
             refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_RefusedColouredAnnexDFile_SaysToSupplyABilevelFile()
+    {
+        var refused = Assert.Throws<InvalidDataException>(
+            () => Jbig2ImageLoader.Load(Built(P(), Seg(1, 54, 1, []), Eop(2))));
+
+        Assert.Contains(
+            "segment 1 is a colour palette (7.4.16), and a 1-bit /DeviceGray image cannot hold colour. Supply a bilevel file.",
+            refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The embedded form does not help with these, so the message does not send the caller there.</summary>
+    [Fact]
+    public void Load_AnnexDFileWithAnUnknownLengthOrHeight_SaysWhatDoesHelp()
+    {
+        var length = Built(P(), With(G(), 7, 0xFF, 0xFF, 0xFF, 0xFF), Eop(2));
+        var height = Built(Seg(0, 48, 1, PageData(height: 0xFFFF_FFFF)), Eop(1));
+
+        foreach (var (file, remedy) in new[] { (length, "Write the segment with its length."), (height, "Write the page with its height.") })
+        {
+            var refused = Assert.Throws<InvalidDataException>(() => Jbig2ImageLoader.Load(file));
+
+            Assert.Contains($"cannot use. {remedy} Read as segments", refused.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Load_EmbeddedSegmentNumberFromTwoToThe31_IsNamedUnsigned()
+    {
+        byte[] cut = Seg(0x8000_0000, 62, 0, [0xAB])[..^1];
+
+        var refused = Assert.Throws<InvalidDataException>(() => Jbig2ImageLoader.Load(Embedded([P(), cut])));
+
+        Assert.Contains("segment 2147483648 data length 1", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -2588,6 +2627,18 @@ public sealed class Jbig2ImageTests
             byte[] p = P(), region = Seg(1, 39, 1, GenericData(generic: 0x10));
             // codeStreamTest1_TT7 of the T.88 conformance data does this: D.4.2 bit 2 is not checked.
             Add("a 12-pixel template the header does not declare", 0x01, [p, region], [], p, region, Eop(2));
+        }
+
+        {
+            byte[][] tables = [Seg(1, 53, 0, []), Seg(2, 53, 0, []), Seg(3, 53, 0, []), Seg(4, 53, 0, [])];
+            byte[] p = P(), dictionary = Seg(5, 0, 1, [], [1, 2, 3, 4]);
+            Add("a dictionary with four tables", 0x01, [p, dictionary], tables, [p, .. tables, dictionary, Eop(6)]);
+        }
+
+        {
+            byte[][] tables = [.. Enumerable.Range(1, 8).Select(n => Seg(n, 53, 0, []))];
+            byte[] p = P(), text = Seg(9, 6, 1, RegionData(), [1, 2, 3, 4, 5, 6, 7, 8], longForm: true);
+            Add("a text region with eight tables", 0x01, [p, text], tables, [p, .. tables, text, Eop(10)]);
         }
 
         return data;

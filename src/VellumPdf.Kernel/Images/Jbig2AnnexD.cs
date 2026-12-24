@@ -120,7 +120,11 @@ internal static class Jbig2AnnexD
     private static Segment ReadHeader(ReadOnlySpan<byte> file, ref int position, int count, int maxSegments)
     {
         if (count >= maxSegments)
-            throw Broken($"the segment count exceeds the safety limit of {maxSegments}");
+        {
+            throw Broken(
+                $"the segment count exceeds the safety limit of {maxSegments}",
+                "Write the file with no more segments than that.");
+        }
 
         var segment = new Segment { HeaderStart = position };
         segment.Number = BinaryPrimitives.ReadUInt32BigEndian(Take(file, ref position, 4));
@@ -179,7 +183,9 @@ internal static class Jbig2AnnexD
         {
             // 7.2.7 allows it for an immediate generic region, whose end is then found in the coded data. This
             // loader does not look for it.
-            throw Broken($"segment {segment.Number} has an unknown data length (7.2.7), which this loader cannot use");
+            throw Broken(
+                $"segment {segment.Number} has an unknown data length (7.2.7), which this loader cannot use",
+                "Write the segment with its length.");
         }
 
         if (length > (uint)file.Length)
@@ -382,7 +388,11 @@ internal static class Jbig2AnnexD
         if (width == 0 || height == 0)
             throw Broken($"page {segment.Page} has no width or no height (7.4.8)");
         if (height == 0xFFFF_FFFF)
-            throw Broken($"page {segment.Page} has an unknown height (7.4.8.2), which this loader cannot use");
+        {
+            throw Broken(
+                $"page {segment.Page} has an unknown height (7.4.8.2), which this loader cannot use",
+                "Write the page with its height.");
+        }
 
         return new Page
         {
@@ -494,9 +504,9 @@ internal static class Jbig2AnnexD
         return embedded;
     }
 
-    private static InvalidDataException Broken(string what)
-        => new($"JBIG2: the file is not a T.88 Annex D file that can be loaded: {what}. Correct the file, or pass its " +
-            "segments in the embedded form (T.88 D.3).");
+    private static InvalidDataException Broken(
+        string what, string remedy = "Correct the file, or pass its segments in the embedded form (T.88 D.3).")
+        => new($"JBIG2: the file is not a T.88 Annex D file that can be loaded: {what}. {remedy}");
 
     private static InvalidDataException Colour(string what)
         => new($"JBIG2: the file is not a T.88 Annex D file that can be loaded: {what}, and a 1-bit /DeviceGray " +

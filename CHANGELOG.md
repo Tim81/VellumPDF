@@ -2776,7 +2776,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page, so the loader embeds the page the first page-information segment names, with the segments
   of no page, under `Passthrough` and `DecodeToRaster`. This is a deliberate output change:
   `Passthrough` embedded every page's segments and `DecodeToRaster` composited every page into one
-  raster on 2.3.3. A segment of unknown length is dropped under `Passthrough`, as on 2.3.3, and
+  raster on 2.3.3. In embedded form or after the ID string alone, a segment of unknown length is dropped under
+  `Passthrough`, as on 2.3.3, and
   ends what is read of the stream; nothing reports it yet (#607). Do not pass a multi-page stream;
   3.0 refuses it. `Jbig2ImageLoader.Load(bytes, null)` throws `ArgumentNullException` (`options`)
   where it threw `NullReferenceException`.

@@ -30,7 +30,8 @@ namespace VellumPdf.Images;
 /// information segment, first and once on each page, 19 bytes, and what its flags allow (7.4.8); stripes (7.4.8.6,
 /// 7.4.10); end of page and end of file (7.4.9, 7.4.11); where profiles segments stand (7.4.12); and a page 1.</para>
 ///
-/// <para><b>Not checked</b> in such a file: the coded data of any segment; bit 2 of the file header flags, which has to
+/// <para><b>Not checked</b> in such a file: the coded data of any segment, and the flags and size fields in front of it
+/// in dictionaries, text, halftone and refinement regions (7.4.2 to 7.4.5, 7.4.7.2); bit 2 of the file header flags, which has to
 /// be set where a generic region uses a template with 12 adaptive pixels (D.4.2), because a file of the T.88
 /// conformance data leaves it clear; the profiles a profiles segment lists (7.4.12); what stands between a deferred
 /// non-retain segment and its extension segments; that the first page in the file is page 1; and that a count of four
@@ -237,7 +238,7 @@ public static class Jbig2ImageLoader
     private readonly struct SegmentHeader
     {
         /// <summary>Segment number (§7.2.1).</summary>
-        public readonly int Number;
+        public readonly uint Number;
         /// <summary>Segment type (§7.2.2 bits 0-5).</summary>
         public readonly int Type;
         /// <summary>Page association (§7.2.6). 0 = globally referenced.</summary>
@@ -252,7 +253,8 @@ public static class Jbig2ImageLoader
         public SegmentHeader(int number, int type, int pageAssociation,
             int headerStart, int dataOffset, long dataLength)
         {
-            Number = number;
+            // Unsigned (7.2.2). It is held as an int up to here, so one from 2^31 would print as negative.
+            Number = unchecked((uint)number);
             Type = type;
             PageAssociation = pageAssociation;
             HeaderStart = headerStart;
@@ -363,7 +365,7 @@ public static class Jbig2ImageLoader
             {
                 if (dataOffset + dataLength > data.Length)
                     throw new InvalidDataException(
-                        $"JBIG2: segment {segNumber} data length {dataLength} " +
+                        $"JBIG2: segment {(uint)segNumber} data length {dataLength} " +
                         $"at offset {dataOffset} exceeds buffer size {data.Length}.");
                 pos += (int)dataLength;
             }
