@@ -332,7 +332,58 @@ internal static class ContentStreamUsage
     /// <summary>Scans <paramref name="page"/>'s content streams for graphics-state, colour,
     /// XObject-drawing, rendering-intent, selected-colour-space, selected-font, shading usage,
     /// per-show text rendering mode, and marked-content sequences with their inline properties.</summary>
-    public static ContentUsage Analyze(PreflightContext context, PdfDictionary page)
+    public static ContentUsage Analyze(PreflightContext context, PdfDictionary page) =>
+        // The named-Properties MCID map resolves /Resources /Properties /Name → /MCID for the
+        // named-reference BDC form (ISO 32000-1 §8.7.3.3). The XObject map says which resource names
+        // are images, since only an image Do creates a content item (§7.1-3).
+        Scan(
+            GetContentBytes(context, page),
+            BuildNamedPropertiesMcids(context, page),
+            BuildXObjectImageSet(context, page));
+
+    /// <summary>
+    /// The font resources and the usage of each normal appearance stream of the page's annotations.
+    /// A stream with no <c>/Font</c> resources is left out. Hidden annotations are included: ISO
+    /// 14289-1 7.21.4.1 counts a font as used when a content stream references one of its glyphs.
+    /// </summary>
+    /// <param name="context">The file under validation.</param>
+    /// <param name="page">The page whose annotations are read.</param>
+    /// <param name="seen">Object numbers of the streams already read.</param>
+    public static IEnumerable<(PdfDictionary Fonts, ContentUsage Usage)> AnalyzeAppearances(
+        PreflightContext context, PdfDictionary page, HashSet<int> seen)
+    {
+        if (context.Resolve(page.Get(_annots)) is not PdfArray annots)
+            yield break;
+
+        for (var i = 0; i < annots.Count; i++)
+        {
+            if (context.Resolve(annots[i]) is not PdfDictionary annot
+                || context.Resolve(annot.Get(_ap)) is not PdfDictionary ap
+                || ap.Get(_n) is not { } normal)
+                continue;
+
+            // /N is a stream, or a dictionary of one stream per appearance state.
+            IEnumerable<PdfObject> states = context.ResolveStream(normal) is not null
+                ? [normal]
+                : context.Resolve(normal) is PdfDictionary byState ? byState.Entries.Select(e => e.Value) : [];
+
+            foreach (var state in states)
+            {
+                if (state is PdfIndirectReference r && !seen.Add(r.ObjectNumber))
+                    continue;
+                if (context.ResolveStream(state) is not { } stream
+                    || context.Resolve(stream.Dictionary.Get(_resources)) is not PdfDictionary resources
+                    || context.Resolve(resources.Get(_font)) is not PdfDictionary fonts
+                    || context.DecodeStream(stream) is not { Length: > 0 } bytes)
+                    continue;
+
+                yield return (fonts, Scan(bytes, [], []));
+            }
+        }
+    }
+
+    private static ContentUsage Scan(
+        byte[]? content, Dictionary<string, int> namedPropertiesMcids, HashSet<string> xObjectIsImage)
     {
         var applied = new HashSet<string>(StringComparer.Ordinal);
         var drawnXObjects = new HashSet<string>(StringComparer.Ordinal);
@@ -367,15 +418,6 @@ internal static class ContentStreamUsage
         // Each entry is the sequence descriptor for the currently-open MC region.
         var mcStack = new Stack<MarkedContentSequence>();
 
-        // Pre-build the named-Properties MCID map for this page (ISO 32000-1 §8.7.3.3).
-        // Resolves /Resources /Properties /Name → /MCID for the named-reference BDC form.
-        var namedPropertiesMcids = BuildNamedPropertiesMcids(context, page);
-
-        // Pre-build the XObject subtype map: XObject resource name → true when /Subtype == /Image.
-        // Used by the Do-operator content-item check (§7.1-3): only image Do ops create content items.
-        var xObjectIsImage = BuildXObjectImageSet(context, page);
-
-        var content = GetContentBytes(context, page);
         if (content is { Length: > 0 })
         {
             try

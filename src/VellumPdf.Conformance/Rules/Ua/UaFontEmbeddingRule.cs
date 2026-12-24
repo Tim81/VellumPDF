@@ -33,8 +33,10 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// the rule. This is deliberately conservative (under-detection preferred over false positive).
 /// </para>
 /// <para>
-/// Only fonts whose resource key appears in a <c>Tf</c> operator in a page content stream are
-/// evaluated (usage-scoped, matching veraPDF). Fonts present in <c>/Resources /Font</c> but never
+/// Only fonts whose resource key appears in a <c>Tf</c> operator in a page content stream or in the
+/// normal appearance stream of an annotation are evaluated (usage-scoped, matching veraPDF). A hidden
+/// annotation is not exempt: the exemption of 7.18.1 is for the requirements of 7.18. A rollover or
+/// down appearance is not read. Fonts present in <c>/Resources /Font</c> but never
 /// selected are not checked. Type0 and Type3 fonts are skipped unconditionally.
 /// </para>
 /// <para>
@@ -66,84 +68,93 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        // Build a map: page → TextShows, so we can look up shows per page once.
-        // Also track seen font objects (by resolution identity) to avoid duplicate findings.
         var reportedFonts = new HashSet<int>(); // object numbers already reported
+        var appearancesRead = new HashSet<int>();
 
         foreach (var page in context.EnumeratePages())
         {
-            if (context.ResolveInherited(page, PdfName.Resources) is not PdfDictionary resources)
-                continue;
-            if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontResources)
+            if (context.ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
+                && context.Resolve(resources.Get(PdfName.Font)) is PdfDictionary pageFonts)
+                Check(context, pageFonts, ContentStreamUsage.Analyze(context, page), reportedFonts, needsGlyph: false);
+
+            // An appearance stream has its own resources, not the page's. A widget with no value
+            // shows an empty string there, which references no glyph.
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
+                Check(context, fonts, usage, reportedFonts, needsGlyph: true);
+        }
+    }
+
+    // Reports each font of fontResources that the usage of one content stream shows visibly.
+    private void Check(
+        PreflightContext context, PdfDictionary fontResources, ContentUsage usage,
+        HashSet<int> reportedFonts, bool needsGlyph)
+    {
+        var textShows = usage.TextShows;
+        if (textShows.Count == 0)
+            return;
+
+        // For each font resource actually used in this stream (Tf-selected), check it.
+        foreach (var entry in fontResources.Entries)
+        {
+            var resourceName = entry.Key.Value;
+
+            // Only evaluate fonts that were actually selected by a Tf.
+            if (!usage.UsedFonts.Contains(resourceName))
                 continue;
 
-            var usage = ContentStreamUsage.Analyze(context, page);
-            var textShows = usage.TextShows;
-            if (textShows.Count == 0)
+            if (context.Resolve(entry.Value) is not PdfDictionary font)
                 continue;
 
-            // For each font resource actually used on this page (Tf-selected), check it.
-            foreach (var entry in fontResources.Entries)
+            var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
+
+            // Type3 glyphs are content streams — embedded by construction; skip.
+            // Type0 (composite) fonts are exempt from this rule (separate rule).
+            if (subtype is "Type3" or "Type0")
+                continue;
+
+            // Only simple fonts: Type1, TrueType, MMType1.
+            if (subtype is not ("Type1" or "TrueType" or "MMType1"))
+                continue;
+
+            var objectNumber = entry.Value is PdfIndirectReference iref ? iref.ObjectNumber : -1;
+
+            // If this font object was already reported, skip — but only AFTER confirming a
+            // violation below, so that a font drawn invisibly in one stream and visibly in
+            // another is still caught where it is visible.
+            if (objectNumber >= 0 && reportedFonts.Contains(objectNumber))
+                continue;
+
+            // Check whether this font has an embedded program.
+            if (HasEmbeddedProgram(context, font, subtype))
+                continue; // embedded — compliant by construction
+
+            // Non-embedded simple font: look for a positively-observed visible draw.
+            // A visible draw is a TextShow for this resource name with RenderingMode in 0..8
+            // excluding 3, AND never –1 (unknown).
+            var hasVisibleDraw = false;
+            foreach (var show in textShows)
             {
-                var resourceName = entry.Key.Value;
-
-                // Only evaluate fonts that were actually selected by a Tf on this page.
-                if (!usage.UsedFonts.Contains(resourceName))
+                if (show.FontResourceName != resourceName)
                     continue;
-
-                if (context.Resolve(entry.Value) is not PdfDictionary font)
+                if (needsGlyph && show.Bytes.Length == 0)
                     continue;
-
-                var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
-
-                // Type3 glyphs are content streams — embedded by construction; skip.
-                // Type0 (composite) fonts are exempt from this rule (separate rule).
-                if (subtype is "Type3" or "Type0")
-                    continue;
-
-                // Only simple fonts: Type1, TrueType, MMType1.
-                if (subtype is not ("Type1" or "TrueType" or "MMType1"))
-                    continue;
-
-                var objectNumber = entry.Value is PdfIndirectReference iref ? iref.ObjectNumber : -1;
-
-                // If this font object was already reported (on an earlier page), skip — but only AFTER
-                // confirming a violation below, so that a font drawn invisibly on one page and visibly
-                // on another is still caught on the page where it is visible (the dedup must not mark a
-                // font seen until it actually fires).
-                if (objectNumber >= 0 && reportedFonts.Contains(objectNumber))
-                    continue;
-
-                // Check whether this font has an embedded program.
-                if (HasEmbeddedProgram(context, font, subtype))
-                    continue; // embedded — compliant by construction
-
-                // Non-embedded simple font: look for a positively-observed visible draw.
-                // A visible draw is a TextShow for this resource name with RenderingMode in 0..8
-                // excluding 3, AND never –1 (unknown).
-                var hasVisibleDraw = false;
-                foreach (var show in textShows)
+                // RenderingMode -1 = unknown (parse gap) — treat as NOT a confirmed visible draw.
+                // RenderingMode 3 = invisible text — exempt.
+                // Any other determined mode (0–2, 4–8) is visible.
+                if (show.RenderingMode >= 0 && show.RenderingMode != 3)
                 {
-                    if (show.FontResourceName != resourceName)
-                        continue;
-                    // RenderingMode -1 = unknown (parse gap) — treat as NOT a confirmed visible draw.
-                    // RenderingMode 3 = invisible text — exempt.
-                    // Any other determined mode (0–2, 4–8) is visible.
-                    if (show.RenderingMode >= 0 && show.RenderingMode != 3)
-                    {
-                        hasVisibleDraw = true;
-                        break;
-                    }
+                    hasVisibleDraw = true;
+                    break;
                 }
-
-                if (!hasVisibleDraw)
-                    continue; // no confirmed visible draw — don't fire (FP-safe)
-
-                // Confirmed violation: mark the font reported (dedup across pages) and emit once.
-                if (objectNumber >= 0)
-                    reportedFonts.Add(objectNumber);
-                Report(context, font);
             }
+
+            if (!hasVisibleDraw)
+                continue; // no confirmed visible draw — don't fire (FP-safe)
+
+            // Confirmed violation: mark the font reported and emit once.
+            if (objectNumber >= 0)
+                reportedFonts.Add(objectNumber);
+            Report(context, font);
         }
     }
 

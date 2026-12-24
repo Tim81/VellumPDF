@@ -46,7 +46,10 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///   SKIPPED — veraPDF derives their Unicode from the CID system / embedded CMap, which is not
 ///   modelled here; under-detecting is preferred over a false positive.</item>
 ///   <item>A simple font with NO <c>/Encoding</c> entry is skipped: its built-in program encoding may
-///   still let veraPDF derive Unicode, which cannot be reproduced confidently here.</item>
+///   still let veraPDF derive Unicode, which cannot be reproduced confidently here. ZapfDingbats with
+///   no font descriptor is the exception, as its built-in glyph names are known.</item>
+///   <item>Page content and the normal appearance stream of each annotation are read, hidden
+///   annotations included.</item>
 ///   <item>A used code whose encoding leaves the glyph-name slot undefined (null) or maps it to
 ///   <c>.notdef</c> is skipped (no confident glyph name → cannot positively conclude "no Unicode").</item>
 ///   <item>On any decode/parse failure the code is skipped (no finding).</item>
@@ -73,64 +76,72 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        var reported = false; // fire at most once per document
+        var reported = false;
+        var appearancesRead = new HashSet<int>();
 
         foreach (var page in context.EnumeratePages())
         {
             if (reported) break;
 
-            if (context.ResolveInherited(page, PdfName.Resources) is not PdfDictionary resources)
-                continue;
-            if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontResources)
-                continue;
+            if (context.ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
+                && context.Resolve(resources.Get(PdfName.Font)) is PdfDictionary pageFonts)
+                reported = Check(context, pageFonts, ContentStreamUsage.Analyze(context, page));
 
-            var usage = ContentStreamUsage.Analyze(context, page);
-            if (usage.TextShows.Count == 0)
-                continue;
-
-            // Build, for each in-scope simple font actually used on this page, the data needed to
-            // decide per code whether a Unicode value is available.
-            var models = new Dictionary<string, SimpleFontModel>(StringComparer.Ordinal);
-            foreach (var entry in fontResources.Entries)
-            {
-                var name = entry.Key.Value;
-                if (!usage.UsedFonts.Contains(name))
-                    continue;
-                if (TryBuildModel(context, entry.Value) is { } model)
-                    models[name] = model;
-            }
-            if (models.Count == 0)
-                continue;
-
-            foreach (var show in usage.TextShows)
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
                 if (reported) break;
-                if (show.FontResourceName is null)
-                    continue;
-                if (!models.TryGetValue(show.FontResourceName, out var model))
-                    continue;
-
-                foreach (var b in show.Bytes)
-                {
-                    var code = b; // simple font: one byte == one character code
-                    if (model.HasUnicode(code))
-                        continue;
-                    if (!model.CanConcludeMissing(code))
-                        continue; // no confident glyph name for this code → skip (FP-safe)
-
-                    context.Report(
-                        RuleId,
-                        Clause,
-                        PreflightSeverity.Error,
-                        $"A character code (0x{code:X2}) used to render text with a simple font has no "
-                        + "Unicode value: its glyph name is not in the Adobe Glyph List and the font has "
-                        + "no /ToUnicode entry that maps the code. PDF/UA-1 §7.21.7 requires every used "
-                        + "character code to map to a Unicode value.");
-                    reported = true;
-                    break;
-                }
+                reported = Check(context, fonts, usage);
             }
         }
+    }
+
+    // True when a finding was reported for a code shown by one content stream.
+    private bool Check(PreflightContext context, PdfDictionary fontResources, ContentUsage usage)
+    {
+        if (usage.TextShows.Count == 0)
+            return false;
+
+        // Build, for each in-scope simple font actually used in this stream, the data needed to
+        // decide per code whether a Unicode value is available.
+        var models = new Dictionary<string, SimpleFontModel>(StringComparer.Ordinal);
+        foreach (var entry in fontResources.Entries)
+        {
+            var name = entry.Key.Value;
+            if (!usage.UsedFonts.Contains(name))
+                continue;
+            if (TryBuildModel(context, entry.Value) is { } model)
+                models[name] = model;
+        }
+        if (models.Count == 0)
+            return false;
+
+        foreach (var show in usage.TextShows)
+        {
+            if (show.FontResourceName is null)
+                continue;
+            if (!models.TryGetValue(show.FontResourceName, out var model))
+                continue;
+
+            foreach (var b in show.Bytes)
+            {
+                var code = b; // simple font: one byte == one character code
+                if (model.HasUnicode(code))
+                    continue;
+                if (!model.CanConcludeMissing(code))
+                    continue; // no confident glyph name for this code → skip (FP-safe)
+
+                context.Report(
+                    RuleId,
+                    Clause,
+                    PreflightSeverity.Error,
+                    $"A character code (0x{code:X2}) used to render text with a simple font has no "
+                    + "Unicode value: its glyph name is not in the Adobe Glyph List and the font has "
+                    + "no /ToUnicode entry that maps the code. PDF/UA-1 §7.21.7 requires every used "
+                    + "character code to map to a Unicode value.");
+                return true;
+            }
+        }
+        return false;
     }
 
     // Builds a model for an in-scope simple font, or null when the font is out of scope / not
@@ -147,7 +158,8 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
 
         // Resolve the /Encoding to a 256-slot glyph-name map. No /Encoding (or an unresolvable one)
         // → skip: the program's built-in encoding may still yield Unicode via veraPDF, unmodelled here.
-        var glyphNames = SimpleFontEncoding.Resolve(context, context.Resolve(font.Get(_encoding)));
+        var glyphNames = SimpleFontEncoding.Resolve(context, context.Resolve(font.Get(_encoding)))
+            ?? BuiltInZapfDingbats(context, font);
         if (glyphNames is null)
             return null;
 
@@ -160,6 +172,24 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
         }
 
         return new SimpleFontModel(glyphNames, mappedCodes);
+    }
+
+    // ZapfDingbats with no /Encoding and no font program is shown with its built-in encoding, whose
+    // glyph names (a1, a2, ...) are in neither the Adobe Glyph List nor the Symbol set, so no code
+    // but the space meets a condition of 7.21.7. Codes the encoding leaves undefined stay unnamed.
+    private static string?[]? BuiltInZapfDingbats(PreflightContext context, PdfDictionary font)
+    {
+        if (font.Get(_encoding) is not null
+            || (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value != "ZapfDingbats"
+            || context.Resolve(font.Get(new PdfName("FontDescriptor"))) is PdfDictionary)
+            return null;
+
+        var names = new string?[256];
+        names[0x20] = "space";
+        foreach (var (first, last) in new[] { (0x21, 0x7E), (0x80, 0x8D), (0xA1, 0xEF), (0xF1, 0xFE) })
+            for (var code = first; code <= last; code++)
+                names[code] = "a1"; // any of its names: only that it is not in the list matters
+        return names;
     }
 
     // Parses a ToUnicode CMap and returns the set of source codes it maps (values are irrelevant for
