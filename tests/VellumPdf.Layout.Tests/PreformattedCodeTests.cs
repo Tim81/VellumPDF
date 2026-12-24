@@ -38,6 +38,8 @@ public sealed class PreformattedCodeTests
     private static byte[] Block(bool isCode, PdfConformance claim = PdfConformance.None, bool tagged = true, int lines = 1, string? language = null)
     {
         using var doc = new Document { Conformance = claim, Language = "en-US" };
+        doc.Timestamp = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        doc.DocumentId = Enumerable.Range(0, 16).Select(i => (byte)i).ToArray();
         doc.Info.Title = "t";
         if (tagged)
             doc.Tagged = true;
@@ -94,7 +96,7 @@ public sealed class PreformattedCodeTests
         var code = Block(isCode: true, tagged: false, lines: 70);
         var plain = Block(isCode: false, tagged: false, lines: 70);
 
-        Assert.Equal(PageContents(plain), PageContents(code));
+        Assert.Equal(PlacementLoopSupport.Normalise(plain), PlacementLoopSupport.Normalise(code));
         Assert.Empty(Elements(code));
     }
 

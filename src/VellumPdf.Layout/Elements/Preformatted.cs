@@ -128,12 +128,17 @@ public sealed class Preformatted
     /// <remarks>
     /// <b>A value that is not a well-formed language tag is refused.</b> This <c>init</c> accessor
     /// throws <see cref="ArgumentException"/> with <c>ParamName</c> <c>Language</c>, under every
-    /// <see cref="Document.Conformance"/> and in untagged documents too, because
-    /// <c>ISO 32000-2:2020, 14.9.2.2</c> allows a language identifier only in the form of BCP 47.
-    /// The form is that of RFC 5646, section 2.1, read after white space is trimmed from both
-    /// ends; no registry is read, so <c>xx</c> passes. <c>en_US</c>, <c>en-</c> and <c>en-1</c>
-    /// are refused. The older members, such as <see cref="Paragraph.Language"/>, still accept such
-    /// a value and report it as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>.
+    /// <see cref="Document.Conformance"/> and in untagged documents too. The form is that of BCP 47
+    /// (RFC 5646, section 2.1), which <c>ISO 32000-2:2020, 14.9.2.2</c> names. A file with a
+    /// PDF/A-2 or PDF/UA-1 claim is PDF 1.7, and <c>ISO 32000-1:2008, 14.9.2.2</c> names the older
+    /// RFC 3066, whose grammar also takes <c>en-1</c>. This member holds every document to the
+    /// newer form, and each tag it takes is a tag by RFC 3066 too. The value is read after white
+    /// space is trimmed from both ends; no registry is read, so <c>xx</c> passes. <c>en_US</c>,
+    /// <c>en-</c> and <c>en-1</c> are refused.
+    /// <para><b>The older members accept every value.</b> <see cref="Paragraph.Language"/> is one of
+    /// them. Under PDF/A-2a and PDF/UA-1 the save reports a value that is not a tag by RFC 3066 as
+    /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/>. <c>en-1</c> is a tag by that grammar, so
+    /// it is not reported.</para>
     /// <para><b>What is ignored.</b> Null, an empty string and white space write no <c>/Lang</c>,
     /// and an untagged document writes none. The value is trimmed where it is written.</para>
     /// <para><b>Under a PDF/A-2 claim a tag over 32,767 bytes as written is refused by the
@@ -161,9 +166,12 @@ public sealed class Preformatted
     /// Table 338).
     /// </summary>
     /// <remarks>
-    /// <b>No value is refused.</b> ISO 14289-1, 7.2 asks for the most appropriate tag, so set it
-    /// on a block of code in a PDF/UA-1 or PDF/A-2a document. The library does not read the text
-    /// to decide this, and no validator checks it.
+    /// <b>No value is refused.</b> ISO 14289-1, 7.2 asks a PDF/UA-1 document for the most
+    /// appropriate tag, so set it on a block of code there. It is as right in any other tagged
+    /// document. The library does not read the text to decide this, and the Matterhorn Protocol
+    /// 1.1 (01-006) leaves the check to a person.
+    /// <para><b>Do not set it on text that is not code</b>, such as a poem or a table in plain
+    /// text: the file then says that the text is code, and the save reports nothing.</para>
     /// <para><b>What is ignored.</b> An untagged document writes no structure, and the value
     /// changes nothing in it. The drawn page looks the same either way.</para>
     /// <para><see cref="Language"/> stays on the <c>P</c>, and the <c>Code</c> takes it from

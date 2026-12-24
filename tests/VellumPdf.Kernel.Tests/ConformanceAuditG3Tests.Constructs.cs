@@ -595,8 +595,8 @@ public sealed partial class ConformanceAuditG3Tests
             && TextOfAll(pdf, scan, c).Contains("code()"));
 
         // One P for the block, with one sequence tagged P on each page, in the Document as a block
-        // paragraph is. The block is not marked as code (#663),
-        // so there is no Code under it. The lines are separate show strings in one text object a page.
+        // paragraph is. The block is not marked as code (#663), so there is no Code under it. The
+        // lines are separate show strings in one text object a page.
         Assert.Equal(0, block.Page);
         var sequences = SequencesOf(scan, block);
         Assert.Equal([0, 1], sequences.Select(q => q.Page));

@@ -8,7 +8,8 @@ namespace VellumPdf.Layout.Rendering;
 /// <summary>
 /// The check of a language identifier that ISO 32000-1:2008, 14.9.2.2 sets: the empty text string, or
 /// a Language-Tag as RFC 3066, section 2.1 defines it. PDF/A-2 and PDF/UA-1 are built on ISO 32000-1,
-/// which names RFC 3066, so this is the grammar of that RFC and not of its successors.
+/// which names RFC 3066, so <see cref="IsLanguageTag"/> is the grammar of that RFC and not of its
+/// successors. <see cref="Require"/> applies the successor, BCP 47.
 /// </summary>
 /// <remarks>
 /// The grammar, with ALPHA and DIGIT as RFC 2234 defines them (ASCII letters, either case, and the

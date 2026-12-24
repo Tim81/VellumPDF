@@ -285,8 +285,9 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(structure.All, e => Assert.Contains(e.Type, StandardTypes));
         Assert.Null(structure.Root.Get(N("RoleMap")));
         // The types this library writes for these constructs, and not the ones that need more than
-        // this writer has: no Note (a footnote), Code, THead, TBody, Span or H, and Link only under
-        // PDF/UA-1 (#550).
+        // this writer has: no Note (a footnote), THead, TBody, Span or H, and Link only under
+        // PDF/UA-1 (#550). Code is written for a Preformatted with IsCode (#663) only, which none
+        // of these files has.
         Assert.DoesNotContain(structure.All, e => e.Type is "Note" or "Code" or "THead" or "TBody" or "TFoot"
             or "Span" or "H" or "Aside" or "Title");
         if (claim != PdfConformance.PdfUA1)

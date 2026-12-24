@@ -122,10 +122,11 @@ public sealed class PreformattedLanguageTests
         var ex = Assert.Throws<ArgumentException>(() => new Preformatted("code") { Language = language });
 
         Assert.Equal("Language", ex.ParamName);
-        Assert.Contains($"\"{language}\"", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("RFC 5646, section 2.1", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("ISO 32000-2:2020, 14.9.2.2", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("\"nl-NL\"", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            $"The Language \"{language}\" is not a well-formed language tag (RFC 5646, section 2.1: BCP 47, " +
+            "which ISO 32000-2:2020, 14.9.2.2 names). Write a tag such as \"en\", \"nl-NL\" or \"zh-Hant-TW\", " +
+            "or leave Language null. (Parameter 'Language')",
+            ex.Message);
     }
 
     [Fact]
