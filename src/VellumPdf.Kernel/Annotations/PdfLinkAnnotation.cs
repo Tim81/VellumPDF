@@ -32,7 +32,12 @@ public sealed class PdfLinkAnnotation
     /// <c>/A</c> action and leaves <see cref="DestPage"/>, <see cref="DestLeft"/> and
     /// <see cref="DestTop"/> out, without a message. <b>Do not pass</b> both: 3.0 will refuse the
     /// pair.</para>
+    /// <para><b>Under a PDF/A-2 claim a URI over 32,767 bytes as written, which is percent-encoded, is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/>.</exception>
     public string? Uri { get; init; }
 
     /// <summary>
@@ -248,5 +253,14 @@ public sealed class PdfLinkAnnotation
             }
         }
         return sb.ToString();
+    }
+
+    // The length of what PercentEncodeNonAscii returns, without making it.
+    internal static long PercentEncodedLength(string uri)
+    {
+        long length = 0;
+        foreach (var rune in uri.AsSpan().EnumerateRunes())
+            length += rune.IsAscii ? 1 : 3L * rune.Utf8SequenceLength;
+        return length;
     }
 }

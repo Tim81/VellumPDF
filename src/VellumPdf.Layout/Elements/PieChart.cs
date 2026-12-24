@@ -274,10 +274,16 @@ public sealed class PieChart
     /// <remarks>
     /// Null composes the text from the slice labels, or uses <c>Pie chart</c> when no slice has
     /// one. Empty writes an empty <c>/Alt</c>. Ignored when <see cref="Decorative"/> is true.
-    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Alt</c> is a UTF-16BE text
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Alt</c> is a text
     /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of. <b>Do not
     /// pass</b> one: it is substituted today, and version 3.0 will refuse it.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     public string? AltText { get; init; }
 
     /// <summary>

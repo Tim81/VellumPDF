@@ -349,7 +349,12 @@ public sealed class TextStyle
     /// one.</para>
     /// <para>A <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses any value from its
     /// constructor, with <see cref="ArgumentException"/>.</para>
+    /// <para><b>Under a PDF/A-2 claim a URI over 32,767 bytes as written, which is percent-encoded, is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property. When <see cref="Document.StrictDiagnostics"/> is set, it is raised for a

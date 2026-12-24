@@ -141,7 +141,7 @@ public sealed class Heading
     /// <remarks>
     /// Null means use <see cref="Text"/>. Empty is an empty bookmark title.
     /// <para><b>An unpaired surrogate in the outline is written as U+FFFD.</b> The title is a
-    /// UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
+    /// text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
     /// <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it. A heading
     /// whose <see cref="Text"/> holds one is a different case, which <see cref="Text"/> describes: in
     /// an embedded font the save throws, and in a Standard 14 font it succeeds and, when this
@@ -162,7 +162,12 @@ public sealed class Heading
     /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
     /// set here is used as given, without the number. A <see cref="TableOfContents"/> line prints the
     /// number before either, so <b>do not put the number in this property</b>.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title, from this property or from the text, over 32,767 bytes as
+    /// written is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, as described above.
@@ -336,7 +341,13 @@ public sealed class Heading
     /// writes U+FFFD in its place.</para>
     /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
     /// version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// property, before any layout, when <see cref="Document.StrictDiagnostics"/> is set, the document claims

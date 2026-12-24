@@ -99,6 +99,12 @@ public sealed class PdfLiteralString : PdfObject
     /// <summary>The bytes of the string <see cref="FromUnicode"/> makes.</summary>
     internal static long UnicodeBytes(string value) => 2 + (2L * value.Length);
 
+    /// <summary>What a refusal adds after the size of a string written as UTF-16BE.</summary>
+    internal const string InUtf16 = ", in UTF-16";
+
+    /// <summary><see cref="InUtf16"/> or nothing: <paramref name="bytes"/>, one a character, is the other form.</summary>
+    internal static string FormOf(string value, long bytes) => bytes == value.Length ? "" : InUtf16;
+
     /// <summary>
     /// The string <see cref="FromUnicode"/> makes, except where <paramref name="limitApplies"/> and that form is over
     /// the 32,767 bytes of ISO 19005-2, 6.1.13: then the form of <see cref="FromTextString"/>, which holds the same

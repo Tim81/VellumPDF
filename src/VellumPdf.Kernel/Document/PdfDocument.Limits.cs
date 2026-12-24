@@ -9,8 +9,9 @@ using VellumPdf.Forms;
 namespace VellumPdf.Document;
 
 // The refusals for the implementation limits of ISO 19005-2, 6.1.13 (#666). Each input is read
-// before anything is written, so a refused save leaves the document as it was. A value that the
-// writer refuses whatever the claim is (not finite, no rectangle) is skipped here, so it keeps its
+// before anything is written, so a refused save leaves the document as it was. The object count is the
+// exception: it is known only once the document is built, and that spends the document. A value that
+// the writer refuses whatever the claim is (not finite, no rectangle) is skipped here, so it keeps its
 // own exception.
 public sealed partial class PdfDocument
 {
@@ -73,24 +74,24 @@ public sealed partial class PdfDocument
             }
         }
 
-        // A structure tree is written only for a tagged document.
-        if (Tagged && _structureTree.BoundingBoxOverLimit() is { } figure)
+        // A structure tree is written only for a tagged document. One walk finds both.
+        var (boxOver, longString) = Tagged ? _structureTree.FirstOverLimits() : default;
+        if (boxOver is { } figure)
         {
-            var on = figure.Element.Page is { } page && ReferenceEquals(page.Owner, this)
-                ? string.Create(CultureInfo.InvariantCulture, $" on page {_pages.IndexOf(page) + 1}")
-                : "";
+            var on = OnPage(figure.Element);
             throw Refusal(
                 $"The {NameRules.Quote(figure.Element.StructType)} structure element{on} has a BoundingBox with {figure.Name} = {PdfALimits.Show(figure.Value)}.",
                 RealAllows, "Set a smaller BoundingBox", retry: null);
         }
 
-        RefuseLongStrings();
+        RefuseLongStrings(longString);
     }
 
     // Every string the save writes from a value the caller gave and no earlier check bounds. A shown string is
     // divided instead (PdfPage.ContentToSave), and a text string over the limit only in its UTF-16 form is written
-    // in one byte a character (PdfLiteralString.FromUnicodeWithin).
-    private void RefuseLongStrings()
+    // in one byte a character (PdfLiteralString.FromUnicodeWithin). The words of a refusal are made only when
+    // there is one.
+    private void RefuseLongStrings((PdfStructElem Element, string Name, long Bytes, string Form)? element)
     {
         foreach (var (name, value) in new[]
         {
@@ -98,34 +99,44 @@ public sealed partial class PdfDocument
             ("Keywords", Info.Keywords), ("Creator", Info.Creator), ("Producer", Info.Producer),
         })
         {
-            if (value is not null)
+            if (value is not null && PdfLiteralString.BytesWithin(value) is var bytes && TooLong(bytes))
             {
-                RefuseString(
-                    PdfLiteralString.BytesWithin(value), $"The document information {name}", $"Set a shorter Info.{name}", retry: null);
+                throw LongString(
+                    bytes, PdfLiteralString.FormOf(value, bytes), $"The document information {name}",
+                    $"Set a shorter Info.{name}", retry: null);
             }
         }
 
         // ApplyLanguage writes UTF-16BE whatever the text is.
         var language = Language?.Trim();
-        if (!string.IsNullOrEmpty(language))
-            RefuseString(PdfLiteralString.UnicodeBytes(language), "The document Language", "Set a shorter Language", retry: null);
-
-        RefuseString(
-            PdfLiteralString.TextStringBytes(_outputIntentIdentifier), "The output condition identifier",
-            "Pass a shorter identifier to SetPdfAOutputIntent", retry: null);
-        if (_outputIntentInfo is { } info)
+        if (!string.IsNullOrEmpty(language) && TooLong(PdfLiteralString.UnicodeBytes(language)))
         {
-            RefuseString(
-                PdfLiteralString.TextStringBytes(info), "The output intent info",
+            throw LongString(
+                PdfLiteralString.UnicodeBytes(language), PdfLiteralString.InUtf16, "The document Language",
+                "Set a shorter Language", retry: null);
+        }
+
+        var identifier = PdfLiteralString.TextStringBytes(_outputIntentIdentifier);
+        if (TooLong(identifier))
+        {
+            throw LongString(
+                identifier, PdfLiteralString.FormOf(_outputIntentIdentifier, identifier), "The output condition identifier",
+                $"Pass a shorter identifier to {_outputIntentSetter}", retry: null);
+        }
+
+        if (_outputIntentInfo is { } info && PdfLiteralString.TextStringBytes(info) is var infoBytes && TooLong(infoBytes))
+        {
+            throw LongString(
+                infoBytes, PdfLiteralString.FormOf(info, infoBytes), "The output intent info",
                 "Pass a shorter info to SetPdfAOutputIntent", retry: null);
         }
 
         for (var i = 0; i < _outlineEntries.Count; i++)
         {
-            if (_outlineEntries[i].Title is { } title)
+            if (_outlineEntries[i].Title is { } title && PdfLiteralString.BytesWithin(title) is var bytes && TooLong(bytes))
             {
-                RefuseString(
-                    PdfLiteralString.BytesWithin(title),
+                throw LongString(
+                    bytes, PdfLiteralString.FormOf(title, bytes),
                     string.Create(CultureInfo.InvariantCulture, $"The title of outline entry {i + 1}, '{NameRules.Quote(title)}',"),
                     "Use a shorter title", EntryStays);
             }
@@ -138,10 +149,10 @@ public sealed partial class PdfDocument
             for (var k = 0; k < links.Count; k++)
             {
                 // A URI is written percent-encoded, so that is the form judged.
-                if (links[k]?.Uri is { } uri)
+                if (links[k]?.Uri is { } uri && Annotations.PdfLinkAnnotation.PercentEncodedLength(uri) is var bytes && TooLong(bytes))
                 {
-                    RefuseString(
-                        Annotations.PdfLinkAnnotation.PercentEncodeNonAscii(uri).Length,
+                    throw LongString(
+                        bytes, bytes == uri.Length ? "" : ", percent-encoded",
                         string.Create(CultureInfo.InvariantCulture, $"The URI of link {k + 1} on page {i + 1}"),
                         "Use a shorter URI", EntryStays);
                 }
@@ -152,23 +163,25 @@ public sealed partial class PdfDocument
         {
             if (AcroFormBuilder.OverStringLimit(field) is { } over)
             {
-                RefuseString(
-                    over.Bytes, $"The {over.What} of the form field '{NameRules.Quote(field.Name ?? "")}'",
-                    $"Use a shorter {over.What}", EntryStays);
+                throw LongString(
+                    over.Bytes, over.Form, $"{over.What} of the form field '{NameRules.Quote(field.Name ?? "")}'",
+                    $"Use a shorter {over.Noun}", EntryStays);
             }
         }
 
-        if (Tagged && _structureTree.FirstLongString() is { } element)
+        if (element is { } found)
         {
-            var on = element.Element.Page is { } page && ReferenceEquals(page.Owner, this)
-                ? string.Create(CultureInfo.InvariantCulture, $" on page {_pages.IndexOf(page) + 1}")
-                : "";
-            RefuseString(
-                element.Bytes,
-                $"The {element.Name} of the {NameRules.Quote(element.Element.StructType)} structure element{on}",
-                $"Set a shorter {element.Name}", retry: null);
+            throw LongString(
+                found.Bytes, found.Form,
+                $"The {found.Name} of the {NameRules.Quote(found.Element.StructType)} structure element{OnPage(found.Element)}",
+                $"Set a shorter {found.Name}", retry: null);
         }
     }
+
+    private string OnPage(PdfStructElem element) =>
+        element.Page is { } page && ReferenceEquals(page.Owner, this)
+            ? string.Create(CultureInfo.InvariantCulture, $" on page {_pages.IndexOf(page) + 1}")
+            : "";
 
     // The strings of a signature dictionary, which only PrepareForSigning writes.
     private void RefuseSignatureStrings(SignaturePlaceholderOptions options)
@@ -181,23 +194,22 @@ public sealed partial class PdfDocument
             ("Location", options.Location), ("ContactInfo", options.ContactInfo),
         })
         {
-            if (!string.IsNullOrEmpty(value))
+            if (!string.IsNullOrEmpty(value) && PdfLiteralString.TextStringBytes(value) is var bytes && TooLong(bytes))
             {
-                RefuseString(
-                    PdfLiteralString.TextStringBytes(value), $"The signature {name}", $"Pass a shorter {name}", retry: null);
+                throw LongString(
+                    bytes, PdfLiteralString.FormOf(value, bytes), $"The signature {name}", $"Pass a shorter {name}",
+                    retry: null);
             }
         }
     }
 
-    private void RefuseString(long bytes, string what, string remedy, string? retry)
-    {
-        if (bytes > PdfALimits.MaxStringBytes)
-        {
-            throw Refusal(
-                string.Create(CultureInfo.InvariantCulture, $"{what} is {bytes} bytes as written."),
-                StringAllows, remedy, retry);
-        }
-    }
+    private static bool TooLong(long bytes) => bytes > PdfALimits.MaxStringBytes;
+
+    // `form` says why a string has more bytes than characters, or is empty.
+    private InvalidOperationException LongString(long bytes, string form, string what, string remedy, string? retry) =>
+        Refusal(
+            string.Create(CultureInfo.InvariantCulture, $"{what} is {bytes} bytes as written{form}."),
+            StringAllows, remedy, retry);
 
     // Known only once the object graph is built, and before the header is written.
     private void RefuseObjectCount(int objects)

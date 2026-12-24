@@ -208,7 +208,7 @@ internal static class AcroFormBuilder
     /// The first string this field would write over the 32,767 bytes of ISO 19005-2, 6.1.13, with the words that
     /// name it, or null. A field the builder refuses for another reason is left to the builder.
     /// </summary>
-    internal static (string What, long Bytes)? OverStringLimit(PdfFormField field)
+    internal static (string What, string Noun, long Bytes, string Form)? OverStringLimit(PdfFormField field)
     {
         if (!double.IsFinite(field.Options.FontSize))
             return null;
@@ -221,13 +221,35 @@ internal static class AcroFormBuilder
                     return null;
             }
 
-            return Long("name", field.Name)
-                ?? group.RadioOptions.Select(o => Long("export value", o.ExportValue)).FirstOrDefault(o => o is not null);
+            if (Long("The name", "name", field.Name) is { } longName)
+                return longName;
+            for (var i = 0; i < group.RadioOptions.Count; i++)
+            {
+                var value = group.RadioOptions[i].ExportValue;
+                if (TooLong(value))
+                {
+                    return Long(
+                        string.Create(CultureInfo.InvariantCulture, $"The export value of button {i + 1}"), "export value", value);
+                }
+            }
+
+            return null;
         }
 
         if (!IsFinite(field.Rect))
             return null;
 
+        var found = Long("The name", "name", field.Name) ?? field switch
+        {
+            PdfFormField.TextField t => Long("The value", "value", t.Value),
+            PdfFormField.ChoiceField c => Long("The selected value", "selected value", c.Selected) ?? LongChoice(c),
+            PdfFormField.PushButtonField b => Long("The caption", "caption", b.Caption),
+            _ => null,
+        };
+        if (found is null)
+            return null;
+
+        // Asked only now, because it reads the whole value into a new string.
         var drawn = field switch
         {
             PdfFormField.TextField t => t.Value,
@@ -235,22 +257,32 @@ internal static class AcroFormBuilder
             PdfFormField.PushButtonField b => b.Caption,
             _ => null,
         };
-        if (drawn is not null && !IsDrawable(drawn))
-            return null;
+        return drawn is not null && !IsDrawable(drawn) ? null : found;
 
-        return Long("name", field.Name) ?? field switch
+        static bool TooLong(string? value) =>
+            value is not null && PdfLiteralString.TextStringBytes(value) > PdfALimits.MaxStringBytes;
+
+        static (string, string, long, string)? Long(string what, string noun, string? value)
         {
-            PdfFormField.TextField t => Long("value", t.Value),
-            PdfFormField.ChoiceField c => Long("selected value", c.Selected)
-                ?? c.ChoiceOptions.Select(o => Long("choice", o)).FirstOrDefault(o => o is not null),
-            PdfFormField.PushButtonField b => Long("caption", b.Caption),
-            _ => null,
-        };
+            if (value is null || !TooLong(value))
+                return null;
+            var bytes = PdfLiteralString.TextStringBytes(value);
+            return (what, noun, bytes, PdfLiteralString.FormOf(value, bytes));
+        }
 
-        static (string, long)? Long(string what, string? value) =>
-            value is not null && PdfLiteralString.TextStringBytes(value) > PdfALimits.MaxStringBytes
-                ? (what, PdfLiteralString.TextStringBytes(value))
-                : null;
+        static (string, string, long, string)? LongChoice(PdfFormField.ChoiceField choice)
+        {
+            for (var i = 0; i < choice.ChoiceOptions.Count; i++)
+            {
+                if (TooLong(choice.ChoiceOptions[i]))
+                {
+                    return Long(
+                        string.Create(CultureInfo.InvariantCulture, $"Choice {i + 1}"), "choice", choice.ChoiceOptions[i]);
+                }
+            }
+
+            return null;
+        }
     }
 
     private static bool IsDrawable(string value)

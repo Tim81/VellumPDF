@@ -1170,8 +1170,6 @@ public sealed partial class PdfCanvas
         }
     }
 
-    private void WritePdfString(byte[] bytes) => WritePdfString(_ops, bytes);
-
     private static void WritePdfString(MemoryStream target, byte[] bytes)
     {
         target.WriteByte((byte)'(');
@@ -1193,13 +1191,16 @@ public sealed partial class PdfCanvas
         }
     }
 
-    // WritePdfString for a shown string, noting where a string over 32,767 bytes can be divided.
+    // WritePdfString for a shown string, noting where one over 32,767 bytes can be divided. A part is an even
+    // number of bytes, so that two-byte codes written through ShowText stay whole.
     private void WriteShownString(byte[] bytes)
     {
+        const int Part = PdfALimits.MaxStringBytes - 1;
+        var divide = bytes.Length > PdfALimits.MaxStringBytes;
         _ops.WriteByte((byte)'(');
         for (var i = 0; i < bytes.Length; i++)
         {
-            if (i > 0 && i % PdfALimits.MaxStringBytes == 0)
+            if (divide && i > 0 && i % Part == 0)
                 (_splits ??= []).Add(new TextSplit((int)_ops.Position, Hex: false));
             WriteEscapedByte(_ops, bytes[i]);
         }

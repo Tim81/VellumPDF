@@ -62,6 +62,9 @@ public sealed class PdfPage
     /// even when the bytes set are ones a canvas wrote. A font name given to
     /// <see cref="Canvas.PdfCanvas.SetFont"/> stays among the page's resources and is still
     /// checked.</para>
+    /// <para>It discards as well where a long shown string is divided. Bytes set here are written as they are, so
+    /// under a PDF/A-2 claim a string over 32,767 bytes in them is neither divided nor refused, even when they are the
+    /// bytes this property returned. <b>Do not pass</b> one.</para>
     /// </remarks>
     public byte[]? ContentBytes
     {
