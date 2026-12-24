@@ -69,7 +69,7 @@ public sealed partial class DocumentRenderer
     // Document.Add(Heading) creates at the top level, so the headings are the HeadingRenderer
     // entries of the renderer list, in the order they are drawn. A list item, a table cell, a band,
     // an anchored block, a note block and a generated table of contents hold no Heading and write
-    // no Hn. The tag is the one HeadingRenderer chooses. With HeadingNumbering set, the walk of
+    // no Hn. The tag is the one TagHeadings chooses. With HeadingNumbering set, the walk of
     // NavigationPlan refuses the same two cases before this runs, so a document that reaches here
     // with numbering has neither to report. An unnumbered negative level is still reported.
     private bool ReportHeadingLevels()

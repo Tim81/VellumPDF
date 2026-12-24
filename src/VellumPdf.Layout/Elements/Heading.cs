@@ -104,8 +104,8 @@ public sealed class Heading
     /// <para><b>Under PDF/UA-1 one level that would skip past the sixth turns every level past the
     /// sixth into <c>H6</c></b>. Levels 0 to 6 are tagged <c>H1</c> to <c>H7</c>; add a level 8 and
     /// the level 6 is <c>H6</c> as well as the level 8. A level skips here when its own tag is more
-    /// than one below the tag of the heading before it. PDF/A-2a and a tagged document without a
-    /// claim write the level's own tag.</para>
+    /// than one below the tag of the heading before it, or when it is the first heading. PDF/A-2a
+    /// and a tagged document without a claim write the level's own tag.</para>
     /// <para><b>With <see cref="Document.HeadingNumbering"/> set, a numbered heading at a level
     /// below 0 or above 5 is refused</b> by the save, before any layout, with
     /// <see cref="InvalidOperationException"/> naming the heading; under
@@ -120,7 +120,7 @@ public sealed class Heading
     /// <c>H1</c>, <c>H3</c>), is listed in <see cref="Document.Diagnostics"/> as
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, and
     /// <see cref="Document.StrictDiagnostics"/> refuses the save. The heading is written as given,
-    /// with the tag its level maps to. Only a heading added with <see cref="Document.Add(Heading)"/>
+    /// with the tag described above. Only a heading added with <see cref="Document.Add(Heading)"/>
     /// is read, in the order added. PDF/A-2a and an unclaimed document report no skipped level. <b>Do
     /// not pass</b> such a level under PDF/UA-1; a later major version refuses it.</para>
     /// <para>The raw value also reaches the outline builder, which hangs this heading's bookmark
