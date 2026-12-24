@@ -497,7 +497,9 @@ doc.AddOutlineEntry(new PdfOutlineEntry
 });
 ```
 
-Outline titles are stored as UTF-16BE and displayed verbatim by viewers.
+Outline titles are stored as UTF-16BE and displayed verbatim by viewers. Under a
+PDF/A-2 claim a title whose UTF-16BE form is over 32,767 bytes is written one byte
+a character if its characters allow that and it then fits. Otherwise `Save` refuses it.
 Setting `Level` controls nesting: `0` is a root item; `1` is a child of the
 nearest preceding `Level 0` entry, and so on. An entry with no earlier entry one
 level lower is written as a top-level item, and `0` is always top level. Do not

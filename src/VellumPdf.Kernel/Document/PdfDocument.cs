@@ -79,6 +79,8 @@ public sealed partial class PdfDocument : IDisposable
     private int _outputIntentComponents = 3;
     private string _outputIntentIdentifier = "sRGB IEC61966-2.1";
     private string? _outputIntentInfo;
+    // The method that gave the identifier, for a refusal to name.
+    private string _outputIntentSetter = nameof(SetPdfAOutputIntent);
 
     // Per-page ICC colour space registrations: page → list of (icc, components, name)
     private readonly Dictionary<PdfPage, List<(byte[] Icc, int Components, string Name)>> _pageColorSpaces = new();
@@ -168,6 +170,13 @@ public sealed partial class PdfDocument : IDisposable
     /// that validator. <b>Do not claim PDF/UA-1 without setting both.</b> A Kernel caller gets no
     /// report; version 3.0 will refuse such a save. The Layout package's <c>Document</c> reports
     /// both as diagnostics and refuses them under its strict mode.</para>
+    /// <para><b>Under a PDF/A-2 <see cref="Conformance"/> a string over 32,767 bytes and more than 8,388,607 indirect
+    /// objects are refused</b> (ISO 19005-2, 6.1.13), with <see cref="InvalidOperationException"/> from the save or
+    /// <see cref="PrepareForSigning"/>; <see cref="Save(System.IO.Stream)"/> lists the strings and says which refusal
+    /// spends the document. An outline title, a document information entry and an <c>AltText</c> of Latin text that
+    /// is over the limit only as UTF-16 is written one byte a character instead, and a shown string over the limit is
+    /// written as several <c>Tj</c> operators, so neither is refused. Content bytes set directly on a page are not
+    /// read or divided.</para>
     /// <para><b>A form field that is not tagged and described is refused under PDF/UA-1</b> at the save, as
     /// <see cref="Save(System.IO.Stream)"/> describes.</para>
     /// </remarks>
@@ -240,7 +249,7 @@ public sealed partial class PdfDocument : IDisposable
     /// Leading and trailing whitespace is trimmed when the value is written.
     /// </summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> The
     /// catalog <c>/Lang</c> is a text string written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an
     /// unpaired surrogate cannot be part of, so <c>Save</c> writes U+FFFD in its place. The XMP
     /// <c>dc:language</c> element leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not
@@ -253,7 +262,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. Today the
     /// first is substituted and the others are left out of the XMP packet only; version 3.0 will
     /// refuse all of them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     public string? Language { get; set; }
 
     /// <summary>Adds a new page using <see cref="DefaultPageSize"/> and returns it.</summary>
@@ -745,6 +759,20 @@ public sealed partial class PdfDocument : IDisposable
         }
     }
 
+    // PDF header and binary comment (raw bytes >= 128, ISO 32000 7.5.2). PDF/A-2 is defined against PDF 1.7, so
+    // conformance documents declare %PDF-1.7 (veraPDF rule 6.1.2); other documents use the 2.0 baseline.
+    private void WriteHeader(PdfWriter writer)
+    {
+        writer.WriteAscii("%PDF-"u8);
+        if (Conformance == PdfConformance.None)
+            writer.WriteAscii("2.0"u8);
+        else
+            writer.WriteAscii("1.7"u8);
+        writer.WriteAscii("\n%"u8);
+        writer.WriteRaw([0xE2, 0xE3, 0xCF, 0xD3]);
+        writer.WriteAscii("\n"u8);
+    }
+
     /// <summary>
     /// Refuses, before anything is written, the names a PDF/A claim cannot hold: an embedded font whose
     /// name, with the subset tag that is written, is longer than 127 bytes, holds a character above U+00FF
@@ -1002,7 +1030,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw <see cref="InvalidOperationException"/> for it, not
     /// this call (ISO 14289-1, 7.18.5); see <see cref="Save(Stream)"/>. Set <see cref="PdfLinkAnnotation.Contents"/> when the
     /// link is created, because it cannot be added later.</para>
+    /// <para><b>Under a PDF/A-2 claim a <see cref="PdfLinkAnnotation.Uri"/> over 32,767 bytes as written, which is
+    /// percent-encoded, is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <param name="page">The page that holds the link.</param>
     /// <param name="annotation">The link.</param>
     /// <exception cref="ArgumentNullException"><paramref name="page"/> is
@@ -1152,9 +1185,9 @@ public sealed partial class PdfDocument : IDisposable
     /// Entries are rendered in the order they are added.
     /// </summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate in the title is written as U+FFFD.</b> The title is a UTF-16BE text
+    /// <b>A lone UTF-16 surrogate in the title is written as U+FFFD.</b> The title is a text
     /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so
-    /// <c>Save</c> writes U+FFFD in its place. A title without one keeps its bytes.
+    /// <c>Save</c> writes U+FFFD in its place. A title without one keeps its characters.
     /// <para><b>A null entry or a null title is accepted here and makes the save throw.</b> This call
     /// only stores the entry. <b>Do not pass</b> either, or a lone surrogate. The surrogate is
     /// substituted today, and version 3.0 will refuse all three.</para>
@@ -1165,7 +1198,12 @@ public sealed partial class PdfDocument : IDisposable
     /// has none here. Nothing is added, so the document saves as if the call had never been made. A null
     /// <c>DestPage</c> is not judged here and is not refused today; see
     /// <see cref="PdfOutlineEntry.DestPage"/>.</para>
+    /// <para><b>Under a PDF/A-2 claim a title over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for a title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="entry"/>'s <see cref="PdfOutlineEntry.DestPage"/> was not returned by this
     /// document's <see cref="AddPage()"/> (<c>ParamName</c> <c>entry</c>).
@@ -1222,7 +1260,12 @@ public sealed partial class PdfDocument : IDisposable
     /// today, and version 3.0 will refuse it. Nothing is refused on this
     /// account, though Table 401 gives the name of a condition in an industry-standard registry as
     /// the typical value.
+    /// <para><b>Under a PDF/A-2 claim an identifier or <paramref name="info"/> over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for either string over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <param name="iccProfile">The raw ICC profile bytes. Must be non-null and non-empty.</param>
     /// <param name="componentCount">Number of colour components: 1 (Gray), 3 (RGB), or 4 (CMYK).</param>
     /// <param name="outputConditionIdentifier">The OutputConditionIdentifier string (e.g. "sRGB IEC61966-2.1"). Must be non-null.</param>
@@ -1240,6 +1283,7 @@ public sealed partial class PdfDocument : IDisposable
         _outputIntentComponents = componentCount;
         _outputIntentIdentifier = outputConditionIdentifier;
         _outputIntentInfo = info;
+        _outputIntentSetter = nameof(SetPdfAOutputIntent);
     }
 
     /// <summary>
@@ -1256,10 +1300,18 @@ public sealed partial class PdfDocument : IDisposable
     /// UTF-16BE with a byte order mark and keeps its characters. <b>Do not pass</b> a lone UTF-16
     /// surrogate: it is written as U+FFFD today, and version 3.0 will refuse it. Nothing is refused on this account, though Table 401 gives the name of a
     /// condition in an industry-standard registry as the typical value.
+    /// <para><b>Under a PDF/A-2 claim an identifier over 32,767 bytes as written is refused by the save</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the identifier over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <param name="outputConditionIdentifier">The OutputConditionIdentifier string written to the OutputIntent dictionary.</param>
-    public void UseCmykOutputIntent(string outputConditionIdentifier = "Generic CMYK") =>
+    public void UseCmykOutputIntent(string outputConditionIdentifier = "Generic CMYK")
+    {
         SetPdfAOutputIntent(CmykIccProfile.Bytes, 4, outputConditionIdentifier);
+        _outputIntentSetter = nameof(UseCmykOutputIntent);
+    }
 
     /// <summary>
     /// Registers an ICCBased colour space on <paramref name="page"/> for deferred
@@ -1403,7 +1455,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
     /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
     /// references the field. A later major refuses such a page.</para>
+    /// <para><b>Under a PDF/A-2 claim a name or value over 32,767 bytes as written is refused by the save</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the name or value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="name"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">
@@ -1451,7 +1508,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <para>The mark of the <c>Yes</c> state is the ZapfDingbats check mark. Under a PDF/A or
     /// PDF/UA-1 claim it is drawn as a path instead, because that font is not embedded, and the
     /// form's default resources then have no <c>ZaDb</c> entry.</para>
+    /// <para><b>Under a PDF/A-2 claim a name over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the name over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
@@ -1506,7 +1568,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
     /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
     /// references the field. A later major refuses such a page.</para>
+    /// <para><b>Under a PDF/A-2 claim a name, option or selected value over 32,767 bytes as written is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the name, an option or the selected value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/>, or an element of <paramref name="options"/>, is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, or <paramref name="selected"/> is not one of <paramref name="options"/> (<c>ParamName</c> <c>selected</c>).</exception>
     /// <exception cref="ArgumentException">
@@ -1574,8 +1641,7 @@ public sealed partial class PdfDocument : IDisposable
     /// A program that reads <c>/V</c> without <c>/Opt</c> sees that number, and it can equal another
     /// button's export value: with <c>"1"</c> and <c>"\u6F22"</c> and the second selected,
     /// <c>/V</c> is <c>/1</c>. <c>/Opt</c> holds the export values (ISO 32000-2, 12.7.5.2.3).</para>
-    /// <para><b>Do not</b> pass a lone UTF-16 surrogate or U+001B, or, under PDF/A, a value over
-    /// 32,767 bytes as a text string (ISO 19005-2, 6.1.13). All are accepted today. A lone surrogate
+    /// <para><b>Do not</b> pass a lone UTF-16 surrogate or U+001B. Both are accepted today. A lone surrogate
     /// is written in <c>/Opt</c> as U+FFFD, and U+001B in a UTF-16BE string starts a language escape
     /// sequence (ISO 32000-2, 7.9.2.2.2).</para>
     /// <para><b>A <paramref name="selectedExportValue"/> that is not the export value of a button in
@@ -1611,7 +1677,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <para>The dot of a selected button is a ZapfDingbats character. Under a PDF/A or PDF/UA-1
     /// claim it is drawn as a path instead, as the mark of <see cref="AddCheckBox"/> is, and the
     /// group has no <c>/DA</c>.</para>
+    /// <para><b>Under a PDF/A-2 claim a name or export value over 32,767 bytes as written is refused by the save</b>
+    /// (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the name or an export value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
     /// <exception cref="ArgumentException">
@@ -1687,7 +1758,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
     /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
     /// references the field. A later major refuses such a page.</para>
+    /// <para><b>Under a PDF/A-2 claim a name or caption over 32,767 bytes as written is refused by the save</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the name or caption over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="caption"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">
@@ -1941,6 +2017,21 @@ public sealed partial class PdfDocument : IDisposable
     /// gradient or opacity value can stay on the page. For those, and for a page, link, outline entry
     /// or form field, build a new document, or clear <see cref="Conformance"/>. A
     /// <see cref="PdfStructElem.BoundingBox"/> can be set again on the same document.</para>
+    /// <para><b>A string over 32,767 bytes as written is refused under a PDF/A-2 <see cref="Conformance"/></b> (ISO
+    /// 19005-2, 6.1.13): a document information entry, <see cref="Language"/>, an output intent string, an outline
+    /// title, a link's URI as percent-encoded, a form field's name, value, choice, caption or export value, and, in a
+    /// tagged document, a structure element's <c>AltText</c> or <c>Language</c>. The bytes are those of the string
+    /// before escapes: two a UTF-16 code unit and two more in UTF-16BE, one a character otherwise. An outline title,
+    /// a document information entry or an <c>AltText</c> whose UTF-16BE form is over the limit is written one byte a
+    /// character when it holds only the characters <see cref="SetPdfAOutputIntent"/> names for that form. Nothing is
+    /// written and the document can be saved again with a shorter value; an outline entry, a link or a form field
+    /// cannot be removed, so for those build a new document. A string a <see cref="PdfCanvas"/> shows is not refused:
+    /// it is written as several <c>Tj</c> operators. Content bytes set on a page (<see cref="PdfPage.ContentBytes"/>)
+    /// are not read or divided.</para>
+    /// <para><b>More than 8,388,607 indirect objects are refused under the same claim</b> (ISO 19005-2, 6.1.13). The
+    /// count is known only once the document is built, so nothing is written but <b>this document cannot be saved
+    /// again</b>: build a new one. Objects the signing package adds to a prepared file afterwards are not
+    /// counted.</para>
     /// <para><b>A form field that is not tagged and described is refused under <see cref="PdfConformance.PdfUA1"/>.</b> Each widget on
     /// a page has to be referenced by a <c>Form</c> element and have a description, as <see cref="AddTextField"/> says (ISO 14289-1,
     /// 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or only touches it is exempt. Nothing is written. On the
@@ -1977,25 +2068,12 @@ public sealed partial class PdfDocument : IDisposable
 
         // Linearized path buffers everything internally; the shared writer/xref/header are
         // not used for the linearized branch but are still needed to build the object graph.
-        // Write the header to a throwaway stream so the build code (which checks writer.Position
-        // in CrossReferenceBuilder) works; the real header is written inside WriteLinearized.
+        // Its header goes to a throwaway stream; the real one is written inside WriteLinearized.
         var writer = Linearize
             ? new PdfWriter(new MemoryStream())
             : new PdfWriter(destination);
         var xref = new CrossReferenceBuilder();
         var registry = new PdfObjectRegistry();
-
-        // PDF header + binary comment (raw bytes >= 128, ISO 32000 7.5.2). PDF/A-2 is
-        // defined against PDF 1.7, so conformance documents declare %PDF-1.7 (veraPDF
-        // rule 6.1.2); other documents use the 2.0 baseline.
-        writer.WriteAscii("%PDF-"u8);
-        if (Conformance == PdfConformance.None)
-            writer.WriteAscii("2.0"u8);
-        else
-            writer.WriteAscii("1.7"u8);
-        writer.WriteAscii("\n%"u8);
-        writer.WriteRaw([0xE2, 0xE3, 0xCF, 0xD3]);
-        writer.WriteAscii("\n"u8);
 
         // ── Pre-allocate references for page-tree and catalog (forward refs) ──
 
@@ -2024,8 +2102,7 @@ public sealed partial class PdfDocument : IDisposable
         // ── Fill content stream values ─────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)
         {
-            var content = _pages[i].ContentBytes ?? [];
-            registry.SetValue(pageContentRefs[i], new PdfStream(content));
+            registry.SetValue(pageContentRefs[i], new PdfStream(_pages[i].ContentToSave(PdfALimits.Applies(Conformance))));
         }
 
         // ── Register image XObjects (deduplicated by image identity) ───────
@@ -2187,7 +2264,7 @@ public sealed partial class PdfDocument : IDisposable
         registry.SetValue(pageTreeRef, pageTree);
 
         // ── Fill info dict value ───────────────────────────────────────────
-        registry.SetValue(infoRef, Info.BuildDictionary());
+        registry.SetValue(infoRef, Info.BuildDictionary(PdfALimits.Applies(Conformance)));
 
         // ── Build XMP metadata stream ──────────────────────────────────────
         var ts = Timestamp ?? DateTimeOffset.UtcNow;
@@ -2243,6 +2320,11 @@ public sealed partial class PdfDocument : IDisposable
             AcroFormFollowsMetadata: false, outputIntentsRef, destsRoot, pageLabelsRoot));
 
         registry.SetValue(catalogRef, catalog);
+
+        // Object streams add the object stream and the cross-reference stream, linearization its parameter
+        // dictionary and hint stream.
+        RefuseObjectCount(registry.ObjectCount + (UseObjectStreams || Linearize ? 2 : 0));
+        WriteHeader(writer);
 
         if (UseObjectStreams)
         {
@@ -2514,6 +2596,10 @@ public sealed partial class PdfDocument : IDisposable
     /// gradient or opacity value can stay on the page. For those, and for a page, link, outline entry
     /// or form field, build a new document, or clear <see cref="Conformance"/>. A
     /// <see cref="PdfStructElem.BoundingBox"/> can be set again on the same document.</para>
+    /// <para><b>The limits on a string and on the number of indirect objects</b> that
+    /// <see cref="Save(System.IO.Stream)"/> gives apply here too, and a signature's name, reason, location and
+    /// contact are held to the string limit (<see cref="SignaturePlaceholderOptions"/>). A refusal for the object
+    /// count spends this document. Objects the signing package adds after this call are not counted.</para>
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {
@@ -2543,6 +2629,7 @@ public sealed partial class PdfDocument : IDisposable
         RefuseUntaggedLinks();
         RefuseUnwritableNames();
         RefuseLimits();
+        RefuseSignatureStrings(options);
         // A page index past the last page is refused below, as it was before this check existed.
         if (options.SignaturePage < _pages.Count)
             RefuseUntaggedOrUnnamedWidgets();
@@ -2554,16 +2641,6 @@ public sealed partial class PdfDocument : IDisposable
         var writer = new PdfWriter(destination);
         var xref = new CrossReferenceBuilder();
         var registry = new PdfObjectRegistry();
-
-        // PDF header — conformance documents declare %PDF-1.7 (veraPDF rule 6.1.2).
-        writer.WriteAscii("%PDF-"u8);
-        if (Conformance == PdfConformance.None)
-            writer.WriteAscii("2.0"u8);
-        else
-            writer.WriteAscii("1.7"u8);
-        writer.WriteAscii("\n%"u8);
-        writer.WriteRaw([0xE2, 0xE3, 0xCF, 0xD3]);
-        writer.WriteAscii("\n"u8);
 
         // ── Pre-allocate references ────────────────────────────────────────────
         var pageContentRefs = new PdfIndirectReference[_pages.Count];
@@ -2587,8 +2664,7 @@ public sealed partial class PdfDocument : IDisposable
         // ── Content streams ────────────────────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)
         {
-            var content = _pages[i].ContentBytes ?? [];
-            registry.SetValue(pageContentRefs[i], new PdfStream(content));
+            registry.SetValue(pageContentRefs[i], new PdfStream(_pages[i].ContentToSave(PdfALimits.Applies(Conformance))));
         }
 
         // ── Image XObjects ─────────────────────────────────────────────────────
@@ -2743,7 +2819,7 @@ public sealed partial class PdfDocument : IDisposable
         registry.SetValue(pageTreeRef, pageTree);
 
         // ── Info dict ─────────────────────────────────────────────────────────
-        registry.SetValue(infoRef, Info.BuildDictionary());
+        registry.SetValue(infoRef, Info.BuildDictionary(PdfALimits.Applies(Conformance)));
 
         // ── XMP metadata ──────────────────────────────────────────────────────
         var ts = Timestamp ?? DateTimeOffset.UtcNow;
@@ -2853,6 +2929,9 @@ public sealed partial class PdfDocument : IDisposable
             AcroFormFollowsMetadata: true, outputIntentsRef, destsRoot, pageLabelsRoot));
 
         registry.SetValue(catalogRef, catalog);
+
+        RefuseObjectCount(registry.ObjectCount);
+        WriteHeader(writer);
 
         // ── Write all objects ──────────────────────────────────────────────────
         registry.WriteAll(writer, xref);
@@ -3513,7 +3592,7 @@ public sealed partial class PdfDocument : IDisposable
         for (var i = 0; i < _outlineEntries.Count; i++)
         {
             var entry = _outlineEntries[i];
-            var title = PdfLiteralString.FromUnicode(entry.Title);
+            var title = PdfLiteralString.FromUnicodeWithin(entry.Title, PdfALimits.Applies(Conformance));
 
             // /Dest [pageRef /XYZ left top null]
             pageRefMap.TryGetValue(entry.DestPage, out var destPageRef);

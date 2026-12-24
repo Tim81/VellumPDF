@@ -455,7 +455,12 @@ public sealed class Document : IDisposable
     /// refuses them. See <see cref="PdfDocument.Language"/>.</para>
     /// <para>Do not pass a value that is not a language tag, a lone surrogate, U+FFFE, U+FFFF or
     /// such a control code. A later major version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// property, before any layout, when <see cref="StrictDiagnostics"/> is set and the document claims
@@ -1832,7 +1837,12 @@ public sealed class Document : IDisposable
     /// UTF-16 surrogate in either is not a character and is written as U+FFFD.</para>
     /// <para>Do not pass bytes that are not an ICC profile, a count that does not match it, or a
     /// lone surrogate. A later major version will refuse all three.</para>
+    /// <para><b>Under a PDF/A-2 claim an identifier or <paramref name="info"/> over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for either string over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="iccProfile"/> is null or empty.
     /// </exception>
@@ -1863,7 +1873,12 @@ public sealed class Document : IDisposable
     /// <see cref="PdfConformance.None"/>. The identifier is written as a text string,
     /// as on <see cref="SetPdfAOutputIntent"/>: a lone UTF-16 surrogate is written as U+FFFD, and
     /// version 3.0 will refuse it.
+    /// <para><b>Under a PDF/A-2 claim an identifier over 32,767 bytes as written is refused by the save</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the identifier over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="outputConditionIdentifier"/> is <see langword="null"/>.
     /// </exception>
