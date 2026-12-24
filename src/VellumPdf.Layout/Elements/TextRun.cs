@@ -113,7 +113,9 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// neighbours. A run that is split over pages writes the replacement on the first and an empty
     /// one on each later page. A renderer you construct to start after the run's first line writes
     /// only empty ones, so what it draws of the run adds nothing to the extracted text.</para>
-    /// <para>Under PDF/A-2a a private-use character needs a replacement (ISO 19005-2, 6.2.11.7.3).
+    /// <para>Under PDF/A-2a a private-use character needs a replacement (ISO 19005-2, 6.2.11.7.3);
+    /// without one the save reports <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>,
+    /// or throws when the style has <see cref="TextStyle.FallbackFonts"/>.
     /// A heading's bookmark title and a band's <c>{chapter}</c> are read from the replacement,
     /// unless <see cref="Heading.BookmarkTitle"/> is set. Its table of contents line and a heading
     /// reference with a title write it as the heading does. <see cref="Heading.Text"/> and
