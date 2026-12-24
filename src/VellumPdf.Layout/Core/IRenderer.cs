@@ -40,7 +40,9 @@ public interface IRenderer
     /// <see cref="LayoutResult.Outcome.Partial"/>, and each retry after
     /// <see cref="LayoutResult.Outcome.Nothing"/>, counts as one. An overflow that never gets
     /// smaller reaches the limit; the save then throws. Make each overflow hold less than the
-    /// renderer that returned it.</para>
+    /// renderer that returned it. A <see cref="VellumPdf.Layout.Rendering.Table.TableRenderer"/>
+    /// that you forward to starts a cut row again when the width you give it changes, which can
+    /// reach the limit; see its <c>Layout</c> method.</para>
     /// <para><b>A word wider than its line is cut at the glyph unless the context says
     /// otherwise.</b> The document sets <see cref="LayoutContext.BreakLongWordsAtPlaces"/> on every
     /// context from <see cref="VellumPdf.Layout.Document.BreakLongWordsAtPlaces"/>. A renderer of

@@ -102,12 +102,25 @@ public sealed partial class DocumentRenderer
             + "increase the page size.");
     }
 
-    private static InvalidOperationException TooManyContinuations() =>
-        new($"A single element needed more than {MaxContinuationsPerElement} page continuations, so " +
+    private InvalidOperationException TooManyContinuations(ContinuationSession session)
+    {
+        var message = $"A single element needed more than {MaxContinuationsPerElement} page continuations, so " +
             "its layout is not converging. Either an overflow renderer never advances, or the " +
             "element genuinely spans more pages than one element may and should be split into " +
             "several, or its height sits within a rounding error of the content area, so " +
-            "pagination refuses and accepts it by turns.");
+            "pagination refuses and accepts it by turns.";
+
+        // Said only where one row's restarts are a large part of the continuations: a change of width
+        // or two, in a placement that fails for another reason, is not the reason.
+        var (times, row, cutAt, given) = session.MostRestartedRow;
+        if (times > 1 && times >= ContinuationLimit / 10)
+        {
+            message += FormattableString.Invariant(
+                $" Table row {row} was cut between its lines and started again from its first line {times} times, because the width inside the table's margins changed after the cut: the last time, {cutAt}pt where the row was cut, then {given}pt. A cut row is continued only at the width it was cut at. Give the table the same width in every layout call after the cut, then save a new Document.");
+        }
+
+        return new InvalidOperationException(message);
+    }
 
     private readonly PdfDocument _pdf;
     private readonly PdfRectangle _pageSize;
@@ -1534,6 +1547,7 @@ public sealed partial class DocumentRenderer
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
             Session = session,
+            Restarts = session,
         });
     }
 
@@ -2238,7 +2252,7 @@ public sealed partial class DocumentRenderer
                 // branch can arrive with a page still open, because the Partial branch has
                 // already finished one. The measuring pass has no page to commit.
                 if (!_measuring) FinishCurrentPage(totalPages);
-                throw TooManyContinuations();
+                throw TooManyContinuations(session);
             }
         }
     }

@@ -193,8 +193,8 @@ public sealed class LayoutContext
     internal bool HonourLineCounts { get; init; }
 
     // Session and everything that reads it exist only to keep the 2.3.3 continuation verdict;
-    // removed in 3.0 (#688). One reference is all a context carries, which is eight bytes for
-    // each layout call.
+    // removed in 3.0 (#688). It is one reference, eight bytes for each layout call; Restarts, below,
+    // is a second.
     /// <summary>
     /// The session the document made this context for, whose
     /// <see cref="ContinuationSession.Called"/> is the renderer it called. Null on a context built
@@ -202,6 +202,11 @@ public sealed class LayoutContext
     /// parent made for a child it lays out as the twin.
     /// </summary>
     internal ContinuationSession? Session { get; init; }
+
+    // Where a table says that a cut row started again because its width changed, for the message of
+    // the continuation limit (#914). Unlike Session it is copied by WithArea, because the caller's
+    // renderer that changes a width derives its context that way.
+    internal ContinuationSession? Restarts { get; init; }
 
     // 2.x compatibility device, removed in 3.0 (#688): 3.0 lays a built-in renderer out one way
     // under every context, so there is no twin to select.
@@ -262,6 +267,7 @@ public sealed class LayoutContext
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
             Session = ModeFor(parent) == ContinuationMode.Twin ? null : ContinuationSession.ViewFor(child, ModeFor(parent), Session),
+            Restarts = Restarts,
         };
 
     // Removed in 3.0 (#688).
@@ -325,5 +331,6 @@ public sealed class LayoutContext
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
+            Restarts = Restarts,
         };
 }

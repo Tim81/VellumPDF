@@ -344,9 +344,16 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// not fit is not cut. The table splits before that row as it does for any row that does not
     /// fit, keeping a <see cref="Cell.RowSpan"/> group whole; when it is the first row in the
     /// area the call returns <see cref="LayoutResult.Outcome.Nothing"/>. A row that was already
-    /// cut keeps cutting under such a context only at the width it was cut at. At another width
-    /// the saved lines are dropped and the row is laid out again from its first line, which
-    /// under a context without the box is not cut.</para>
+    /// cut keeps cutting under such a context, at that width; at another it starts again, as the
+    /// next paragraph says, and is then not cut.</para>
+    /// <para><b>A cut row is continued only at the width it was cut at</b>, the width inside
+    /// <see cref="TableElement.Margins"/>. At another width the saved lines are dropped and it
+    /// starts again from its first line, so lines that an earlier page drew are drawn again. A width
+    /// that changes on page after page can keep the row from ever ending, and the save then throws
+    /// <see cref="InvalidOperationException"/> at its limit of 50,000 page continuations. The message
+    /// names the row and the two widths where one row started again for at least a tenth of those
+    /// continuations. <b>Do not change the width you give a table from one layout call to the next
+    /// after a row is cut.</b></para>
     /// <para>With <see cref="TableElement.Caption"/> set, this renderer lays the caption out at the
     /// width the columns resolve to and draws it, so a renderer of yours that forwards to this one
     /// draws it too. A caption placed before the rows is reserved at the top of the part that
@@ -390,8 +397,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// are refused the same way where the cell is drawn. The retry on a new page also throws it,
     /// saying the element is too tall, when the rows that remain cannot be placed on a page; the
     /// message then, without a caption on the table, ends with the rows or the cell it names; with
-    /// one, do not rely on which message it gives. A cell built from runs holds a page
-    /// reference and this method runs outside a save; see <see cref="ListRenderer.Layout"/>.
+    /// one, do not rely on which message it gives. The save also throws it at its limit of page
+    /// continuations, which a width that changes after a row is cut can reach. A cell built from
+    /// runs holds a page reference and this method runs outside a save; see <see cref="ListRenderer.Layout"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses a non-finite <see cref="Cell.Background"/> or
@@ -449,6 +457,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // Rows added since the cut leave the heights short, which is why only the cut row is asked
         // for. A table of header rows alone that gets a data row makes the cut row part of the
         // repeated header, which is never split, so the table is laid out again from there.
+        if (_resumeLines is { } dropped && !dropped.Width.Equals(area.Width))
+            context.Restarts?.RowRestarted(_table, dropped.Row, dropped.Width, area.Width);
+
         var resumed = _resumeLines is { } carried
             && carried.Width.Equals(area.Width)
             && _resumeFrom is not null
