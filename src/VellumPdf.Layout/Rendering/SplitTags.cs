@@ -26,6 +26,9 @@ internal sealed class SplitTags
     // The number of the piece that follows the one drawn last.
     internal int Next => _next;
 
+    // Whether everything drawn into the element so far is on this page.
+    internal bool IsOnlyOn(PdfPage page) => _pages.Count == 1 && _pages.Contains(page);
+
     /// <summary>
     /// The holder the piece joins, or null when it is drawn as it is without one: untagged, or
     /// onto a page that is not the document's, which takes none of its marked content.

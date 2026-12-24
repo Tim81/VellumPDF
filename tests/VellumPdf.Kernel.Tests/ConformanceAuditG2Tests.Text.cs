@@ -476,7 +476,7 @@ public sealed partial class ConformanceAuditG2Tests
         var bytes = TextFixture(claim);
 
         // The only rule the fixture is expected to fail is the one for a private use character
-        // without ActualText at level A (gap #602), which no test here hides.
+        // at level A: the fixture gives that run no ActualText.
         var failed = VeraPdfFailures(Flavour(claim), bytes);
         Assert.Equal(claim == PdfConformance.PdfA2a ? ["6.2.11.7.3-1"] : [], failed);
         QpdfChecks(bytes);

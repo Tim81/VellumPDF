@@ -86,7 +86,7 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                     continue;
 
                 // Check struct-element /Lang via MCID→ParentTree resolution.
-                if (seq.Mcid is int mcid)
+                if ((seq.Mcid ?? seq.AncestorMcid) is int mcid)
                 {
                     var node = structTree.StructNodeForMcid(context, page, mcid);
                     if (StructureTree.HasLangInHierarchy(node))

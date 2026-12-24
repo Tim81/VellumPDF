@@ -11292,6 +11292,35 @@ public sealed partial class PdfPreflightTests
     }
 
     /// <summary>
+    /// §7.2-30: catalog has no /Lang, and a /Span with /ActualText and no MCID of its own lies in
+    /// the sequence of a structure element. The element's /Lang is the language of the span.
+    /// </summary>
+    [Theory]
+    [InlineData("/Lang (en-US) ", false)]
+    [InlineData("", true)]
+    public void UaMcSpanNestedInAnElementWithLang_NoFire7230(string elementLang, bool fires)
+    {
+        var bytes = AssemblePdf(
+            [
+                new("<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> "
+                    + "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R >>"),
+                _pagesObj,
+                new("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /StructParents 0 /Contents 5 0 R >>"),
+                new("<< /Type /StructTreeRoot /K [6 0 R] /ParentTree 7 0 R >>"),
+                new(string.Empty, Encoding.ASCII.GetBytes(
+                    "/P << /MCID 0 >> BDC /Span << /ActualText (hello) >> BDC BT (A) Tj ET EMC EMC")),
+                new($"<< /Type /StructElem /S /P /P 4 0 R {elementLang}/Pg 3 0 R /K 0 >>"),
+                new("<< /Nums [0 [6 0 R]] >>"),
+            ],
+            metadataOverride: UaXmpBytes());
+
+        var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
+
+        Assert.Equal(fires, result.Assertions.Any(a => a.RuleId == "ISO14289-1:7.2-30"));
+        Assert.Equal(fires, result.Assertions.Any(a => a.RuleId == "ISO14289-1:7.2-34"));
+    }
+
+    /// <summary>
     /// §7.2-30 FP guard: catalog has no /Lang but /Span BDC has /ActualText AND /Lang.
     /// Rule must NOT fire 7.2-30.
     /// </summary>

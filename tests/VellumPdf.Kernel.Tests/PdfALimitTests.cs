@@ -474,7 +474,7 @@ public sealed class PdfALimitTests
         Assert.Equal(
             "The Figure structure element has a BoundingBox with UrX = 3.40300000000001E+38. The document claims "
             + "PDF/A-2b, and ISO 19005-2, 6.1.13 allows no real number larger in magnitude than 3.403E+38, so the "
-            + "saved file would not comply. Set a smaller BoundingBox, or set Conformance to None.",
+            + "saved file would not comply. Set a smaller BoundingBox, or, where Layout set it, keep the element within the page, or set Conformance to None.",
             refusal.Message);
         Assert.Equal(0, ms.Length);
         figure.BoundingBox = new PdfRectangle(0, 0, 1, 1);
@@ -876,7 +876,13 @@ public sealed class PdfALimitTests
                 Assert.Equal(expected, outcome.Refusal?.GetType());
                 if (expected is not null)
                     Assert.Equal(0, outcome.BytesWritten);
-            });
+                // Where no rule of the save call refuses, the refusal is the limit's.
+                if (expected is not null && SaveMatrix.ExpectedRefusal(claim, call, settings) is null)
+                    Assert.Contains("6.1.13", outcome.Refusal!.Message, StringComparison.Ordinal);
+            },
+            builderRefusal: SaveMatrix.ExpectedRefusal(claim, call, settings) is null && PdfAClaimsUnderTest.Contains(claim)
+                ? typeof(InvalidOperationException)
+                : null);
 
     [Fact]
     public void AForeignPageLeafIsReportedBeforeAPageSizeOverTheLimit()

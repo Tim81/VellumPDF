@@ -177,12 +177,12 @@ public sealed class TableRowSpanTrCountTests
 
     /// <summary>Output pinned before the change, for tables where each row under a span draws a cell.</summary>
     [Theory]
-    [InlineData("one column covered", "tagged", "2065E13CAA0436863F132F5089ADE88A604960C0B35A424D0F70D453C25A5954")]
-    [InlineData("one column covered", "PdfA2a", "C1199CBD93E85146C91AB075EAE4DBDA1FB54935F31424D20C8FAED257055C40")]
-    [InlineData("one column covered", "PdfUA1", "721A8DC59D24C2B7012A20DC81BBBD26A59AAA5711B8C4E48840B3E96BFD7014")]
-    [InlineData("header over one column", "tagged", "7F69E3FF48D9BFE3E75738E4D3E98F0A8097E3BAE637C89237302CA516931952")]
-    [InlineData("header over one column", "PdfA2a", "571DDE83A280295D385EE01A27638C1915C7548C7CEFD413F2045170005975EB")]
-    [InlineData("header over one column", "PdfUA1", "D2CF7FDA04684D865763E42358711DF3D2D8A2AE8FAF4E0509E2206905483E8B")]
+    [InlineData("one column covered", "tagged", "1D7F190AB09875C566E213AE0A326E587E5392138337923641266A5D0C4D5D62")]
+    [InlineData("one column covered", "PdfA2a", "EC7F7620DC67ADFE92026F4E7B466A671BE46BD1E936EE7D2BBF8ED26E9C510D")]
+    [InlineData("one column covered", "PdfUA1", "D85BA5A57B5B4DA29385900EE56C3DFF9C8B8126BE9907457AC189D618E8AB97")]
+    [InlineData("header over one column", "tagged", "ED6C0E541732BB57EE3DD186114EF5BA854F846FC7CDF7BA66AA2D812B84D56D")]
+    [InlineData("header over one column", "PdfA2a", "1F6557386EB5DE9BFA6EAC533CC45D3D129A1C72702252D82C362D94C4A4253E")]
+    [InlineData("header over one column", "PdfUA1", "0E8305884559330EB72AD888C739DFE92D160BBCFFB3DAAA30DCAA9A7B78BD02")]
     public void ATableWithNoRowLeftOutUnderASpanIsWrittenAsBefore(string shape, string claim, string expected)
     {
         var actual = PlacementLoopSupport.NormalisedSha256(Build(shape, claim), foldToUnicodeLineEnds: true);

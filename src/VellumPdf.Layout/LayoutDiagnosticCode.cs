@@ -600,6 +600,9 @@ public enum LayoutDiagnosticCode
     /// <c>/Lang</c> holds it. A renderer
     /// you wrote is not read. The save writes the value as given, and veraPDF refuses the file under
     /// its rule 7.2-29 or 6.7.4-1. It is reported before any layout.
+    /// One item stands for one element and one value, white space at its ends aside, and
+    /// <see cref="LayoutDiagnostic.Count"/> is the number of places in the element that hold it,
+    /// such as the cells of a table.
     /// <b>Do not pass a value that is not a Language-Tag</b>, such as <c>not a tag</c>,
     /// <c>en_US</c> or <c>en-</c>; a later major version refuses it.
     /// </remarks>

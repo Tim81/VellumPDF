@@ -250,8 +250,27 @@ public sealed partial class ConformanceAuditG3Tests
 
         var p = Assert.Single(Assert.Single(structure.OfType("LBody")).Children);
         Assert.Equal(["Link", "Link"], p.Children.Select(c => c.Type));
+        Assert.Equal([0, 1], p.Children.Select(c => Assert.Single(SequencesOf(scan, c)).Page));
+        // Each Link holds one annotation of its own, on the page of its text. The marker takes the item's
+        // style, so its Lbl holds a Link beside the two of the text.
+        var links = structure.OfType("Link").ToList();
+        Assert.Equal(3, links.Count);
+        Assert.All(links, c => Assert.Equal(
+            Assert.Single(SequencesOf(scan, c)).Page, Assert.Single(c.Kids, k => k.Kind == "OBJR").Page));
+        Assert.Equal(
+            AnnotationsOf(pdf).Select(a => a.ObjectNumber).Order(),
+            links.Select(AnnotationHeldBy).Order());
         MatchContentToStructure(pdf, scan, structure);
         Passes(PdfConformance.PdfUA1, bytes);
+    }
+
+    // The object number of the annotation the one OBJR kid of an element names.
+    private static int AnnotationHeldBy(Elem element)
+    {
+        var kids = element.Dict.Get(N("K"));
+        var items = kids is PdfArray array ? array.Items() : [kids!];
+        var reference = Assert.Single(items.OfType<PdfDictionary>(), d => d.Get(PdfName.Type) is PdfName { Value: "OBJR" });
+        return Assert.IsType<PdfIndirectReference>(reference.Get(N("Obj"))).ObjectNumber;
     }
 
     // Pieces drawn by hand: a piece joins only when it follows the piece drawn before it.
