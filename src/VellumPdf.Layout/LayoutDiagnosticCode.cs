@@ -544,8 +544,9 @@ public enum LayoutDiagnosticCode
     /// <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>, <see cref="Elements.ListItem"/>
     /// or <see cref="Elements.Table.Cell"/> whose <c>Language</c> is <see langword="null"/>, empty or
     /// only white space, a <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/>
-    /// through its paragraphs, a <see cref="Elements.Preformatted"/> block and a
-    /// <see cref="Elements.Caption"/> (none of which has a <c>Language</c>), and the alternate text of a
+    /// through its paragraphs, a <see cref="Elements.Preformatted"/> block (which has no
+    /// <c>Language</c>), a <see cref="Elements.Caption"/> whose <c>Language</c> is
+    /// <see langword="null"/>, empty or only white space, and the alternate text of a
     /// <see cref="Elements.LayoutImage"/> or <see cref="Elements.PieChart"/>, which is written whether or
     /// not <c>AltText</c> is set. A list item's <c>Language</c> is written on the paragraph of its
     /// content only, so a marker written as characters, in a <c>Lbl</c>, never carries it: a list
@@ -556,7 +557,11 @@ public enum LayoutDiagnosticCode
     /// The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
     /// an artifact with no structure element, and veraPDF reads it as text all the same. The label of a
     /// <see cref="Elements.TextRun.HeadingReference"/> with the title is not counted when its heading
-    /// has a well-formed <c>Language</c>, which the label declares.</description></item>
+    /// has a well-formed <c>Language</c>, which the label declares. Nor is the label of a
+    /// <see cref="Elements.TextRun.CaptionReference"/> that prints a caption's own
+    /// <see cref="Elements.Caption.Label"/> where that caption has a <c>Language</c>. A numbered caption
+    /// of a table or list with no <c>Language</c> is counted for its number also when all of its own
+    /// runs are such labels.</description></item>
     /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
     /// undeclared whatever its <c>Language</c>.</description></item>
     /// <item><description>The text of a running band, which is an artifact that veraPDF also reads.</description></item>
@@ -593,7 +598,9 @@ public enum LayoutDiagnosticCode
     /// a value that is empty or only white space writes no <c>/Lang</c> and is not reported. The members read are <see cref="Document.Language"/> and the
     /// <c>Language</c> of <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>,
     /// <see cref="Elements.ListItem"/> and <see cref="Elements.Table.Cell"/>; those of a
-    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'. A
+    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'.
+    /// <see cref="Elements.Caption.Language"/> refuses such a value where it is set, so it is
+    /// never reported. A
     /// paragraph of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block writes no structure
     /// element, and an item below the second list level writes nothing unless
     /// <see cref="Document.DrawNestedListLevels"/> is on, so a value there is not reported. <b>With

@@ -44,6 +44,9 @@ namespace VellumPdf.Layout.Elements;
 /// <item><term>A <see cref="CaptionCounter"/> string that is null, or holds an unpaired surrogate or
 /// a control character</term><description><see cref="ArgumentNullException"/> or
 /// <see cref="ArgumentException"/> from the <c>init</c> accessor.</description></item>
+/// <item><term>A <see cref="Caption.Label"/> that is white space only, or holds an unpaired
+/// surrogate or a control character</term><description><see cref="ArgumentException"/> from the
+/// <c>init</c> accessor.</description></item>
 /// <item><term>A <see cref="CaptionCounter.Format"/> the enumeration does not name, or a
 /// <see cref="CaptionCounter.Start"/> below 1</term><description>
 /// <see cref="ArgumentOutOfRangeException"/> from the <c>init</c> accessor.</description></item>
@@ -82,8 +85,9 @@ namespace VellumPdf.Layout.Elements;
 /// <para><b>Do not rely</b> on a number in a renderer of yours that wraps one of the library's:
 /// the save does not see the wrapped element, and when its caption is counted elsewhere the
 /// wrapper draws that number too. Do not give one numbered <see cref="Caption"/> to two
-/// placements, and do not read <see cref="Caption.Text"/> for the number. The label takes the
-/// document's language; a caption has none, so do not rely on a label in another language.</para>
+/// placements, and do not read <see cref="Caption.Text"/> for the number. The counter's word takes the
+/// document's language, also in a caption whose <see cref="Caption.Language"/> is another one, and a
+/// caption's own <see cref="Caption.Label"/> takes the caption's.</para>
 /// </remarks>
 public sealed class CaptionNumbering
 {
@@ -111,7 +115,8 @@ public sealed class CaptionNumbering
 /// A number is drawn as <c>Label LabelSeparator Count Suffix TextSeparator</c> before the caption's
 /// own text: with <see cref="Label"/> <c>"Figuur"</c> and <see cref="Suffix"/> <c>":"</c>, the
 /// third counted figure reads <c>Figuur 3: text</c>. The label and its separator are left out when
-/// <see cref="Label"/> is empty, and the library supplies no label text of its own. With
+/// <see cref="Label"/> is empty, and the library supplies no label text of its own. A caption's
+/// own <see cref="Caption.Label"/> takes the place of <see cref="Label"/> for that caption. With
 /// <see cref="ChapterLevel"/> set the count follows the number of the chapter it is in, as
 /// <c>Label LabelSeparator Chapter ChapterSeparator Count Suffix TextSeparator</c>, and reads
 /// <c>Figuur 2.3: text</c> for the third figure of chapter 2.
@@ -145,7 +150,8 @@ public sealed class CaptionCounter
     // The same rule as HeadingNumbering's strings: null, an unpaired surrogate, a control character.
     internal static string Text(string? value) => HeadingNumbering.Text(value);
 
-    /// <summary>The word before the number, such as <c>Figuur</c>. Default empty: no label.</summary>
+    /// <summary>The word before the number, such as <c>Figuur</c>. Default empty: no label. A
+    /// caption that sets <see cref="Caption.Label"/> has its own instead.</summary>
     /// <remarks>
     /// <b>A null string, or one with an unpaired surrogate or a control character, is
     /// refused</b> by this <c>init</c> accessor, as the type remarks say.
@@ -166,8 +172,9 @@ public sealed class CaptionCounter
         init => _label = Text(value);
     }
 
-    /// <summary>The text between the label and the number. Default one space. Not written when
-    /// <see cref="Label"/> is empty.</summary>
+    /// <summary>The text between the label and the number. Default one space. Not written when the
+    /// word is empty: <see cref="Label"/>, or the caption's own <see cref="Caption.Label"/> where it
+    /// is set.</summary>
     /// <remarks>
     /// <b>A null string, or one with an unpaired surrogate or a control character, is
     /// refused</b> by this <c>init</c> accessor, as the type remarks say.

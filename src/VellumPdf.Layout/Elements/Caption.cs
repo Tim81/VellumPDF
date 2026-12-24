@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Rendering;
 
 namespace VellumPdf.Layout.Elements;
 
@@ -221,6 +222,113 @@ public sealed class Caption
             : throw new ArgumentOutOfRangeException(
                 nameof(Spacing), value, "A caption's Spacing must be finite and not negative.");
     }
+
+    /// <summary>
+    /// The language of the caption's text and of its own <see cref="Label"/>, a language tag such
+    /// as <c>"nl-NL"</c>, or null, the default, when it is the document's. In a tagged document it is written as <c>/Lang</c> on
+    /// the <c>P</c> inside the <c>Caption</c> element (ISO 32000-1, 14.9.2.3). The element the
+    /// caption belongs to takes nothing from it: an image's alternate text stays in the
+    /// document's language.
+    /// </summary>
+    /// <remarks>
+    /// <b>A value that is not a well-formed language tag is refused.</b> This <c>init</c> accessor
+    /// throws <see cref="ArgumentException"/> with <c>ParamName</c> <c>Language</c>, under every
+    /// <see cref="Document.Conformance"/> and in untagged documents too. The form is that of BCP 47
+    /// (RFC 5646, section 2.1), which <c>ISO 32000-2:2020, 14.9.2.2</c> names. A file with a
+    /// PDF/A-2 or PDF/UA-1 claim is PDF 1.7, and <c>ISO 32000-1:2008, 14.9.2.2</c> names the older
+    /// RFC 3066, whose grammar also takes <c>en-1</c>. This member holds every document to the
+    /// newer form, and each tag it takes is a tag by RFC 3066 too. The value is read after white
+    /// space is trimmed from both ends; no registry is read, so <c>xx</c> passes. <c>en_US</c>,
+    /// <c>en-</c> and <c>en-1</c> are refused.
+    /// <para><b>The older members accept every value.</b> <see cref="Paragraph.Language"/> is one of
+    /// them. Under PDF/A-2a and PDF/UA-1 the save reports a value that is not a tag by RFC 3066 as
+    /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/>. <c>en-1</c> is a tag by that grammar, so
+    /// it is not reported.</para>
+    /// <para><b>The counter's word stays in the document's language.</b> <see
+    /// cref="CaptionCounter.Label"/> is one word for every caption it counts that sets no word of its
+    /// own, so where this language
+    /// differs, <see cref="Label"/> is null and the counter has a <c>Label</c>, the number drawn
+    /// before the caption's text, "Table 2. " for one, is written in a <c>Span</c> that declares
+    /// <see cref="Document.Language"/>. A caption reference prints that word and not the caption's
+    /// text, and does not take this language.</para>
+    /// <para><b>A word of the caption's own, <see cref="Label"/>, is in this language.</b> No
+    /// <c>Span</c> is written round it in the caption. A caption reference prints it too, and where
+    /// the element that holds the reference has another language, the label declares this one.</para>
+    /// <para><b>What is ignored.</b> Null, an empty string and white space write no <c>/Lang</c>.
+    /// Neither does an untagged document, an image in an artifact block or a band logo, which draws
+    /// no caption. The value is trimmed where it is written. With the counter's word drawn and no
+    /// <see cref="Document.Language"/>, or one that is not a tag by RFC 5646, no <c>Span</c> is
+    /// written and the word is read in the caption's language; <b>do not rely on</b> that: set the
+    /// document's language.</para>
+    /// <para><b>Under a PDF/A-2 claim a tag over 32,767 bytes as written is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for a value that is not a well-formed language tag.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this property, under a PDF/A-2 claim, for a tag over 32,767
+    /// bytes as written in a tagged document.
+    /// </exception>
+    public string? Language
+    {
+        get => _language;
+        init => _language = LanguageTags.Require(value, nameof(Caption), nameof(Language));
+    }
+
+    private string? _language;
+
+    /// <summary>
+    /// The word before this caption's number, such as <c>"Tabel"</c>, instead of the
+    /// <see cref="CaptionCounter.Label"/> of the counter that counts it. Null, the default, takes the
+    /// counter's; an empty string draws the number alone, with no
+    /// <see cref="CaptionCounter.LabelSeparator"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>A value of white space only is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/> with <c>ParamName</c> <c>Label</c>, because the caption would
+    /// show a number with no word before it. <see cref="CaptionCounter.Label"/> accepts white space
+    /// that holds no control character, such as a space or U+00A0.
+    /// <b>So is a value with a control character or an unpaired surrogate,</b> which cannot be drawn.
+    /// <para>The word changes this caption alone. The count, <see cref="CaptionCounter.Format"/>, the
+    /// separators and <see cref="CaptionCounter.Suffix"/> stay the counter's, and the word never picks
+    /// the count: with "Tabel" on the second table of a document, the tables read "Table 1",
+    /// "Tabel 2" and "Table 3". A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/>
+    /// to the element prints the same word, or none when it is made with <c>includeLabel</c>
+    /// false.</para>
+    /// <para><b>The word is in the caption's <see cref="Language"/>.</b> With no <c>Language</c> it
+    /// counts as the document's, so <b>do not set</b> a word of another language without setting
+    /// <c>Language</c> too.</para>
+    /// <para><b>Do not pass</b> a trailing space: <see cref="CaptionCounter.LabelSeparator"/> is
+    /// written after the word.</para>
+    /// <para><b>What is ignored.</b> A caption that takes no number draws no word: no
+    /// <see cref="Document.CaptionNumbering"/> or no counter for its element, <see cref="Numbered"/>
+    /// false, an image in an artifact block, and a placement that draws no caption, such as a band
+    /// logo. The value is not part of <see cref="Text"/>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for a value of white space only, or one that holds a
+    /// control character or an unpaired surrogate.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this property, for a character of the number's text that the
+    /// fallback chain of the caption's style refuses; see <see cref="CaptionNumbering"/>.
+    /// </exception>
+    public string? Label
+    {
+        get => _label;
+        init
+        {
+            if (value is { Length: > 0 } && string.IsNullOrWhiteSpace(value))
+                throw new ArgumentException(
+                    "Caption.Label is white space only, so the caption would show a number with no word before it. " +
+                    "Give the word, such as \"Tabel\", an empty string for the number alone, or null for the counter's Label.",
+                    nameof(Label));
+            _label = value is null ? null : LayoutText.RequireDrawable(value, nameof(Caption), nameof(Label));
+        }
+    }
+
+    private string? _label;
 
     // The paragraph the renderers lay out. Built once, on first use, because Alignment is an init
     // property and so is not known while the constructor runs. A caption whose placement takes a

@@ -857,6 +857,7 @@ public void Index()
 ## 16. Mark text in another language
 
 Set `Language` on each heading, paragraph, list item and cell that is not in the language of the document.
+A caption has a `Language` too, and a `Label` for its own word; this sample does not set them yet.
 A list hands the language to each item:
 
 <!-- from ManualWriter.cs -->

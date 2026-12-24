@@ -71,10 +71,11 @@ The manual meets these limits, among others:
 - The heading numbers cannot start again in letters, so the sample puts "Appendix A" and "A.1" in
   the titles. A reference cannot print the letter either, because a `HeadingReference` needs a heading
   with a number. The text refers to an appendix by its page (#286).
-- A language belongs to a whole paragraph, heading, list item or cell. A Dutch word inside an English
-  paragraph cannot be marked (#584). A caption and a line of the contents have no language either, so
-  those of the Dutch chapter are tagged as English, and its tables are labelled "Table" (#813, #814).
-  The Dutch text types the word "Tabel" itself and takes only the number from the reference.
+- A language belongs to a whole paragraph, heading, list item, cell or caption. A Dutch word inside
+  an English paragraph cannot be marked (#584). A line of the contents has no language, so those of
+  the Dutch chapter are tagged as English (#814). The sample does not use `Caption.Language` and
+  `Caption.Label` yet, so its Dutch captions are tagged as English and its tables are labelled
+  "Table". The Dutch text types the word "Tabel" itself and takes only the number from the reference.
   The chapter title in the running header (#962) and the bookmarks (#963) declare no language either.
 - There is no list of figures or tables (#599).
 - The contents and the index are tagged as paragraphs and not as a table of contents and an index

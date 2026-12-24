@@ -294,6 +294,10 @@ VellumPdf.Layout.Elements.RunningBand.RangePagesToken.init -> void
 VellumPdf.Layout.Elements.Caption
 VellumPdf.Layout.Elements.Caption.Alignment.get -> VellumPdf.Layout.Core.HorizontalAlignment
 VellumPdf.Layout.Elements.Caption.Alignment.init -> void
+VellumPdf.Layout.Elements.Caption.Label.get -> string?
+VellumPdf.Layout.Elements.Caption.Label.init -> void
+VellumPdf.Layout.Elements.Caption.Language.get -> string?
+VellumPdf.Layout.Elements.Caption.Language.init -> void
 VellumPdf.Layout.Elements.Caption.Caption(string! text, VellumPdf.Layout.Core.TextStyle? style = null) -> void
 VellumPdf.Layout.Elements.Caption.Caption(System.Collections.Generic.IEnumerable<VellumPdf.Layout.Elements.TextRun!>! runs) -> void
 VellumPdf.Layout.Elements.Caption.Runs.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.TextRun!>!
