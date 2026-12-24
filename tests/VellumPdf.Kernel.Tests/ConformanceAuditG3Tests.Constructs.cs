@@ -289,7 +289,7 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     // An H8 after an H6 skips a level (ISO 14289-1, 7.4.2 and 7.4.3), and veraPDF 1.30.4 does not
-    // report it (docs/conformance-divergences.md, D10). Layout writes that sequence outside PDF/UA-1
+    // report it (docs/conformance-divergences.md, D16). Layout writes that sequence outside PDF/UA-1
     // alone, so the file is a PDF/A-2a one checked against the UA-1 profile, and what veraPDF does
     // report, 5-1 and 7.1-10, is what such a file lacks.
     [Fact]

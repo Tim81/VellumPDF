@@ -68,7 +68,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// usage requirements, unless the role map sends it to a type other than H1 to H6. A name of
 /// another form that reaches H7 through the role map is read at the standard type's level. veraPDF
 /// 1.30.4 passes H1 to H9 in order with H7 to H9 mapped to H6, and does not report 7.4.2-1 for an H8
-/// after an H6 (docs/conformance-divergences.md, D10). Other role maps are not probed against it.</para>
+/// after an H6 (docs/conformance-divergences.md, D16). Other role maps are not probed against it.</para>
 /// </remarks>
 internal sealed class UaHeadingNestingRule : IConformanceRule
 {
