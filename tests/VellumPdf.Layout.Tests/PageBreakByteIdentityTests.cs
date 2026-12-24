@@ -100,6 +100,7 @@ public sealed class PageBreakByteIdentityTests
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+        // #285: re-recorded; a table that a page end splits is one Table.
         Pin("459B34859EDBEA519E562E4DE8C9F9BAD567653190DFE188A4965032D4000B52 pages=3", $"{NormalisedSha256(bytes)} pages={PageCount(bytes)}");
     }
 }
