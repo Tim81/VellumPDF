@@ -104,12 +104,43 @@ public sealed class UaEmptyTextTests
     [InlineData("configuration name 2b", "hex text")]
     public void OtherBytesAreText(string entry, string value) => Edited(entry, value, described: true);
 
-    // veraPDF does not take an annotation's own /Alt for a description, so only a value that
-    // neither takes can be asked of both.
+    // ISO 32000-1, 14.9.3: an annotation is described through /Contents, so an /Alt in its own
+    // dictionary describes nothing, whatever it holds (#911).
     [Theory]
+    [InlineData("text")]
+    [InlineData("indirect text")]
     [InlineData("byte order mark")]
     [InlineData("UTF-8 byte order mark")]
-    public void AnAnnotationsOwnAltThatIsOnlyAMark(string value) => Edited("annotation alt", value, described: false);
+    public void AnAnnotationsOwnAltIsNoDescription(string value) => Edited("annotation alt", value, described: false);
+
+    // ISO 14289-1, 7.2 asks for the language of text, and an empty /Contents holds none. veraPDF
+    // asks for one all the same, unless the catalog declares a language (#911).
+    [Theory]
+    [InlineData("missing", true)]
+    [InlineData("text", false)]
+    public void AnEmptyContentsAndNoLanguage(string catalogLang, bool veraReports)
+    {
+        var editor = new Editor(Written());
+        editor.Link().Set(PdfName.Contents, editor.Value("empty"));
+        editor.Catalog().Set(new PdfName("Lang"), editor.Value(catalogLang));
+
+        AssertBothAnswer(editor.Append(), ("ISO14289-1:7.2-24", "7.2", 24), described: true, veraReports);
+    }
+
+    // ISO 32000-1, 14.9.2.2: an empty language identifier says that the language is unknown.
+    // veraPDF takes the entry for a language all the same (#911).
+    [Theory]
+    [InlineData("ISO14289-1:7.2-24", 24, "missing", true)]
+    [InlineData("ISO14289-1:7.2-24", 24, "empty", false)]
+    [InlineData("ISO14289-1:7.2-33", 33, "missing", true)]
+    [InlineData("ISO14289-1:7.2-33", 33, "empty", false)]
+    public void AnEmptyCatalogLanguage(string rule, int test, string catalogLang, bool veraReports)
+    {
+        var editor = new Editor(Written());
+        editor.Catalog().Set(new PdfName("Lang"), editor.Value(catalogLang));
+
+        AssertBothAnswer(editor.Append(), (rule, "7.2", test), described: false, veraReports);
+    }
 
     // Two names that are the same lone mark break both tests of 6.9. Preflight does not compare
     // two empty strings, where veraPDF does: the file fails 6.9-1 in both.
@@ -265,6 +296,8 @@ public sealed class UaEmptyTextTests
         internal PdfDictionary Element(string type) => Change("S", type);
 
         internal PdfDictionary Link() => Change("Subtype", "Link");
+
+        internal PdfDictionary Catalog() => Change("Type", "Catalog");
 
         internal void AddOptionalContent(PdfObject name, PdfObject? second = null)
         {

@@ -9,9 +9,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <summary>
 /// ISO 14289-1 §7.18.1 testNumber 2 — alternate-text requirement for non-Widget annotations.
 /// Every visible, non-Widget annotation must have either a non-empty <c>/Contents</c> entry or a
-/// non-empty <c>/Alt</c> entry (either on the annotation itself or on its <em>direct</em> enclosing
-/// structure element, reached via the annotation's <c>/StructParent</c> → the StructTreeRoot's
-/// <c>/ParentTree</c>).
+/// non-empty <c>/Alt</c> entry on its <em>direct</em> enclosing structure element, reached via the
+/// annotation's <c>/StructParent</c> → the StructTreeRoot's <c>/ParentTree</c>.
 /// </summary>
 /// <remarks>
 /// veraPDF 1.30.2 predicate (7.18.1, testNumber 2):
@@ -21,7 +20,10 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///    || (Alt != null &amp;&amp; Alt != '')
 /// </code>
 /// where <c>Alt</c> is the <c>/Alt</c> entry of the <em>direct</em> enclosing structure element
-/// (not ancestors). This was confirmed empirically against veraPDF 1.30.2:
+/// (not ancestors). An <c>/Alt</c> in the annotation dictionary is no description: ISO 32000-1,
+/// 14.9.3 gives an annotation one through <c>/Contents</c> and a structure element one through
+/// <c>/Alt</c>, and Table 164 has no <c>/Alt</c>. The predicate was confirmed empirically against
+/// veraPDF 1.30.2:
 /// <list type="bullet">
 ///   <item>An annotation with no /Contents, no annotation-level /Alt, but whose DIRECT enclosing
 ///     struct element has a non-empty /Alt does NOT trigger testNumber 2.</item>
@@ -80,8 +82,9 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
                 if (UaAnnotationHelper.IsExempt(context, annot, page))
                     continue;
 
-                // Check the annotation's own /Contents and /Alt first (fast path, no tree lookup).
-                if (TextEntry.HasText(context, annot, _contents) || TextEntry.HasText(context, annot, _alt))
+                // The annotation's own /Contents first (no tree lookup). Its own /Alt is not read:
+                // ISO 32000-1, 14.9.3.
+                if (TextEntry.HasText(context, annot, _contents))
                     continue;
 
                 // Resolve the DIRECT enclosing structure element's /Alt via the ParentTree index.
@@ -100,10 +103,10 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
                 var label = subtype is null ? "An annotation" : $"A /{subtype} annotation";
                 context.Report(
                     RuleId, Clause, PreflightSeverity.Error,
-                    $"{label} visible inside the crop box has no non-empty /Contents or /Alt entry "
-                    + "(on the annotation itself or on its enclosing structure element). "
-                    + "PDF/UA-1 requires every non-Widget annotation to carry an alternate text "
-                    + "description in /Contents or /Alt (ISO 14289-1:2014, 7.18.1, testNumber 2).");
+                    $"{label} visible inside the crop box has no non-empty /Contents entry, and its "
+                    + "enclosing structure element has no non-empty /Alt. An /Alt in the annotation "
+                    + "dictionary does not count. PDF/UA-1 requires an alternative description "
+                    + "(ISO 14289-1:2014, 7.18.1, testNumber 2; ISO 32000-1:2008, 14.9.3).");
             }
         }
     }

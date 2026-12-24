@@ -48,6 +48,14 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///     does NOT satisfy either. The check uses the same StructParentOf lookup as 7.2-24.</item>
 /// </list>
 ///
+/// <para><strong>An empty <c>/Contents</c> needs no language here.</strong> ISO 14289-1, 7.2 asks
+/// for the natural language of text, and an empty string holds none. veraPDF 1.30.4 reports 7.2-24
+/// for it when no language is declared.</para>
+///
+/// <para><strong>An empty catalog <c>/Lang</c> does not end this rule.</strong> ISO 32000-1,
+/// 14.9.2.2 reads the empty string as an unknown language, so it declares none for an annotation's
+/// <c>/Contents</c>. veraPDF 1.30.4 takes the entry as a language and reports no 7.2-24.</para>
+///
 /// <para><strong>Empty ActualText/Alt/E:</strong> an empty string value (<c>()</c>) still
 /// activates the check (the attribute is present). veraPDF 1.30.2 fires 7.2-21 for
 /// <c>/ActualText ()</c> with no lang; consistent behaviour confirmed for <c>/Alt ()</c>
