@@ -11039,13 +11039,25 @@ public sealed partial class PdfPreflightTests
     {
         var headings = new[] { "H1", "H2", "H3", "H4", "H5", "H6", seventh, eighth };
         var bytes = BuildUaPdfWithStructTree(
-        [
             "<< /Type /StructTreeRoot /K [5 0 R] /RoleMap << /H7 /H6 /H8 /H6 /H9 /H6 >> >>",
+        [
             "<< /Type /StructElem /S /Document /P 4 0 R /K [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R] >>",
             .. headings.Select(h => $"<< /Type /StructElem /S /{h} /P 5 0 R >>"),
         ]);
         var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
         Assert.Equal(fires, result.Assertions.Any(a => a.RuleId == "ISO14289-1:7.4.2-1"));
+    }
+
+    [Fact]
+    public void UaHeading_AnH7MappedToAParagraphIsNotAHeading()
+    {
+        var bytes = BuildUaPdfWithStructTree(
+            "<< /Type /StructTreeRoot /K [5 0 R] /RoleMap << /H7 /P >> >>",
+            "<< /Type /StructElem /S /Document /P 4 0 R /K [6 0 R 7 0 R] >>",
+            "<< /Type /StructElem /S /H1 /P 5 0 R >>",
+            "<< /Type /StructElem /S /H7 /P 5 0 R >>");
+        var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
+        Assert.DoesNotContain(result.Assertions, a => a.RuleId == "ISO14289-1:7.4.2-1");
     }
 
     /// <summary>

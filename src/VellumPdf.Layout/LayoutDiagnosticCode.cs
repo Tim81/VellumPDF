@@ -675,21 +675,21 @@ public enum LayoutDiagnosticCode
     /// </summary>
     /// <remarks>
     /// <b>Strict mode refuses it.</b> The save writes the file as the levels say, and veraPDF
-    /// refuses that file under its UA-1 rule 7.4.2-1. Only a document whose
+    /// refuses that file under its UA-1 rule 7.4.2-1; the tag reported is one of H1 to H6. Only a document whose
     /// <see cref="Document.Conformance"/> is <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>
     /// is read; PDF/A-2a has no such rule. The headings read are the ones
     /// added with <see cref="Document.Add(Elements.Heading)"/>, in the order added; a heading
     /// holds no other element and no element holds one, so a list, a table, a running band, an
     /// anchored block, a note block and a generated table of contents contribute none. The tag is
     /// the one <see cref="Elements.Heading.Level"/> gives: level 0 is <c>H1</c>, each level above
-    /// it is one tag deeper, past <c>H6</c> too, and a negative level is <c>H6</c>. So level 7 after
-    /// level 5 (<c>H8</c> after <c>H6</c>) skips a level. Each heading is
+    /// it is one tag deeper, past <c>H6</c> too, and a negative level is <c>H6</c>. A level past the
+    /// sixth that would skip is <c>H6</c>, so level 7 after level 5 reports nothing. Each heading is
     /// compared with the tag of the one before it, whether or not that one was reported, so
     /// <c>H3, H1, H3</c> reports the first and the last. Moving to a shallower level, or repeating
     /// one, is allowed. A document whose <see cref="Document.HeadingNumbering"/> is set is refused
     /// by the save before any layout for the same two defects, with
     /// <see cref="InvalidOperationException"/>, so this item is not reached for it.
-    /// <b>Do not give a PDF/UA-1 document a first heading other than level 0, or a level more than one above the previous heading's</b>; a later major version refuses it.
+    /// <b>Do not give a PDF/UA-1 document a first heading other than level 0, or a tag more than one level below the previous heading's</b>; a later major version refuses it.
     /// </remarks>
     HeadingLevelNotAllowedByPdfUa = 702,
 

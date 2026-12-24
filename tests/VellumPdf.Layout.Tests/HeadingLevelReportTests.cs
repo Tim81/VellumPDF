@@ -19,14 +19,27 @@ public sealed class HeadingLevelReportTests
 {
     private const string Clause = "ISO 14289-1:2014, 7.4.2";
 
-    // The tag a level is written as: level n is H(n+1), and a level below 0 is H6.
-    private static int TagOf(int level) => level < 0 ? 6 : level + 1;
+    // The tags under PDF/UA-1, 1 for H1: level n is H(n+1), a level below 0 is H6, and a level past
+    // the sixth that would skip is H6.
+    private static int[] TagsOf(int[] levels)
+    {
+        var tags = new int[levels.Length];
+        var previous = 0;
+        for (var i = 0; i < levels.Length; i++)
+        {
+            var own = levels[i] < 0 ? 6 : levels[i] + 1;
+            tags[i] = own > 6 && own > previous + 1 ? 6 : own;
+            previous = tags[i];
+        }
+
+        return tags;
+    }
 
     // The clause, applied to a list of tags: the headings that are the first and not H1, and those
     // whose tag is more than one below the one before.
     private static int[] BreakingIndexes(int[] levels)
     {
-        var tags = levels.Select(TagOf).ToArray();
+        var tags = TagsOf(levels);
         var found = new List<int>();
         for (var i = 0; i < tags.Length; i++)
         {
@@ -46,7 +59,7 @@ public sealed class HeadingLevelReportTests
         { new[] { 0, 1, 2, 2, 1 } },
         // The clause's own notes: H1 H2 H3 H4 H3 H4 H3 H4 H2 H3 is permissible.
         { new[] { 0, 1, 2, 3, 2, 3, 2, 3, 1, 2 } },
-        // H1 to H6 and on to H8, one level at a time; level 7 after level 5 skips H7.
+        // H1 to H6 and on to H8, one level at a time; level 7 after level 5 would skip and is H6.
         { new[] { 0, 1, 2, 3, 4, 5, 6, 7 } },
         { new[] { 0, 1, 2, 3, 4, 5, 7 } },
         { new[] { 0, 1, 2, 3, 4, 5 } },
@@ -82,12 +95,12 @@ public sealed class HeadingLevelReportTests
             Assert.Equal(1, d.Count);
             Assert.Contains($"\"h{d.ElementIndex}\"", d.Message);
             Assert.Contains($"(level {levels[d.ElementIndex!.Value]})", d.Message);
-            Assert.Contains($"H{TagOf(levels[d.ElementIndex!.Value])}", d.Message);
+            Assert.Contains($"H{TagsOf(levels)[d.ElementIndex!.Value]}", d.Message);
         });
 
         // Nothing else is reported but the negative levels, and the headings are written as given.
         Assert.Equal(reported.Count + levels.Count(l => l < 0), doc.Diagnostics.Count);
-        Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(bytes));
+        Assert.Equal(TagsOf(levels).Select(t => "H" + t), HeadingTypes(bytes));
     }
 
     [Theory]
@@ -100,7 +113,7 @@ public sealed class HeadingLevelReportTests
 
         if (!broken)
         {
-            Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(Save(strict)));
+            Assert.Equal(TagsOf(levels).Select(t => "H" + t), HeadingTypes(Save(strict)));
             return;
         }
 
@@ -114,7 +127,7 @@ public sealed class HeadingLevelReportTests
 
         // The refusal came before any layout, so the document still saves once the switch is off.
         strict.StrictDiagnostics = false;
-        Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(Save(strict)));
+        Assert.Equal(TagsOf(levels).Select(t => "H" + t), HeadingTypes(Save(strict)));
     }
 
     [Theory]
@@ -157,7 +170,50 @@ public sealed class HeadingLevelReportTests
         Assert.Equal(LayoutDiagnosticSeverity.Warning, item.Severity);
         Assert.Equal(5, item.ElementIndex);
         Assert.Null(item.Clause);
-        Assert.Contains("(level -1)", item.Message);
+        Assert.Contains("(level -1) is tagged H6", item.Message);
+        Assert.Contains("Give it a level of 0 or more.", item.Message);
+    }
+
+    // Under PDF/UA-1 a level past the sixth that would skip is H6, as 2.3 wrote it, and the heading
+    // after it is compared with that H6. PDF/A-2a writes the level.
+    [Theory]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 7 }, "H1 H2 H3 H4 H5 H6 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 6 }, "H1 H2 H3 H4 H5 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 7, 6 }, "H1 H2 H3 H4 H5 H6 H6 H7")]
+    [InlineData(PdfConformance.PdfA2a, new[] { 0, 1, 2, 3, 4, 5, 7 }, "H1 H2 H3 H4 H5 H6 H8")]
+    [InlineData(PdfConformance.PdfA2a, new[] { 0, 1, 2, 3, 4, 6 }, "H1 H2 H3 H4 H5 H7")]
+    public void ALevelPastTheSixthThatWouldSkip_isH6UnderPdfUa1(PdfConformance claim, int[] levels, string tags)
+    {
+        var doc = WithLevels(claim, levels, strict: true);
+
+        Assert.Equal(tags.Split(' '), HeadingTypes(Save(doc)));
+        Assert.Empty(doc.Diagnostics);
+    }
+
+    // H(n+1) for the largest level there is, in a tagged document without a claim.
+    [Fact]
+    public void TheLargestLevel_isWrittenWithItsNumber()
+    {
+        var doc = WithLevels(PdfConformance.None, [int.MaxValue]);
+        doc.Tagged = true;
+
+        Assert.Equal(["H2147483648"], HeadingTypes(Save(doc)));
+    }
+
+    // The heading's element is made where its links are written, and its pieces share it.
+    [Fact]
+    public void ALinkedHeadingPastTheSixth_thatAPageEndSplits_isOneH7()
+    {
+        var doc = WithLevels(PdfConformance.PdfUA1, [0, 1, 2, 3, 4, 5]);
+        var style = new TextStyle
+        {
+            FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes),
+            FontSize = 12,
+            LinkUri = "https://example.com/a",
+        };
+        doc.Add(new Heading(string.Join(' ', Enumerable.Repeat("word", 3000)), style) { Level = 6 });
+
+        Assert.Equal(["H1", "H2", "H3", "H4", "H5", "H6", "H7"], HeadingTypes(Save(doc)));
     }
 
     [Fact]

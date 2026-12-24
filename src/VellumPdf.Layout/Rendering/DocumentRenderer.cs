@@ -587,6 +587,8 @@ public sealed partial class DocumentRenderer
         // The same walk reads every link to an anchor and every page reference, so a name no
         // element holds, and under a PDF/UA-1 claim a link that cannot be tagged and described, are
         // refused here too.
+        // Before the walk below, which refuses by the tags, and before the reports.
+        TagHeadings();
         _navigation = NavigationPlan.Build(
             _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites,
             HeadingNumbering, CaptionNumbering);

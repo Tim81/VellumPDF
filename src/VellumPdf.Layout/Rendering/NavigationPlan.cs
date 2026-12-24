@@ -419,7 +419,7 @@ internal sealed class NavigationPlan
 
         // ISO 14289-1, 7.4.2 reads the heading tags of every heading, numbered or not: H1 is the
         // first, and a descent does not skip a level. The tag is the one HeadingRenderer chooses.
-        var tag = HeadingRenderer.TagIndex(heading.Level);
+        var tag = renderer.Tag;
         if (_underUa)
         {
             if (_previousTag < 0 ? tag != 0 : tag > _previousTag + 1)

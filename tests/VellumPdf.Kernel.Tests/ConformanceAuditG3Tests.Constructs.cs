@@ -258,12 +258,43 @@ public sealed partial class ConformanceAuditG3Tests
     public void Iso14289_1_7_4_3_VeraPdfAcceptsARoleMappedH7(PdfConformance claim, string flavour) =>
         Assert.Empty(VeraPdfFailures(flavour, Save(NineLevels(claim))));
 
+    // The role map is for Layout's own headings: an H7 of a caller's is refused, beside one too.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Iso14289_1_7_1_ACallersH7IsStillRefused(bool besideALayoutH7)
+    {
+        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
+        {
+            var style = new TextStyle { FontRef = font, FontSize = 11 };
+            if (besideALayoutH7)
+            {
+                for (var level = 0; level <= 6; level++)
+                    d.Add(new Heading("h" + level, style) { Level = level });
+            }
+
+            d.Add(new CallersElement());
+        });
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Equal("Structure type 'H7' is not a standard type and has no role mapping.", ex.Message);
+    }
+
+    private sealed class CallersElement : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area.WithHeight(10));
+
+        public void Draw(DrawContext ctx) => ctx.RegisterStructElem(new PdfStructElem("H7"));
+    }
+
     // Our preflight reads H8 after H6 as a skip. veraPDF's answer is not measured; a pass here is a
-    // row for docs/conformance-divergences.md.
+    // row for docs/conformance-divergences.md. Layout writes that sequence outside PDF/UA-1 alone,
+    // so the file is a PDF/A-2a one checked against the UA-1 profile.
     [Fact]
     public void Iso14289_1_7_4_2_VeraPdfRefusesAnH8AfterAnH6()
     {
-        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
+        var doc = G3Fixtures.Probe(PdfConformance.PdfA2a, (d, font) =>
         {
             var style = new TextStyle { FontRef = font, FontSize = 11 };
             foreach (var level in (int[])[0, 1, 2, 3, 4, 5, 7])

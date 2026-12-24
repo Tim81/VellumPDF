@@ -101,6 +101,10 @@ public sealed class Heading
     /// PDF/UA-1 it is reported as <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>, a warning,
     /// which <see cref="Document.StrictDiagnostics"/> saves. <b>Do not pass</b> one; 3.0 rejects
     /// it.</para>
+    /// <para><b>Under PDF/UA-1 a level past the sixth that would skip a level is tagged
+    /// <c>H6</c></b>: after level 5, level 6 is <c>H7</c> and level 7 is <c>H6</c>. A file that
+    /// complied with ISO 14289-1, 7.4.2 when both were <c>H6</c> still complies. PDF/A-2a and a
+    /// tagged document without a claim write the level's own tag.</para>
     /// <para><b>With <see cref="Document.HeadingNumbering"/> set, a numbered heading at a level
     /// below 0 or above 5 is refused</b> by the save, before any layout, with
     /// <see cref="InvalidOperationException"/> naming the heading; under
@@ -112,7 +116,7 @@ public sealed class Heading
     /// <para><b>Under PDF/UA-1 the save reports a level that breaks ISO 14289-1, 7.4.2.</b> A
     /// heading that is the first one in the document and whose tag is not <c>H1</c>, or whose tag is
     /// more than one level below the tag of the heading added before it (levels 0, 2 give
-    /// <c>H1</c>, <c>H3</c>; levels 5, 7 give <c>H6</c>, <c>H8</c>), is listed in <see cref="Document.Diagnostics"/> as
+    /// <c>H1</c>, <c>H3</c>), is listed in <see cref="Document.Diagnostics"/> as
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, and
     /// <see cref="Document.StrictDiagnostics"/> refuses the save. The heading is written as given,
     /// with the tag its level maps to. Only a heading added with <see cref="Document.Add(Heading)"/>

@@ -39,6 +39,19 @@ public sealed partial class DocumentRenderer
         return reported;
     }
 
+    // Each heading's tag depends on the one before it, in the order they are drawn, and on the claim
+    // of this save. See HeadingRenderer.ApplyTag.
+    private void TagHeadings()
+    {
+        var underUa = _pdf.Conformance == PdfConformance.PdfUA1;
+        long previous = -1;
+        foreach (var renderer in _renderers)
+        {
+            if (renderer is HeadingRenderer heading)
+                previous = heading.ApplyTag(previous, underUa);
+        }
+    }
+
     // A level below 0 has no heading tag, so it is reported under PDF/A-2a and PDF/UA-1, the claims
     // that write tags. The rest is ISO 14289-1:2014, 7.4.2, for PDF/UA-1 alone, for a document that is not strongly structured: H1 is the first
     // heading, and a descent never skips a level. The only heading writer is HeadingRenderer, which
@@ -57,9 +70,9 @@ public sealed partial class DocumentRenderer
         long previous = -1;
         for (var i = 0; i < _renderers.Count; i++)
         {
-            if (_renderers[i] is not HeadingRenderer { Element: var heading }) continue;
+            if (_renderers[i] is not HeadingRenderer { Element: var heading } drawn) continue;
 
-            var tag = HeadingRenderer.TagIndex(heading.Level);
+            var tag = drawn.Tag;
             var first = previous < 0;
             if (heading.Level < 0)
             {
