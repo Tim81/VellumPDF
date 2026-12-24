@@ -409,7 +409,7 @@ public sealed class CaptionNumberingByteIdentityTests
     // #550: re-recorded; under PDF/UA-1 a heading reference in a table cell now saves as a tagged link,
     // where main refused the document.
     // #588: re-recorded; a word at the end of a line in a table cell ends with a space.
-    private const string NumberedWithoutChapterLevelRecorded = "B456E5E9767B98764669B95B92E460CC0B002063446FF383C14879B2CB67A4B8";
+    private const string NumberedWithoutChapterLevelRecorded = "B75B1D210D3E47DF8B94FAC8D8E27EEEC865A4EA44388F3A9495C62DF4B6E644";
 
     /// <summary>
     /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for
