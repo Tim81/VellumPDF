@@ -726,8 +726,7 @@ public sealed class LayoutImage
     /// <remarks>
     /// <b>The options go to the data's loader exactly as an explicit call passes them.</b> What
     /// a loader does with each member, including a member it ignores for some inputs, is that
-    /// loader's behaviour and is not repeated here. Issue #732 tracks the loaders that do not
-    /// document it yet.
+    /// loader's behaviour and is not repeated here.
     /// <para><b>Options for a loader that takes none are refused.</b> JPEG, BMP and GIF are read by
     /// loaders with no <see cref="ImageLoadOptions"/>, so for them the call throws
     /// <see cref="ArgumentException"/> with <c>ParamName</c> <c>options</c> unless the options equal

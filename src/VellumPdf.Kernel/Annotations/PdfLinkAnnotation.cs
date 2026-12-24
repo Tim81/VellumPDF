@@ -130,8 +130,8 @@ public sealed class PdfLinkAnnotation
     /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. For a
     /// link that no structure element references, the entry is written when set, and <c>Save</c> does not refuse a missing one.
     /// The accessor is <see langword="init"/>-only, so a referenced link that was created without a description cannot be given
-    /// one. Create the link again with <c>Contents</c> set and build the structure again: the element keeps its kid, and no
-    /// member removes one.</para>
+    /// one. Build a new document with a link created with <c>Contents</c> set: the element keeps its kid, and no member
+    /// removes one.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value holds an unpaired surrogate, or is longer than 16,382 UTF-16 code
     /// units.</exception>

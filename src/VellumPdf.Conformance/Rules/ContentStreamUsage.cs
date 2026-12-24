@@ -145,7 +145,8 @@ internal sealed class MarkedContentSequence
     /// The /MCID from the nearest enclosing ancestor BDC that carries an MCID, or null when no
     /// ancestor carries an MCID. Used by §7.1-1 to determine whether an Artifact BDC is nested
     /// inside a struct-linked (tagged) ancestor sequence (i.e., <c>isTaggedContent</c> for the
-    /// Artifact in veraPDF's model).
+    /// Artifact in veraPDF's model), and by §7.2-30 to 32 to find the element of a sequence with no
+    /// MCID of its own.
     /// </summary>
     public int? AncestorMcid { get; }
 }
@@ -157,7 +158,7 @@ internal sealed class MarkedContentSequence
 /// </summary>
 internal sealed record TextShowMcContext(
     int ShowIndex,   // zero-based index into ContentUsage.TextShows
-    int? Mcid,       // MCID of the innermost BDC at the time of the show, or null
+    int? Mcid,       // MCID of the nearest BDC round the show that has one, or null
     string? DirectLang,    // /Lang from the innermost BDC's own property dict, or null
     string? InheritedLang); // /Lang inherited from any ancestor BDC, or null
 
@@ -812,7 +813,8 @@ internal static class ContentStreamUsage
         var top = mcStack.Peek();
         // DirectLang = /Lang on the innermost BDC itself.
         // InheritedLang = /Lang from any ancestor (stored on each MarkedContentSequence at push time).
-        return new TextShowMcContext(showIndex, top.Mcid, top.Lang, top.InheritedLang);
+        // A sequence with no MCID of its own belongs to the element of the sequence round it.
+        return new TextShowMcContext(showIndex, top.Mcid ?? top.AncestorMcid, top.Lang, top.InheritedLang);
     }
 
     // Builds a SimpleContentItem from the current MC stack for §7.1-3.

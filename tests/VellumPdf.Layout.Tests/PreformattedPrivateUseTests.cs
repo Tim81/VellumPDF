@@ -12,7 +12,7 @@ using static VellumPdf.Layout.Tests.FontReportSupport;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>A private-use character in a <see cref="Preformatted"/> under PDF/A-2a, where ISO
-/// 19005-2, 6.2.11.7.3 asks for an ActualText the library does not write (#785).</summary>
+/// 19005-2, 6.2.11.7.3 asks for an ActualText a block cannot carry (#785).</summary>
 public sealed class PreformattedPrivateUseTests
 {
     // DejaVu Sans maps U+EF00, so under 2a only the private-use clause refuses it.
@@ -32,8 +32,8 @@ public sealed class PreformattedPrivateUseTests
 
     private static string Expected(int scalar, int index, int line) =>
         $"Preformatted element 0 holds U+{scalar:X4} at index {index} of its text (line {line}), and the document claims PDF/A-2a. "
-        + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and the library writes none. "
-        + "Remove the character, or set Document.Conformance to PdfA2u or None.";
+        + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and a Preformatted block cannot give one. "
+        + "Put the character in a TextRun of a Paragraph with ActualText set, remove it, or set Document.Conformance to PdfA2u or None.";
 
     // ── The three ranges, first and last of each. DejaVu Sans has no glyph for the supplementary
     // ones, so those also show that the check runs before the glyph check. ────────────────────
@@ -111,5 +111,5 @@ public sealed class PreformattedPrivateUseTests
             var ex = Assert.IsType<InvalidOperationException>(outcome.Refusal);
             Assert.Equal(Expected(0xEF00, 1, 1), ex.Message);
             Assert.Equal(0, outcome.BytesWritten);
-        });
+        }, builderRefusal: claim == PdfConformance.PdfA2a ? typeof(InvalidOperationException) : null);
 }

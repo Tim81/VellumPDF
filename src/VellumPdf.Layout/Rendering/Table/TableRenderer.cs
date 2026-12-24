@@ -2422,6 +2422,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var currentColor = openStyle.Color;
 
         var runLines = wrappedLines as CellRunLines;
+        // Asked of the lines, so that a reference's label with ActualText counts too.
+        var spans = runLines is { Replaces: true } ? new ActualTextSpans() : null;
         var lineHeight = LeadingOf(cell, cs);
         var baselineSize = cell.RunText is { HasText: true } baseline ? baseline.FontSize : cs.FontSize;
         for (var lineIdx = 0; lineIdx < lineCount; lineIdx++)
@@ -2496,6 +2498,19 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
 
                 canvas.SetTextMatrix(1, 0, 0, 1, x, pdfTextY);
+                if (spans is not null)
+                {
+                    if (fragment.Style.Replacement is { } replacement)
+                    {
+                        var (firstShown, lastShown) = runLines!.Shown(replacement);
+                        spans.Enter(canvas, replacement, firstShown >= firstLine, lastShown.EndsWith(' '));
+                    }
+                    else
+                    {
+                        spans.Close(canvas);
+                    }
+                }
+
                 TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
 
                 var fragmentW = fragment.Style.MeasureString(fragment.Text);
@@ -2521,6 +2536,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             }
         }
 
+        spans?.Close(canvas);
         canvas.EndText();
 
         if (ctx.Tagged && mcid >= 0)
