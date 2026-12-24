@@ -128,7 +128,8 @@ public sealed class RunsHeadingListItemGoldenTests
     [Fact]
     public void PagedHeadings_pinTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("5340EE319206A15C41157BC378A7F7E061B474B8A9B4CFA8428CB1B09B8E5A04", Hash(PagedHeadings()));
+        // #285: re-recorded; a paragraph or heading that a page end splits is one element.
+        Pin("9612E6927DAD3C5B6E4DEB9687E5DB1C5B89502362749AED3CF8E4FC1219F2A2", Hash(PagedHeadings()));
 
     // The embedded-font pins include the font program change that followed them: FontBBox from the
     // head table rounded outward, no cmap table in a glyf program used with a CIDFont, and /Length1

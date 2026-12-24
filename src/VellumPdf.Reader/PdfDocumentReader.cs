@@ -1134,23 +1134,14 @@ public sealed partial class PdfDocumentReader : IDisposable
 
         var absoluteOffset = first + relOffset;
 
-        // A member parse takes no resolver, so what it does depends on the body and the offset alone.
+        // A member is read with no resolver, from the body and the header's offsets this entry holds,
+        // and from its own offset. So a failure remembered here is one the same read would meet again.
         if (cached.MemberFailures is { } failures && failures.TryGetValue(absoluteOffset, out var failed))
             throw new InvalidDataException(failed.Message, failed.Inner);
 
         try
         {
-            var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
-            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true, CheapRefusal = _parseHasFailed };
-            try
-            {
-                return parser.ParseObject();
-            }
-            finally
-            {
-                Work.Recognitions += parser.Recognitions;
-                Work.MemberParses += parser.RefusedCheaply ? 0 : 1;
-            }
+            return ReadMember(cached, relOffset);
         }
         catch (InvalidDataException ex) when (RememberMember(cached, absoluteOffset, ex))
         {
@@ -1249,6 +1240,8 @@ public sealed partial class PdfDocumentReader : IDisposable
         var headerMem = new ReadOnlyMemory<byte>(body, 0, first);
         var headerParser = new PdfObjectParser(headerMem) { CheapRefusal = _parseHasFailed };
         var offsetMap = new Dictionary<int, int>();
+        // The offsets in header order, dropped at the first one that does not rise or leaves the body.
+        List<int>? offsets = [];
         var headerRecognitions = Work.Recognitions;
 
         for (var i = 0; i < n; i++)
@@ -1288,9 +1281,14 @@ public sealed partial class PdfDocumentReader : IDisposable
                 throw ContainerError(
                     containerObjNum, containerEntry,
                     $"Malformed PDF: object stream \0n header declares object {numInt.Value} more than once.");
+
+            if (offsets is not null && offInt.Value < body.Length - first && (offsets.Count == 0 || offInt.Value > offsets[^1]))
+                offsets.Add((int)offInt.Value);
+            else
+                offsets = null;
         }
 
-        return new ObjStmEntry(body, first, n, offsetMap);
+        return new ObjStmEntry(body, first, n, offsetMap) { Offsets = offsets };
     }
 
     // ── Incremental update / append ──────────────────────────────────────────
@@ -1683,6 +1681,9 @@ internal sealed class ResolveWork
 {
     /// <summary>Object-stream containers parsed and decoded.</summary>
     internal int ContainerLoads;
+
+    /// <summary>Object streams whose members were checked against the offsets (#846).</summary>
+    internal int ContainerChecks;
 
     /// <summary>Object-stream members parsed.</summary>
     internal int MemberParses;

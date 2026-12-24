@@ -44,6 +44,9 @@ internal sealed class CaptionBlock
 
     internal LayoutBox Box => new(X, Y, Width, Height);
 
+    /// <summary>How far the font bounding boxes of the lines reach above and below <see cref="Box"/>.</summary>
+    internal (double Above, double Below) Overhang => _renderer.FontBoxOverhang();
+
     /// <summary>
     /// Lays the caption out in <paramref name="width"/> and answers its height, or null when its
     /// lines do not fit <paramref name="room"/> or the width leaves it none.

@@ -19,6 +19,14 @@ namespace VellumPdf.Layout.Rendering;
 /// The document creates one for each <see cref="Paragraph"/>. The document calls
 /// <see cref="Layout"/> during a save, so the exceptions on that method reach you from the save. A
 /// negative start line makes <see cref="Draw"/> throw.
+/// <para><b>In a tagged document the pieces of a split are one structure element</b>, with marked
+/// content on each page, where each piece is drawn once, after the piece before it, on a page of
+/// the same document. A piece drawn any other way starts an element of its own, as does one drawn
+/// back on an earlier page of the split. A tagged save throws
+/// <see cref="InvalidOperationException"/> where a second canvas drew tagged content on one page,
+/// because each canvas counts its marked content from 0, and where a page is not one of the
+/// document's (see <see cref="DrawContext"/>). A list item's paragraph is tagged for each
+/// page.</para>
 /// </remarks>
 public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource
 {
@@ -103,6 +111,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The runs and the tab setting the wrap was made from, for the descriptions of tagged links.
     private IReadOnlyList<TextRun>? _wrappedRuns;
     private bool _wrappedTabbed;
+
+    // Whether a line holds text of a run with ActualText.
+    private bool _replaces;
 
     /// <summary>
     /// The renderer whose text describes this one's link: the content of a list item, for its
@@ -197,6 +208,33 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         }
 
         return found;
+    }
+
+    // How far the font bounding boxes of the lines this renderer draws reach above and below the box
+    // it occupies. A line's baseline is its largest font size below the line's top, so a descender of
+    // 0.225 em passes a last line whose leading is 1.2 em (#587).
+    internal (double Above, double Below) FontBoxOverhang()
+    {
+        var above = 0.0;
+        var below = 0.0;
+        if (_lines is null) return (above, below);
+
+        var height = (_endLine - _startLine) * _lineHeight;
+        for (var i = _startLine; i < _endLine; i++)
+        {
+            var fragments = _lines[i];
+            if (fragments.Length == 0) continue;
+            var top = (i - _startLine) * _lineHeight;
+            var baseline = top + fragments.Max(f => f.Style.FontSize);
+            foreach (var fragment in fragments)
+            {
+                var (ascent, descent) = BandFontExtent.Of(fragment.Style, fragment.Text);
+                above = Math.Max(above, ascent * fragment.Style.FontSize - baseline);
+                below = Math.Max(below, baseline + descent * fragment.Style.FontSize - height);
+            }
+        }
+
+        return (above, below);
     }
 
     /// <summary>The first line this renderer places.</summary>
@@ -301,6 +339,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         _endLine = _startLine + fit;
         _occupied = area.WithHeight(fit * _lineHeight);
 
+        var tags = Tags ?? new SplitTags();
         var overflow = new ParagraphRenderer(_para, _endLine)
         {
             _lines = _lines,
@@ -310,6 +349,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _runAnchors = _runAnchors,
             _wrappedRuns = _wrappedRuns,
             _wrappedTabbed = _wrappedTabbed,
+            _replaces = _replaces,
             _lineHeight = _lineHeight,
             _lineHeightTaken = true,
             _nullStyleRuns = _nullStyleRuns,
@@ -319,6 +359,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ElementLanguage = ElementLanguage,
             RunOwner = RunOwner,
             AnchorOwner = AnchorOwner,
+            Tags = tags,
+            PieceNumber = PieceNumber + 1,
         };
         var split = new ParagraphRenderer(_para, _startLine)
         {
@@ -329,6 +371,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _runAnchors = _runAnchors,
             _wrappedRuns = _wrappedRuns,
             _wrappedTabbed = _wrappedTabbed,
+            _replaces = _replaces,
             _endLine = _endLine,
             _lineHeight = _lineHeight,
             _lineHeightTaken = true,
@@ -341,6 +384,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ElementLanguage = ElementLanguage,
             RunOwner = RunOwner,
             AnchorOwner = AnchorOwner,
+            Tags = tags,
+            PieceNumber = PieceNumber,
         };
         return LayoutResult.Partial(_occupied, split, overflow);
     }
@@ -391,6 +436,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
         (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors);
         _runAnchors = anchors?.Resolve(_lines.Count);
+        _replaces = NoteReplacements(_lines);
         (_wrappedRuns, _wrappedTabbed) = (runs, stops is not null);
         _nullStyleRuns = nullStyleRuns;
         WrapCalls++;
@@ -444,6 +490,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// Set to "H1"…"H6" by <see cref="HeadingRenderer"/> before calling Draw.
     /// </summary>
     internal string StructType { get; set; } = "P";
+
+    // The structure element this piece of a split shares with the others, and the piece's place
+    // among them (#285). Null for a paragraph that was not split.
+    internal SplitTags? Tags { get; set; }
+
+    internal int PieceNumber { get; init; }
 
     /// <summary>
     /// How each wrapped line ended, once <see cref="Layout"/> has run; null before.
@@ -539,7 +591,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
         // Under PDF/UA-1 a paragraph with a link writes each link as a Link element with marked
         // content of its own, which TaggedLinks opens and closes as the lines are drawn.
-        var links = TaggedLinksFor(ctx);
+        var tags = SplitTags.For(Tags, ctx);
+        var continued = tags?.Continued(ctx, ParentStructElem, PieceNumber);
+        var links = TaggedLinksFor(ctx, continued);
+
+        // The Span sequences of the runs with ActualText, inside the sequences opened above.
+        var spans = _replaces ? new ActualTextSpans() : null;
+        if (links is not null) links.Spans = spans;
 
         // Tagged PDF: BDC must open BEFORE BeginText so the BDC…EMC actually encloses BT…ET.
         int mcid = -1;
@@ -686,13 +744,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             {
                 // Embedded fonts: Tw does not work with 2-byte CID encoding.
                 // Position each word-token explicitly with Tm.
-                var spans = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, wordEndAt, ref currentFont, ref currentColor, links);
+                var extents = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, wordEndAt, ref currentFont, ref currentColor, links, spans);
                 if (links is null)
-                    RegisterLineLinks(ctx, fragments, spans, lineLayoutTop, leading);
+                    RegisterLineLinks(ctx, fragments, extents, lineLayoutTop, leading);
                 else
                     for (var i = 0; i < fragments.Length; i++)
-                        if (spans[i].Drawn)
-                            links.Cover(fragments[i], spans[i].Start, spans[i].End - spans[i].Start, lineLayoutTop, leading);
+                        if (extents[i].Drawn)
+                            links.Cover(fragments[i], extents[i].Start, extents[i].End - extents[i].Start, lineLayoutTop, leading);
             }
             else
             {
@@ -712,12 +770,14 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // A fragment with no text exists only to carry a leader.
                     if (frag.Text.Length > 0)
                     {
+                        spans?.CloseUnless(canvas, frag.Style.Replacement);
                         links?.Enter(frag, frag.Width);
                         var shown = i == wordEndAt ? WithWordSpace(frag.Text, frag.Style) : frag.Text;
                         TextEmitter.SelectFont(ctx, canvas, frag.Style, shown, ref currentFont);
                         SwitchColor(canvas, frag.Style, ref currentColor);
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
+                        if (spans is not null) EnterSpan(ctx, canvas, spans, frag.Style);
                         TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length);
                     }
 
@@ -750,10 +810,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             }
         }
 
+        spans?.Close(canvas);
+
         if (links is not null)
         {
             links.Finish();
-            Register(ctx, links.Element);
+            if (continued is null) Register(ctx, links.Element);
+            tags?.Drew(ctx, ParentStructElem, links.Element, PieceNumber);
         }
         else
         {
@@ -763,7 +826,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             if (ctx.Tagged && mcid >= 0)
             {
                 canvas.EndMarkedContent();
-                Register(ctx, new PdfStructElem(StructType) { Mcid = mcid });
+                if (tags is null)
+                {
+                    Register(ctx, new PdfStructElem(StructType) { Mcid = mcid });
+                }
+                else
+                {
+                    var element = continued ?? new PdfStructElem(StructType);
+                    if (continued is null) Register(ctx, element);
+                    element.AddMarkedContent(ctx.Page!, mcid);
+                    tags.Drew(ctx, ParentStructElem, element, PieceNumber);
+                }
             }
         }
 
@@ -833,7 +906,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     // ── Justified embedded draw ───────────────────────────────────────────────
 
-    private static FragmentSpan[] DrawJustifiedEmbeddedLine(
+    private FragmentSpan[] DrawJustifiedEmbeddedLine(
         PdfCanvas canvas,
         DrawContext ctx,
         LineFragment[] fragments,
@@ -844,7 +917,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         int wordEndAt,
         ref TextEmitter.SelectedFont? currentFont,
         ref ColorRgb? currentColor,
-        TaggedLinks? links)
+        TaggedLinks? links,
+        ActualTextSpans? actualText)
     {
         // Tokenise fragments into word-tokens; inter-token gaps get extra spacing.
         // A "word gap" is any transition between tokens where the left token ends without
@@ -880,6 +954,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             var owner = owners[t];
             if (owner != open)
             {
+                actualText?.CloseUnless(canvas, style.Replacement);
                 links?.Enter(fragments[owner], fragments[owner].Width);
                 if (open >= 0)
                     spans[open] = spans[open] with { End = curX };
@@ -907,6 +982,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 TextEmitter.SelectFont(ctx, canvas, style, shown, ref currentFont);
                 SwitchColor(canvas, style, ref currentColor);
                 canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
+                if (actualText is not null) EnterSpan(ctx, canvas, actualText, style);
                 TextEmitter.Show(ctx, canvas, style, shown, ref currentFont, shown.Length > text.Length);
             }
 
@@ -921,6 +997,47 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         }
 
         return spans;
+    }
+
+    // Opens the sequence of the run the style draws, or closes the one that is open. The first
+    // piece that shows the run's first line writes the replacement; every other writes an empty
+    // one, so that the value is not read twice.
+    private void EnterSpan(DrawContext ctx, PdfCanvas canvas, ActualTextSpans spans, TextStyle style)
+    {
+        if (style.Replacement is not { } replacement)
+        {
+            spans.Close(canvas);
+            return;
+        }
+
+        // The space that follows the run is shown with it, so the replacement ends with one too:
+        // without it the replaced word runs into the next.
+        // The value needs no glyph, so it ends the word also where no font can show the space.
+        var space = replacement.LastShown.EndsWith(' ')
+            || (ctx.Tagged && replacement.ClosesLine && _lineEnds![replacement.LastLine] != LineEnd.Forced);
+        spans.Enter(canvas, replacement, replacement.FirstLine >= _startLine, space);
+    }
+
+    // Records on each replacement the lines that show its run; false when no line holds one.
+    private static bool NoteReplacements(List<LineFragment[]> lines)
+    {
+        var any = false;
+        for (var line = 0; line < lines.Count; line++)
+        {
+            var fragments = lines[line];
+            for (var i = 0; i < fragments.Length; i++)
+            {
+                if (fragments[i].Text.Length == 0 || fragments[i].Style.Replacement is not { } replacement)
+                    continue;
+
+                var last = i + 1;
+                while (last < fragments.Length && fragments[last].Text.Length == 0) last++;
+                replacement.Note(line, fragments[i].Text, last == fragments.Length);
+                any = true;
+            }
+        }
+
+        return any;
     }
 
     // The string shown for the text that ends a word. None is added to a string that ends in a
@@ -1149,6 +1266,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         {
             if (marks is not null && run.Anchor is not null) (pending ??= []).Add(run);
 
+            // A run with a replacement is drawn in a style of its own, so that nothing joins it and
+            // each of its fragments says which replacement it belongs to.
+            var style = run.ActualText is { } replacement && run.Style is not null
+                ? run.Style.WithReplacement(replacement)
+                : run.Style;
+
             // Normalise line endings: \r\n => \n, lone \r => \n.
             var normalised = run.Text.Replace("\r\n", "\n").Replace('\r', '\n');
 
@@ -1173,7 +1296,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     if (tp > 0)
                     {
                         openWord = false;
-                        tokens.Add((string.Empty, run.Style, TokenKind.Tab));
+                        tokens.Add((string.Empty, style, TokenKind.Tab));
                     }
 
                     // Normalise all Unicode whitespace (except \n and the three no-break spaces)
@@ -1195,7 +1318,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                         if (run.Style is null)
                             throw new ArgumentNullException("Style", "A paragraph run with text has a null style.");
 
-                        var joins = openWord && ReferenceEquals(tokens[^1].Style, run.Style);
+                        var joins = openWord && ReferenceEquals(tokens[^1].Style, style);
                         if (pending is { Count: > 0 })
                         {
                             foreach (var anchored in pending)
@@ -1206,9 +1329,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                         }
 
                         if (joins)
-                            tokens[^1] = (tokens[^1].Text + segment, run.Style, tokens[^1].Kind);
+                            tokens[^1] = (tokens[^1].Text + segment, style, tokens[^1].Kind);
                         else
-                            tokens.Add((segment, run.Style, openWord ? TokenKind.WordContinue : TokenKind.WordStart));
+                            tokens.Add((segment, style, openWord ? TokenKind.WordContinue : TokenKind.WordStart));
                         openWord = true;
                     }
                 }
