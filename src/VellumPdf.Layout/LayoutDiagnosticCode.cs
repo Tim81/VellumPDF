@@ -189,8 +189,9 @@ public enum LayoutDiagnosticCode
     /// covers, so rows of different widths are not reported there.
     /// <para>A page break inside the <see cref="Elements.Table.Cell.RowSpan"/> of a repeated header
     /// cell still lays the data rows the cell covers on the later page out without it, so any cell to
-    /// their right moves left, out of its column (#877). The empty cells keep the grid regular, so this
-    /// is not reported for a table the document splits.</para>
+    /// their right moves left, out of its column (#877), in the structure tree as on the page. The empty
+    /// cells keep the grid of a split table regular, and it is still reported, with a message that names
+    /// no validator rule. A wider row or an overlap found on any page of the table is named instead.</para>
     /// <para>Only tables that <see cref="Rendering.Table.TableRenderer"/> draws into the structure
     /// tree are looked at. Structure that a renderer of yours writes itself is not.</para>
     /// </remarks>

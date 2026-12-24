@@ -27,10 +27,14 @@ internal sealed class TableGridCheck
     private int _first;
     private bool _reported;
 
+    // A narrower row or a cut header, found on a page and kept until the last one: a wider row or an
+    // overlap anywhere in the element is named before it.
+    private (int? Page, Action Report)? _pending;
+
     /// <summary>Reads <paramref name="rows"/>, the rows added to the element since the last call.</summary>
     public void Report(
         LayoutDiagnosticSink sink, object table, List<(PdfStructElem Tr, int Row)> rows,
-        Func<int, int> cutHeaderOver)
+        Func<int, int> cutHeaderOver, (int Header, int Row)? filledCut = null, bool more = false)
     {
         if (_reported) return;
         var until = _until;
@@ -85,14 +89,38 @@ internal sealed class TableGridCheck
             if (width < _first || filled < width) narrower ??= (row, filled);
         }
 
-        if (narrower is not { } n)
-            return;
+        if (_pending is null)
+        {
+            var page = sink.CurrentPage;
+            if (filledCut is { } cut)
+                _pending = (page, () => ReportFilledCutHeader(sink, table, cut.Header));
+            else if (narrower is { } n)
+            {
+                var (firstRow, first) = (_firstRow, _first);
+                if (cutHeaderOver(n.Row) is var header && header >= 0)
+                    _pending = (page, () => ReportCutHeader(sink, table, header, n.Row, n.Filled, first));
+                else
+                    _pending = (page, () => ReportRagged(sink, table, firstRow, first, n.Row, n.Filled, wider: false));
+            }
+        }
+
+        if (more || _pending is not { } pending) return;
+
+        // Reported as of the page it was found on.
         _reported = true;
-        if (cutHeaderOver(n.Row) is var header && header >= 0)
-            ReportCutHeader(sink, table, header, n.Row, n.Filled, _first);
-        else
-            ReportRagged(sink, table, _firstRow, _first, n.Row, n.Filled, wider: false);
+        var current = sink.CurrentPage;
+        sink.CurrentPage = pending.Page;
+        pending.Report();
+        sink.CurrentPage = current;
     }
+
+    private static void ReportFilledCutHeader(LayoutDiagnosticSink sink, object table, int header) =>
+        Add(sink, table, string.Create(
+            CultureInfo.InvariantCulture,
+            $"Page {sink.CurrentPage}: a page break cut the RowSpan of a header cell in table row {header}. The " +
+            $"data rows it still covers on this page are laid out without it, so any cell to its right moves left, " +
+            $"out of its column, and is read under the header of the column it lands in. End the RowSpan on the " +
+            $"page it starts on, or remove it."));
 
     private static void ReportOverlap(LayoutDiagnosticSink sink, object table, int row, int cell, int from) =>
         Add(sink, table, string.Create(

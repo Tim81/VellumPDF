@@ -79,6 +79,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private SplitTableTags? _tags;
     private int _pieceNumber;
 
+    // Whether another piece of the table follows this one.
+    private bool _more;
+
     // The cells, as (row, cell) in authoring order, that this table lays out unbroken: wrapped at
     // spaces alone and measured with their control characters, and drawn without them. Cell.Content
     // says why. Layout writes it and gives it to the renderers that draw the pages; null when every
@@ -753,6 +756,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             _caption = _caption,
             _tags = tags,
             _pieceNumber = _pieceNumber,
+            _more = true,
         });
         var overflow = tail is null
             ? Carrying(new TableRenderer(_table, lastFit + 1) { _continuation = true })
@@ -2107,7 +2111,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             CountRowSpansInTrs(trRows);
             if (ctx!.Diagnostics is { Conformance: VellumPdf.Document.PdfConformance.PdfUA1 } sink)
                 (shared?.Grid ?? new TableGridCheck()).Report(
-                    sink, _table, trRows, row => CutHeaderOver(row, dataStartRow));
+                    sink, _table, trRows, row => CutHeaderOver(row, dataStartRow),
+                    shared is null ? null : FilledUnderCutHeader(trRows, dataStartRow), more: _more);
         }
 
         // Register the complete Table struct elem tree with the document.
@@ -2130,6 +2135,23 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 if (cell.RowSpan > 1 && (long)header + cell.RowSpan > row)
                     return header;
         return -1;
+    }
+
+    // The first row of this page that was given an empty TD while a header cell's cut RowSpan covers
+    // it: the grid is regular, and the row's cells can still stand under the wrong columns (#877).
+    // Only the fill writes a TD with no kid in a row that is not cut.
+    private (int Header, int Row)? FilledUnderCutHeader(List<(PdfStructElem Tr, int Row)> trRows, int dataStartRow)
+    {
+        foreach (var (tr, row) in trRows)
+        {
+            if (SliceOf(row) is null && CutHeaderOver(row, dataStartRow) is var header && header >= 0
+                && tr.Children.Any(cell => cell.StructType == "TD" && cell.Children.Count == 0))
+            {
+                return (header, row);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -134,4 +134,34 @@ public sealed class SaveMatrixTests
             var tagged = claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1;
             Assert.Equal(tagged ? 2 : 0, Regex.Count(objects, @"/S /P\b"));
         });
+
+    private static Document SplittingTable(PdfConformance claim)
+    {
+        var doc = Plain(claim);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes) };
+        var table = new VellumPdf.Layout.Elements.Table.TableElement { DefaultCellStyle = style };
+        for (var i = 0; i < 80; i++)
+            table.AddRow().AddCell("row" + i);
+        doc.Add(table);
+        return doc;
+    }
+
+    // Whichever call writes the file, a tagged one holds one Table for a table that splits (#285).
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task ASplitTable_isOneElement(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(SplittingTable, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            if (outcome.Refusal is not null
+                || (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
+            {
+                return;
+            }
+
+            var objects = Encoding.Latin1.GetString(outcome.Bytes) + PdfTestUtil.DecompressAllFlatStreams(outcome.Bytes);
+            var tagged = claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1;
+            Assert.Equal(tagged ? 1 : 0, Regex.Count(objects, @"/S /Table\b"));
+            Assert.Equal(tagged ? 80 : 0, Regex.Count(objects, @"/S /TR\b"));
+        });
 }

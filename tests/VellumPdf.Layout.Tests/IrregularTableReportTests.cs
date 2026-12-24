@@ -43,6 +43,11 @@ public sealed class IrregularTableReportTests
         "and the two are drawn over each other. " + Validator + " under its rule 7.2-15. " +
         "Lower the ColSpan, or move the cell.";
 
+    private const string FilledCutHeader =
+        "Page 2: a page break cut the RowSpan of a header cell in table row 0. The data rows it still covers " +
+        "on this page are laid out without it, so any cell to its right moves left, out of its column, and is " +
+        "read under the header of the column it lands in. End the RowSpan on the page it starts on, or remove it.";
+
     // A header row with a cell that spans five rows, four rows under it and three full ones.
     private static string[] Cut(string header, string covered) =>
         [header, covered, covered, covered, covered, "1*1 1*1 1*1", "1*1 1*1 1*1", "1*1 1*1 1*1"];
@@ -91,13 +96,14 @@ public sealed class IrregularTableReportTests
         { "short then long row", 400, ["1*1 1*1", "1*1", "1*1 1*1 1*1"], LongRowSecond, 1 },
         { "short row then overlap", 400, ["1*1 1*1 1*1", "1*1", "1*1 2*1 1*1", "1*2", "1*1 1*1 1*1"], LaterOverlap, 1 },
         { "row with no cell of its own", 400, ["2*2", "", "1*1 1*1"], null, 0 },
-        // A page end inside a header cell's RowSpan: the pages are one Table, whose short rows are filled (#285).
-        { "cut header span", 80, CutHeaderRows, null, 0 },
-        { "cut header in the first column", 80, Cut("H5*1 1*1 1*1", "1*1 1*1"), null, 0 },
-        { "cut header in a middle column", 80, Cut("H1*1 5*1 1*1", "1*1 1*1"), null, 0 },
-        { "cut header in the last column", 80, Cut("H1*1 1*1 5*1", "1*1 1*1"), null, 0 },
-        { "cut header two columns wide", 80, Cut("H5*2 1*1", "1*1"), null, 0 },
-        { "two cut headers side by side", 80, Cut("H5*1 5*1 1*1", "1*1"), null, 0 },
+        // A page end inside a header cell's RowSpan: the pages are one Table, whose short rows are filled (#285), and it is still
+        // reported, without a rule: the file passes.
+        { "cut header span", 80, CutHeaderRows, FilledCutHeader, 2 },
+        { "cut header in the first column", 80, Cut("H5*1 1*1 1*1", "1*1 1*1"), FilledCutHeader, 2 },
+        { "cut header in a middle column", 80, Cut("H1*1 5*1 1*1", "1*1 1*1"), FilledCutHeader, 2 },
+        { "cut header in the last column", 80, Cut("H1*1 1*1 5*1", "1*1 1*1"), FilledCutHeader, 2 },
+        { "cut header two columns wide", 80, Cut("H5*2 1*1", "1*1"), FilledCutHeader, 2 },
+        { "two cut headers side by side", 80, Cut("H5*1 5*1 1*1", "1*1"), FilledCutHeader, 2 },
     };
 
     [Theory]
@@ -136,7 +142,7 @@ public sealed class IrregularTableReportTests
         _ = page;
         var failed = FailedRules(height, rows);
 
-        if (message is null)
+        if (message is null || !message.Contains("rule 7.2-", StringComparison.Ordinal))
             Assert.Empty(failed);
         else
             Assert.Contains(Regex.Match(message, @"rule (7\.2-\d+)").Groups[1].Value, failed);
@@ -198,7 +204,7 @@ public sealed class IrregularTableReportTests
     {
         var rows = shortRow == 0 ? CutHeaderRows : ShortBelowTheSpan(span, shortRow);
 
-        Assert.Empty(Reports(height, rows));
+        Assert.All(Reports(height, rows), d => Assert.Contains("a page break cut the RowSpan", d.Message, StringComparison.Ordinal));
         Assert.Empty(FailedRules(height, rows));
     }
 
@@ -278,6 +284,20 @@ public sealed class IrregularTableReportTests
         Assert.Equal(12, PdfTestUtil.CountOccurrences(flat, "/S /TR"));
         Assert.Equal(24, PdfTestUtil.CountOccurrences(flat, "/S /TD"));
         Assert.DoesNotContain(document.Diagnostics, d => d.Code == LayoutDiagnosticCode.IrregularTable);
+    }
+
+    [Fact]
+    public void AnOverlapOnALaterPage_isNamedBeforeACutHeader()
+    {
+        string[] rows =
+        [
+            "H5*1 1*1", "1*1", "1*1", "1*1", "1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1",
+            "1*1 2*1", "1*2",
+        ];
+
+        var report = Assert.Single(Reports(80, rows));
+
+        Assert.Contains("rule 7.2-15", report.Message, StringComparison.Ordinal);
     }
 
     [Fact]
