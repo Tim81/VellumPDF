@@ -1273,6 +1273,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a page, heading or caption reference.
   Running bands, the table of contents and the index are unchanged; the next entry says what happens to
   the links this one does not tag. Files under no claim and under PDF/A keep their bytes.
+- **A heading title that a reference shows is declared in its own language (#957; ISO 14289-1, 7.2).**
+  In a tagged document the label of a `TextRun.HeadingReference` with the title is in the heading's
+  `Language`, or in the document's when the heading has none. Where the element that holds the label
+  has another language, the label declares its own, on a `Span` sequence, or under PDF/UA-1 on a
+  `Link` that holds only the label. A value that is not a language tag by RFC 5646 is not declared. A
+  word cut over lines that runs from the label into a link of your own to the same heading gets no
+  `ActualText` when their languages differ. **Attention:** such a label changes the file against
+  2.4.0-preview.1. No stable release has `HeadingReference`. A file in which neither a heading nor an
+  element round a title reference has a `Language` keeps its bytes.
 - **Under PDF/UA-1, a save refuses a link annotation that no `Link` element references (#745).**
   **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
   before anything is written, for a link that does not meet ISO 14289-1, 7.18.5, where 2.3.4 wrote the

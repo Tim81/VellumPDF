@@ -416,6 +416,14 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// repeats holds one on each page. A link of yours to the same anchor directly before or after
     /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
     /// label that lies wholly outside its table cell gets neither element.</para>
+    /// <para>In a tagged document a label with the title is in the heading's
+    /// <see cref="Heading.Language"/>, or in the <see cref="Document.Language"/> when the heading
+    /// has none (ISO 14289-1, 7.2). Where the element that holds the label has another language,
+    /// the label declares its own: on a <c>Span</c> sequence, or under PDF/UA-1 on a <c>Link</c>
+    /// that holds nothing else. Nothing is declared when neither the heading nor the document
+    /// sets a language, when the value is not a language tag by RFC 5646, or for a label without
+    /// the title. <b>Do not</b> rely on this for a link of your own with the same words: the
+    /// library declares no language for it.</para>
     /// </remarks>
     /// <param name="anchor">The <see cref="Heading.Anchor"/> of the heading.</param>
     /// <param name="style">The style of the label.</param>
